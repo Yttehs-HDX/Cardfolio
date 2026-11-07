@@ -28,7 +28,13 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(name: String) = launch { repo.rename(name) }
     fun delete(id: String) = launch { repo.delete(id) }
     fun move(id: String, delta: Int) = launch { repo.move(id, delta) }
-    fun reorder(ids: List<String>) = launch { repo.reorder(ids) }
+    fun reorder(ids: List<String>, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try { repo.reorder(ids); done(true) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { _error.value = e.message ?: "排序失败"; done(false) }
+        }
+    }
     fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: () -> Unit) = launch {
         repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY); done()
     }

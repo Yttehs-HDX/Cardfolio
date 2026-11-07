@@ -1,0 +1,30 @@
+# WalletGestureTest#syntheticStackFrameProbe, current debug build
+# 2026-11-07T10:33:44Z emulator-5554
+# Command: adb -s emulator-5554 shell am instrument -w -e class com.cardfolio.app.WalletGestureTest#syntheticStackFrameProbe com.cardfolio.app.test/androidx.test.runner.AndroidJUnitRunner
+Run 1
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.372
+
+OK (1 test)
+
+
+Run 2
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 4.23
+
+OK (1 test)
+
+
+Run 3
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 4.21
+
+OK (1 test)
+
+

@@ -1,0 +1,16 @@
+11-07 18:09:33.670 14132 14147 I TestRunner: run started: 1 tests
+11-07 18:09:33.670 14132 14147 I TestRunner: started: syntheticStackFrameProbe(com.cardfolio.app.WalletGestureTest)
+11-07 18:09:34.661 14132 14147 I CardfolioProbe: before wait
+11-07 18:09:38.661 14132 14147 I CardfolioProbe: before drag
+11-07 18:09:38.695 14132 14147 I CardfolioProbe: after drag
+11-07 18:09:39.724 14132 14147 I CardfolioProbe: after swipes
+11-07 18:10:42.737 14434 14450 I TestRunner: run started: 1 tests
+11-07 18:10:42.737 14434 14450 I TestRunner: started: syntheticStackFrameProbe(com.cardfolio.app.WalletGestureTest)
+11-07 18:10:43.562 14434 14450 I CardfolioProbe: before wait
+11-07 18:10:47.562 14434 14450 I CardfolioProbe: before drag
+11-07 18:10:47.600 14434 14450 I CardfolioProbe: after drag
+11-07 18:10:48.636 14434 14450 I CardfolioProbe: after swipes
+11-07 18:10:56.636 14434 14450 I CardfolioProbe: after sleep; waiting for Compose idle
+11-07 18:10:57.078 14434 14450 I CardfolioProbe: Compose idle
+11-07 18:10:57.519 14434 14450 I TestRunner: finished: syntheticStackFrameProbe(com.cardfolio.app.WalletGestureTest)
+11-07 18:10:57.522 14434 14450 I TestRunner: run finished: 1 tests, 0 failed, 0 ignored

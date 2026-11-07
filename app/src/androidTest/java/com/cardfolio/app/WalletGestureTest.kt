@@ -14,7 +14,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,12 +23,12 @@ class WalletGestureTest {
         val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
         var result: List<String>? = null
         compose.setContent {
-            WalletStack(cards, false, { result = it }) { card ->
+            WalletStack(cards, false, { ids, done -> result = ids; done(true) }) { card ->
                 Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
         compose.onNodeWithTag("one").performTouchInput {
-            down(center); advanceEventTime(700); moveBy(Offset(0f, 1000f)); up()
+            down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, 1000f)); up()
         }
         compose.runOnIdle { assertEquals(listOf("two", "three", "one"), result) }
     }
@@ -58,7 +57,7 @@ class WalletGestureTest {
             DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
         }
         compose.setContent {
-            WalletStack(cards, false, {}, Modifier.testTag("stack")) { card ->
+            WalletStack(cards, false, { _, done -> done(true) }, Modifier.testTag("stack")) { card ->
                 Box(Modifier.fillMaxWidth().height(160.dp)) { Text(card.entry.name) }
             }
         }
@@ -66,34 +65,71 @@ class WalletGestureTest {
         compose.onNodeWithText("card-199").assertIsDisplayed()
     }
 
-    @Ignore("Drag followed by scrolling can prevent test teardown; under investigation")
     @Test fun syntheticStackFrameProbe() {
         val cards = (0 until 40).map { n ->
             val id = "probe-$n"
             DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
         }
-        var moved = false
+        var moves = 0
         compose.setContent {
             var order by remember { mutableStateOf(cards) }
-            WalletStack(order, false, { ids ->
-                order = ids.map { id -> cards.first { it.entry.id == id } }; moved = true
+            WalletStack(order, false, { ids, done ->
+                order = ids.map { id -> cards.first { it.entry.id == id } }; moves++; done(true)
             }, Modifier.testTag("probe")) { card ->
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
-        android.util.Log.i("CardfolioProbe", "before wait")
-        Thread.sleep(4000)
-        android.util.Log.i("CardfolioProbe", "before drag")
-        compose.onNodeWithTag("probe-0").performTouchInput {
-            down(center); advanceEventTime(700); moveBy(Offset(0f, 450f)); up()
+        listOf(450f, -450f, 450f).forEach { delta ->
+            compose.onNodeWithTag("probe").performScrollToNode(hasTestTag("probe-0"))
+            compose.onNodeWithTag("probe-0").performTouchInput {
+                down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, delta)); up()
+            }
+            compose.waitForIdle()
         }
-        android.util.Log.i("CardfolioProbe", "after drag")
-        compose.runOnIdle { assertTrue("reordered", moved) }
+        compose.runOnIdle { assertEquals("each drag commits", 3, moves) }
         repeat(4) {
             compose.onNodeWithTag("probe").performTouchInput { swipe(center, topCenter) }
         }
-        android.util.Log.i("CardfolioProbe", "after swipes")
-        Thread.sleep(8000)
+        compose.waitForIdle()
+    }
+
+    @Test fun canceledDragDoesNotCommitOrder() {
+        val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
+        var committed = false
+        compose.setContent {
+            WalletStack(cards, false, { _, done -> committed = true; done(true) }) { card ->
+                Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
+            }
+        }
+        compose.onNodeWithTag("one").performTouchInput {
+            down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, 350f)); cancel()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue("canceled drag must not commit", !committed) }
+    }
+
+    @Test fun holdingDraggedCardAtEdgeScrollsAndCommits() {
+        val cards = (0 until 40).map { n ->
+            val id = "edge-$n"
+            DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
+        }
+        var result: List<String>? = null
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                WalletStack(cards, false, { ids, done -> result = ids; done(true) }, Modifier.testTag("edge-stack")) { card ->
+                    Box(Modifier.fillMaxWidth().height(160.dp)) { Text(card.entry.name) }
+                }
+            }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.onNodeWithTag("edge-stack").performTouchInput {
+                down(Offset(center.x, top + 20f)); advanceEventTime(700); moveTo(Offset(center.x, bottom - 10f))
+            }
+            compose.mainClock.advanceTimeBy(2500)
+            compose.onNodeWithTag("edge-stack").performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(1500)
+            compose.runOnIdle { assertTrue("auto-scroll moved beyond initial viewport", (result?.indexOf("edge-0") ?: -1) >= 8) }
+        } finally { compose.mainClock.autoAdvance = true }
     }
 
 }

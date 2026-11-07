@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -18,7 +19,7 @@ data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5)
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6)
         .enableMultiInstanceInvalidation().build()
     private val dao = db.walletDao()
     private val errorState = MutableStateFlow<String?>(null)
@@ -44,14 +45,19 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     }
     fun rename(id: String, value: String) = action { dao.renameProfile(id, name(value)) }
     fun select(id: String) = action {
-        require(selection.value.profiles.any { it.id == id }) { "卡包不存在" }
+        require(dao.profile(id).first() != null) { "卡包不存在" }
+        selection.first { state -> state.profiles.any { it.id == id } }
         app.settings.edit { it[CURRENT_PROFILE] = id }
         selection.first { it.current?.id == id }
     }
     fun delete(id: String) = action {
         require(id != "default") { "不能删除默认卡包" }
         if (selection.value.current?.id == id) app.settings.edit { it[CURRENT_PROFILE] = "default" }
-        dao.deleteProfile(id)
+        db.withTransaction {
+            val connectionId = db.remoteDao().connection(id)?.id
+            if (connectionId != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.cardfolio.app.wealthfolio.SecretStore(app).delete(connectionId) }
+            dao.deleteProfile(id)
+        }
         selection.first { state -> state.profiles.none { it.id == id } && state.current != null }
     }
     fun clearError() { errorState.value = null }
@@ -67,10 +73,10 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     override fun onCleared() { db.close() }
 }
 
-class ProfileViewModelFactory(private val app: Application, private val profileId: String) : ViewModelProvider.Factory {
+class ProfileViewModelFactory(private val app: Application, private val profileId: String, private val isRemote: Boolean = false) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
-        WalletViewModel::class.java -> WalletViewModel(app, profileId)
+        WalletViewModel::class.java -> WalletViewModel(app, profileId, isRemote)
         AccountViewModel::class.java -> AccountViewModel(app, profileId)
         LedgerViewModel::class.java -> LedgerViewModel(app, profileId)
         else -> error("Unknown ViewModel: $modelClass")

@@ -27,7 +27,7 @@ import javax.net.ssl.X509TrustManager
 class WealthfolioException(val reason: Reason, cause: Throwable? = null) : Exception(reason.message, cause) {
     enum class Reason(val message: String) {
         AUTH("认证失败或会话已过期"), NETWORK("无法连接服务器"), TIMEOUT("连接超时"), TLS("TLS 证书验证失败"),
-        INCOMPATIBLE("服务器版本或接口不兼容"), PARSE("服务器返回的数据格式不受支持"), PROFILE_LOCKED("远程 Profile 解锁失败")
+        INCOMPATIBLE("服务器版本或接口不兼容"), PARSE("服务器返回的数据格式不受支持"), PROFILE_LOCKED("远程 Profile 解锁失败"), REMOTE("服务器无法读取账户数据")
     }
 }
 

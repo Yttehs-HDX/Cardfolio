@@ -1,0 +1,58 @@
+package com.cardfolio.app
+
+import android.app.Application
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.datastore.preferences.core.*
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.wealthfolio.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+
+class RemoteWalletUiTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun cachedRemoteAccountCanBeBoundAndHidden() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6).enableMultiInstanceInvalidation().build()
+        val prefs = runBlocking { app.settings.data.first() }
+        val oldProfile = prefs[stringPreferencesKey("current_profile")]; val oldHide = prefs[booleanPreferencesKey("hide_balances")]
+        val id = "remote-ui-${System.nanoTime()}"; val face = "$id-face"; val entry = "$id-card"
+        try {
+            runBlocking {
+                db.walletDao().insertProfile(Profile(id, "Remote UI test", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+                val connection = RemoteConnectionEntity("$id-connection", id, "https://example.invalid", "remote", false, null, false)
+                db.remoteDao().insertConnection(connection)
+                SecretStore(app).save(connection.id, "synthetic-token")
+                db.remoteDao().replaceCache(connection, listOf(RemoteAccountEntity(connection.id, "account", "Sample account", "USD", "CASH", "12.34", "现金余额", null)), 1000, false)
+                db.walletDao().save(CardFace(face, "/missing").toEntity(), WalletEntry(entry, face, "Remote test card", "", "").toEntity(), true, id)
+                app.settings.edit { it[stringPreferencesKey("current_profile")] = id; it[booleanPreferencesKey("hide_balances")] = false }
+            }
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("Remote test card").performClick()
+            compose.onNodeWithContentDescription("绑定账户").performClick()
+            compose.onNodeWithText("显示卡面余额").performClick()
+            compose.onNodeWithText("Sample account · USD").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("隐藏所有余额").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("余额已隐藏").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()
+            compose.onNodeWithText("将删除 Remote UI test 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。").assertIsDisplayed()
+            compose.onAllNodesWithText("删除").onLast().performClick()
+            compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id) == null && SecretStore(app).load("$id-connection") == null } }
+        } finally {
+            runBlocking {
+                app.settings.edit { if (oldProfile == null) it.remove(stringPreferencesKey("current_profile")) else it[stringPreferencesKey("current_profile")] = oldProfile; if (oldHide == null) it.remove(booleanPreferencesKey("hide_balances")) else it[booleanPreferencesKey("hide_balances")] = oldHide }
+                db.walletDao().deleteProfile(id); db.walletDao().deleteEntry(entry); db.walletDao().deleteUnusedFace(face)
+            }
+            SecretStore(app).delete("$id-connection")
+            db.close()
+        }
+    }
+}

@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
             else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
-    if (accountPage) { AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId); return }
+    if (accountPage) { if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances) else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId); return }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val editCard = cards.firstOrNull { it.entry.id == editCardId }
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    bindingEntry?.let { id -> AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
+    bindingEntry?.let { id -> if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } else AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
     if (showLibrary) AlertDialog(onDismissRequest = { showLibrary = false }, title = { Text("卡片素材库") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (library.isEmpty()) Text("素材库为空")

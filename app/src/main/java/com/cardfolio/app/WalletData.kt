@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
+import com.cardfolio.app.wealthfolio.RemoteAccountEntity
+import com.cardfolio.app.wealthfolio.RemoteBindingEntity
+import com.cardfolio.app.wealthfolio.RemoteDao
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.finance.data.AccountBindingEntity
 import com.cardfolio.app.finance.data.BalanceSnapshotEntity
@@ -93,15 +97,28 @@ abstract class WalletDao {
         FinancialAccountEntity::class,
         AccountBindingEntity::class,
         BalanceSnapshotEntity::class,
-        TransactionEntity::class
+        TransactionEntity::class,
+        RemoteConnectionEntity::class,
+        RemoteAccountEntity::class,
+        RemoteBindingEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
     abstract fun walletDao(): WalletDao
     abstract fun financeDao(): FinanceDao
+    abstract fun remoteDao(): RemoteDao
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `remote_connections` (`id` TEXT NOT NULL, `profileId` TEXT NOT NULL, `url` TEXT NOT NULL, `remoteProfileId` TEXT NOT NULL, `skipTls` INTEGER NOT NULL, `syncedAt` INTEGER, `truncated` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_remote_connections_profileId` ON `remote_connections` (`profileId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `remote_accounts` (`connectionId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `type` TEXT NOT NULL, `value` TEXT, `valueType` TEXT, `updatedAt` TEXT, PRIMARY KEY(`connectionId`, `accountId`), FOREIGN KEY(`connectionId`) REFERENCES `remote_connections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `remote_bindings` (`profileId` TEXT NOT NULL, `entryId` TEXT NOT NULL, `connectionId` TEXT NOT NULL, `accountId` TEXT NOT NULL, PRIMARY KEY(`profileId`, `entryId`), FOREIGN KEY(`profileId`, `entryId`) REFERENCES `profile_entries`(`profileId`, `entryId`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`connectionId`) REFERENCES `remote_connections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_remote_bindings_connectionId` ON `remote_bindings` (`connectionId`)")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")

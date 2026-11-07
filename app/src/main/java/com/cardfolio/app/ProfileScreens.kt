@@ -21,29 +21,32 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     val error by controller.error.collectAsStateWithLifecycle()
     val busy by controller.busy.collectAsStateWithLifecycle()
     var profilesOpen by remember { mutableStateOf(false) }
+    var remoteSetup by remember { mutableStateOf(false) }
     val current = selection.current
-    if (current == null || busy) {
+    if (remoteSetup) {
+        com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) })
+    } else if (current == null || busy) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else key(current.id) {
-        if (current.sourceType == "MANUAL") {
+        if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
             val app = LocalContext.current.applicationContext as Application
-            val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id))
+            val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
             WalletScreen(wallet) { if (wallet.canSwitchProfile()) profilesOpen = true }
-            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller) { profilesOpen = false }
+            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
         } else {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(current.name, style = MaterialTheme.typography.headlineSmall)
                 Text("${current.sourceType} 暂未支持连接")
                 Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
             }
-            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller) { profilesOpen = false }
+            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
         }
     }
     error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }
 }
 
 @Composable
-private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, close: () -> Unit) {
+private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, close: () -> Unit) {
     var nameFor by remember { mutableStateOf<ProfileEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
@@ -60,7 +63,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                 }
             }
         }
-    }, confirmButton = { TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text("新建 Manual 卡包") } }, dismissButton = { TextButton(onClick = close) { Text("关闭") } })
+    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text("添加 Wealthfolio") }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text("新建 Manual 卡包") } } }, dismissButton = { TextButton(onClick = close) { Text("关闭") } })
     if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(if (creating) "新建卡包" else "重命名卡包") }, text = { OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true) }, confirmButton = {
         TextButton(enabled = !busy && name.isNotBlank(), onClick = {
             if (canChange()) {
@@ -70,5 +73,5 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
             }
         }) { Text("保存") }
     }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text("取消") } })
-    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除卡包？") }, text = { Text("删除 ${profile.name} 将删除该卡包的账户、账本和绑定。共享卡片素材及其他卡包不会删除。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
+    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除卡包？") }, text = { Text(if (profile.sourceType == "WEALTHFOLIO") "将删除 ${profile.name} 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。" else "删除 ${profile.name} 将删除该卡包的账户、账本和绑定。共享卡片素材及其他卡包不会删除。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
 }

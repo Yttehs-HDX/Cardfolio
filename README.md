@@ -21,7 +21,7 @@ ANDROID_SERIAL=emulator-5554 \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
 ```
 
-测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/5.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/6.json`。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 
@@ -38,15 +38,15 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 - 账户详情提供快照、收入、支出、调整和历史余额查询。
 - 跟随系统明暗模式，Android 12 及以上使用动态配色。
 
-应用不需要服务器或网络权限。图片选择器的可用格式由系统提供，应用不会请求相册的完整访问权限。
+收藏卡面和 Manual Profile 可离线使用；Wealthfolio Profile 需要网络权限。图片选择器的可用格式由系统提供，应用不会请求相册的完整访问权限。
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository。Room v5 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v6 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
 金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
-Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO` 时，账户、余额事件、绑定和汇总操作都会拒绝。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。Manual Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。`BalanceProvider`、远程 API、Wealthfolio 客户端和网络权限尚未实现。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。账户与余额设计见 [设计文档](docs/architecture/phase2.md)。
+Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保存。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。Manual Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。Wealthfolio Profile 可通过 MCP 只读令牌获取账户与原币现金余额，绑定本地卡面，并保留上次成功缓存。连接与协议限制见 [集成文档](docs/integrations/wealthfolio.md)，本地账本见 [架构文档](docs/architecture/phase2.md)。
 
 账户详情可以添加默认模板账户卡。卡片从当前卡包移除后仍保存在素材库，可重新加入；素材库支持确认后永久删除，账户和账本不会随卡片删除。
 
@@ -62,7 +62,7 @@ Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - Release 构建尚未配置签名。
 - 账户与账本编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。`BalanceProvider` 尚未实现。
-- Phase 3 的 Wealthfolio 集成尚未实现。
+- Wealthfolio MCP 账户列表最多返回 50 条且无分页；页面会提示截断。仅展示原币现金余额，尚不展示投资市值或信用卡负债。MCP 未提供 Profile 列表，创建连接需填写远程 Profile ID。
 
 ## 真机验收清单
 

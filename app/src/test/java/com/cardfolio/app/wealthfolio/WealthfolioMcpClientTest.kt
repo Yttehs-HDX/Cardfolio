@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -16,6 +17,7 @@ class WealthfolioMcpClientTest {
     private lateinit var server: MockWebServer
     private val called = mutableListOf<String>()
     var failAuth = false
+    var failTool = false
     @Before fun setup() {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -32,7 +34,7 @@ class WealthfolioMcpClientTest {
                 } else {
                     assertEquals("session-1", request.getHeader("mcp-session-id"))
                     val name = json.getAsJsonObject("params").get("name").asString; called += name
-                    when (name) {
+                    if (failTool) """{"content":[{"type":"text","text":"backend unavailable"}],"isError":true}""" else when (name) {
                         "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"}],"truncated":true},"isError":false}"""
                         "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"a","balances":[{"currency":"USD","amount":123456789012345.678901},{"currency":"EUR","amount":99}]},{"accountId":"b","balances":[]}]},"isError":false}"""
                         else -> error("Unexpected tool")
@@ -58,5 +60,19 @@ class WealthfolioMcpClientTest {
         failAuth = true
         try { WealthfolioMcpClient(server.url("/").toString(), "profile-1", "bad", allowHttpForTests = true).accounts(); fail() }
         catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.AUTH, e.reason) }
+    }
+    @Test fun timeoutIsReportedAsTimeout() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+        }
+        try {
+            WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true, readTimeoutMillis = 100).accounts()
+            fail("expected timeout")
+        } catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.TIMEOUT, e.reason) }
+    }
+    @Test fun toolFailureIsNotReportedAsAuthenticationFailure() = runBlocking {
+        failTool = true
+        try { WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts(); fail() }
+        catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.REMOTE, e.reason) }
     }
 }

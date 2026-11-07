@@ -24,12 +24,13 @@ data class McpAccounts(val accounts: List<RemoteAccount>, val truncated: Boolean
 
 /** One client per refresh and per remote profile. Only read-only tools are invoked. */
 class WealthfolioMcpClient(url: String, private val profileId: String, private val token: String,
-                          skipCertificateVerification: Boolean = false, allowHttpForTests: Boolean = false) {
+                          skipCertificateVerification: Boolean = false, allowHttpForTests: Boolean = false,
+                          readTimeoutMillis: Long = 30_000) {
     private val endpoint = (url.trim().toHttpUrlOrNull() ?: throw IllegalArgumentException("服务器地址无效")).let {
         require((it.isHttps || (allowHttpForTests && it.host in setOf("127.0.0.1", "localhost"))) && it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null) { "请输入不含凭据的 HTTPS 地址" }
         if (it.pathSegments.lastOrNull { s -> s.isNotEmpty() } == "mcp") it else it.newBuilder().addPathSegment("mcp").build()
     }
-    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).apply {
+    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(10, TimeUnit.SECONDS).readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS).apply {
         if (skipCertificateVerification) {
             val trust = object : X509TrustManager {
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
@@ -75,7 +76,11 @@ class WealthfolioMcpClient(url: String, private val profileId: String, private v
     private fun tool(name: String): JsonObject {
         require(name == "get_accounts" || name == "get_cash_balances")
         val result = rpc("tools/call", JsonObject().apply { addProperty("name", name); add("arguments", JsonObject()) })
-        if (result.get("isError")?.asBoolean == true) throw WealthfolioException(WealthfolioException.Reason.AUTH)
+        if (result.get("isError")?.asBoolean == true) {
+            val detail = result.getAsJsonArray("content")?.firstOrNull()?.asJsonObject?.get("text")?.asString.orEmpty()
+            val denied = detail.contains("scope", ignoreCase = true) || detail.contains("permission", ignoreCase = true)
+            throw WealthfolioException(if (denied) WealthfolioException.Reason.AUTH else WealthfolioException.Reason.REMOTE)
+        }
         return result.getAsJsonObject("structuredContent") ?: throw WealthfolioException(WealthfolioException.Reason.PARSE)
     }
     suspend fun accounts(): McpAccounts = withContext(Dispatchers.IO) {

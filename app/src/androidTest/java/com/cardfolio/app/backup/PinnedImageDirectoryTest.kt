@@ -2,6 +2,8 @@ package com.cardfolio.app.backup
 
 import android.content.Context
 import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -58,6 +60,16 @@ class PinnedImageDirectoryTest {
             val pipe = File(directory, "pipe")
             Os.mkfifo(pipe.absolutePath, 384)
             try { pinned.snapshot("pipe"); fail("FIFO accepted") } catch (_: Exception) { }
+            val linkTarget = File(directory, "hardlink-target")
+            writeNew(linkTarget, "synthetic")
+            val linked = try { Os.link(linkTarget.absolutePath, File(directory, "hardlink").absolutePath); true }
+            catch (failure: ErrnoException) {
+                if (failure.errno != OsConstants.EACCES && failure.errno != OsConstants.EPERM) throw failure
+                false
+            }
+            if (linked) {
+                try { pinned.snapshot("hardlink-target"); fail("Hard link accepted") } catch (_: IllegalArgumentException) { }
+            }
             try { pinned.snapshot("../face"); fail("Traversal accepted") } catch (_: IllegalArgumentException) { }
         }
     }

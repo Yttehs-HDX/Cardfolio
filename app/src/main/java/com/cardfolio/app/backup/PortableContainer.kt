@@ -6,11 +6,13 @@ import com.google.gson.stream.JsonWriter
 import com.google.gson.Strictness
 import java.io.File
 import java.io.InputStream
+import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -52,6 +54,7 @@ internal object PortableContainer {
               counts: Map<String, Int>, entries: List<EntrySource>): Manifest {
         require(entries.size <= MAX_ENTRIES - 1 && entries.map { it.name }.toSet().size == entries.size)
         require(entries.map { it.name }.containsAll(dataNames) && entries.all { allowed(it.name) })
+        requireValidUnicode(appVersion)
         require(appVersion.isNotBlank() && appVersion.length <= 128 && createdAt > 0 && schemaVersion > 0)
         require(counts.size <= 64 && counts.all { (key, value) -> key.matches(Regex("[a-z_]{1,40}")) && value in 0..1_000_000 })
         check(destination.createNewFile()) { "Destination already exists" }
@@ -112,7 +115,8 @@ internal object PortableContainer {
             require(manifestEntry.size in 1..MAX_MANIFEST)
             val manifest = zip.getInputStream(manifestEntry).use { input ->
                 val bytes = readLimited(input, MAX_MANIFEST)
-                JsonReader(bytes.inputStream().reader(StandardCharsets.UTF_8)).use { readManifest(it) }
+                val decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                JsonReader(InputStreamReader(bytes.inputStream(), decoder)).use { readManifest(it) }
             }
             require(manifest.version == VERSION) { "Unsupported backup version" }
             require(manifest.appVersion.isNotBlank() && manifest.appVersion.length <= 128 && manifest.createdAt > 0 && manifest.schemaVersion > 0)
@@ -256,7 +260,7 @@ internal object PortableContainer {
 
     private fun JsonReader.strictString(): String {
         require(peek() == JsonToken.STRING) { "Expected string" }
-        return nextString()
+        return requireValidUnicode(nextString())
     }
 
     private fun JsonReader.strictInteger(): String {

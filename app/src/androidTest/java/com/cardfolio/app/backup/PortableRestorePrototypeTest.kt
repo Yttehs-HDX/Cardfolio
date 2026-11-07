@@ -157,6 +157,45 @@ class PortableRestorePrototypeTest {
         assertTrue(image.isFile)
     }
 
+    @Test fun invalidUtf8AndUnpairedSurrogateAreRejected() = runBlocking {
+        val original = archive()
+        val invalidUtf8 = rewrite(original, "invalid-utf8.cardfolio") { name, bytes ->
+            if (name.endsWith("cards.json")) bytes.copyOf().also { data ->
+                val position = String(data, Charsets.ISO_8859_1).indexOf("Card One")
+                check(position >= 0)
+                data[position] = 0xff.toByte()
+            } else bytes
+        }
+        val invalidSurrogate = rewrite(original, "invalid-surrogate.cardfolio") { name, bytes ->
+            if (name.endsWith("cards.json")) String(bytes, Charsets.UTF_8).replace("Card One", "\\ud800").toByteArray() else bytes
+        }
+        val before = context.databaseList().toSet()
+        for (bad in listOf(invalidUtf8, invalidSurrogate)) {
+            try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Malformed text accepted") } catch (_: Exception) { }
+        }
+        assertEquals(before, context.databaseList().toSet())
+        assertTrue(image.isFile)
+    }
+
+    @Test fun validSupplementaryUnicodeSurvivesRestore() = runBlocking {
+        val title = "Card \ud83c\udfb4"
+        source.openHelper.writableDatabase.execSQL("UPDATE entries SET name=? WHERE id='card1'", arrayOf(title))
+        val input = archive()
+        val before = context.databaseList().toSet()
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        assertFalse(result.databaseName in before)
+        assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
+        val restoredFile = context.getDatabasePath(result.databaseName)
+        assertFalse(Files.isSymbolicLink(restoredFile.toPath()))
+        assertEquals(requireNotNull(context.getDatabasePath(dbName).parentFile).canonicalFile, restoredFile.canonicalFile.parentFile)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT name FROM entries WHERE id='card1'").use {
+                assertTrue(it.moveToFirst()); assertEquals(title, it.getString(0))
+            }
+        } finally { restored.close() }
+    }
+
     @Test fun oneHundredDifferentImagesAndCardOrderSurviveRestore() = runBlocking {
         val expected = linkedMapOf<String, ByteArray>()
         val imageDirectory = File(context.filesDir, "card-faces").canonicalFile

@@ -227,6 +227,7 @@ internal object PortableSnapshotExporter {
     }
 
     private fun limitedString(value: String): String {
+        requireValidUnicode(value)
         require(value.toByteArray(StandardCharsets.UTF_8).size <= MAX_TEXT_BYTES) { "Text field too large" }
         return value
     }

@@ -1,0 +1,5 @@
+com.cardfolio.app.backup.PortableRestorePrototypeTest:.................
+
+Time: 14.265
+
+OK (17 tests)

@@ -1,0 +1,24 @@
+com.cardfolio.app.backup.PinnedImageDirectoryTest:
+Error in replacingAnImageOrUsingASymlinkIsRejected(com.cardfolio.app.backup.PinnedImageDirectoryTest):
+android.system.ErrnoException: link failed: EACCES (Permission denied)
+	at libcore.io.Linux.link(Native Method)
+	at libcore.io.ForwardingOs.link(ForwardingOs.java:454)
+	at libcore.io.BlockGuardOs.link(BlockGuardOs.java:237)
+	at libcore.io.ForwardingOs.link(ForwardingOs.java:454)
+	at android.system.Os.link(Os.java:424)
+	at com.cardfolio.app.backup.PinnedImageDirectoryTest.replacingAnImageOrUsingASymlinkIsRejected(PinnedImageDirectoryTest.kt:63)
+...
+
+Time: 0.033
+There was 1 failure:
+1) replacingAnImageOrUsingASymlinkIsRejected(com.cardfolio.app.backup.PinnedImageDirectoryTest)
+android.system.ErrnoException: link failed: EACCES (Permission denied)
+	at libcore.io.Linux.link(Native Method)
+	at libcore.io.ForwardingOs.link(ForwardingOs.java:454)
+	at libcore.io.BlockGuardOs.link(BlockGuardOs.java:237)
+	at libcore.io.ForwardingOs.link(ForwardingOs.java:454)
+	at android.system.Os.link(Os.java:424)
+	at com.cardfolio.app.backup.PinnedImageDirectoryTest.replacingAnImageOrUsingASymlinkIsRejected(PinnedImageDirectoryTest.kt:63)
+
+FAILURES!!!
+Tests run: 4,  Failures: 1

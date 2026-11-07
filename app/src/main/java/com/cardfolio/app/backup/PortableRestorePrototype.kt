@@ -22,8 +22,11 @@ import java.io.File
 import java.io.DataInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.io.Reader
 import java.nio.charset.StandardCharsets
+import java.nio.charset.CodingErrorAction
 import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.CRC32
@@ -177,7 +180,7 @@ internal object PortableRestorePrototype {
         val rows = linkedMapOf<String, List<Map<String, Any?>>>()
         tables.groupBy { it.section }.forEach { (section, expectedTables) ->
             val entry = requireNotNull(zip.getEntry("${PREFIX}data/$section.json"))
-            BoundedJsonReader(zip.getInputStream(entry).reader(StandardCharsets.UTF_8)).use { input ->
+            BoundedJsonReader(strictUtf8(zip.getInputStream(entry))).use { input ->
                 JsonReader(input).use { reader ->
                     reader.strictness = Strictness.STRICT
                     val seen = mutableSetOf<String>()
@@ -200,7 +203,8 @@ internal object PortableRestorePrototype {
                 }
             }
         }
-        val preferences = BoundedJsonReader(zip.getInputStream(requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))).reader(StandardCharsets.UTF_8)).use { input ->
+        val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
+        val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
             JsonReader(input).use { reader ->
                 reader.strictness = Strictness.STRICT
                 var current: String? = null
@@ -278,9 +282,12 @@ internal object PortableRestorePrototype {
         override fun close() = source.close()
     }
 
+    private fun strictUtf8(input: InputStream): Reader = InputStreamReader(input,
+        StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT))
+
     private fun text(reader: JsonReader, budget: Budget): String {
         require(reader.peek() == JsonToken.STRING)
-        val value = reader.nextString()
+        val value = requireValidUnicode(reader.nextString())
         val bytes = value.toByteArray(StandardCharsets.UTF_8).size
         require(bytes <= MAX_STRING)
         budget.text += bytes

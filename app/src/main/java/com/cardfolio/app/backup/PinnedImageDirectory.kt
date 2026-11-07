@@ -109,7 +109,7 @@ internal class PinnedImageDirectory private constructor(private val directory: P
     }
 
     private fun sameFile(first: StructStat, second: StructStat): Boolean =
-        first.st_dev == second.st_dev && first.st_ino == second.st_ino && first.st_size == second.st_size &&
+        first.st_dev == second.st_dev && first.st_ino == second.st_ino && first.st_size == second.st_size && first.st_nlink == second.st_nlink &&
             first.st_mtim.tv_sec == second.st_mtim.tv_sec && first.st_mtim.tv_nsec == second.st_mtim.tv_nsec &&
             first.st_ctim.tv_sec == second.st_ctim.tv_sec && first.st_ctim.tv_nsec == second.st_ctim.tv_nsec
 

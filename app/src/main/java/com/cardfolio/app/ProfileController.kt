@@ -19,7 +19,7 @@ data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6)
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7)
         .enableMultiInstanceInvalidation().build()
     private val dao = db.walletDao()
     private val errorState = MutableStateFlow<String?>(null)

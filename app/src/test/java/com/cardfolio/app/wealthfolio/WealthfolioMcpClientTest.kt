@@ -35,8 +35,8 @@ class WealthfolioMcpClientTest {
                     assertEquals("session-1", request.getHeader("mcp-session-id"))
                     val name = json.getAsJsonObject("params").get("name").asString; called += name
                     if (failTool) """{"content":[{"type":"text","text":"backend unavailable"}],"isError":true}""" else when (name) {
-                        "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"}],"truncated":true},"isError":false}"""
-                        "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"a","balances":[{"currency":"USD","amount":123456789012345.678901},{"currency":"EUR","amount":99}]},{"accountId":"b","balances":[]}]},"isError":false}"""
+                        "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"},{"id":"c","name":"Card","currency":"USD","accountType":"CREDIT_CARD"}],"truncated":true},"isError":false}"""
+                        "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"a","balances":[{"currency":"USD","amount":123456789012345.678901},{"currency":"EUR","amount":99}]},{"accountId":"b","balances":[{"currency":"EUR","amount":3.50}]},{"accountId":"c","balances":[{"currency":"USD","amount":-200}]}]},"isError":false}"""
                         else -> error("Unexpected tool")
                     }
                 }
@@ -52,8 +52,11 @@ class WealthfolioMcpClientTest {
         assertEquals("3.12.0", result.serverVersion)
         assertTrue(result.truncated)
         assertEquals(BigDecimal("123456789012345.678901"), result.accounts[0].value)
-        assertEquals("现金余额", result.accounts[0].valueType)
+        assertEquals("原币现金余额", result.accounts[0].valueType)
         assertNull(result.accounts[1].value)
+        assertEquals("资产市值", result.accounts[1].valueType)
+        assertNull(result.accounts[2].value)
+        assertEquals("当前欠款", result.accounts[2].valueType)
         assertEquals(listOf("initialize", "get_accounts", "get_cash_balances", "close"), called)
     }
     @Test fun rejectedTokenDoesNotReturnEmptyAccounts() = runBlocking {
@@ -74,5 +77,27 @@ class WealthfolioMcpClientTest {
         failTool = true
         try { WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts(); fail() }
         catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.REMOTE, e.reason) }
+    }
+    @Test fun profileHeaderKeepsIdenticalAccountIdsSeparate() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val profile = request.getHeader("X-WF-Profile-Id")
+                assertTrue(profile == "profile-1" || profile == "profile-2")
+                if (request.method == "DELETE") return MockResponse().setResponseCode(200)
+                val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+                val result = if (json.get("method").asString == "initialize") {
+                    """{"serverInfo":{"version":"3.12.0"}}"""
+                } else when (json.getAsJsonObject("params").get("name").asString) {
+                    "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"same","name":"Cash","currency":"USD","accountType":"CASH"}]}}"""
+                    "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"same","balances":[{"currency":"USD","amount":${if (profile == "profile-1") 10 else 20}}]}]}}"""
+                    else -> error("Unexpected tool")
+                }
+                return MockResponse().setHeader("Mcp-Session-Id", "session").setBody("""{"jsonrpc":"2.0","id":${json.get("id")},"result":$result}""")
+            }
+        }
+        val one = WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts()
+        val two = WealthfolioMcpClient(server.url("/").toString(), "profile-2", "test-token", allowHttpForTests = true).accounts()
+        assertEquals(BigDecimal("10"), one.accounts.single().value)
+        assertEquals(BigDecimal("20"), two.accounts.single().value)
     }
 }

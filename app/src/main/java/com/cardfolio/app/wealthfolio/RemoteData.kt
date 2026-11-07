@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 data class RemoteConnectionEntity(@PrimaryKey val id: String, val profileId: String, val url: String, val remoteProfileId: String, val skipTls: Boolean, val syncedAt: Long?, val truncated: Boolean)
 
 @Entity(tableName = "remote_accounts", primaryKeys = ["connectionId", "accountId"], foreignKeys = [ForeignKey(entity = RemoteConnectionEntity::class, parentColumns = ["id"], childColumns = ["connectionId"], onDelete = ForeignKey.CASCADE)])
-data class RemoteAccountEntity(val connectionId: String, val accountId: String, val name: String, val currency: String, val type: String, val value: String?, val valueType: String?, val updatedAt: String?)
+data class RemoteAccountEntity(val connectionId: String, val accountId: String, val name: String, val currency: String, val type: String, val value: String?, val valueType: String?, val updatedAt: String?, val cachedAt: Long? = null, @ColumnInfo(defaultValue = "0") val stale: Boolean = false)
 
 @Entity(tableName = "remote_bindings", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntry::class, parentColumns = ["profileId", "entryId"], childColumns = ["profileId", "entryId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = RemoteConnectionEntity::class, parentColumns = ["id"], childColumns = ["connectionId"], onDelete = ForeignKey.CASCADE)], indices = [Index("connectionId")])
 data class RemoteBindingEntity(val profileId: String, val entryId: String, val connectionId: String, val accountId: String)
@@ -24,6 +24,7 @@ abstract class RemoteDao {
     @Query("SELECT * FROM remote_accounts WHERE connectionId = :connectionId ORDER BY name, accountId") abstract fun observeAccounts(connectionId: String): Flow<List<RemoteAccountEntity>>
     @Query("SELECT COUNT(*) FROM remote_accounts WHERE connectionId = :connectionId AND accountId = :accountId") abstract suspend fun hasAccount(connectionId: String, accountId: String): Int
     @Query("DELETE FROM remote_accounts WHERE connectionId = :connectionId") abstract suspend fun clearAccounts(connectionId: String)
+    @Query("UPDATE remote_accounts SET stale = 1 WHERE connectionId = :connectionId") abstract suspend fun markAccountsStale(connectionId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertAccounts(accounts: List<RemoteAccountEntity>)
     @Query("SELECT * FROM remote_bindings WHERE profileId = :profileId") abstract fun observeBindings(profileId: String): Flow<List<RemoteBindingEntity>>
     @Query("SELECT * FROM remote_bindings WHERE profileId = :profileId AND entryId = :entryId") abstract fun observeBinding(profileId: String, entryId: String): Flow<RemoteBindingEntity?>
@@ -31,6 +32,8 @@ abstract class RemoteDao {
     @Query("DELETE FROM remote_bindings WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun unbind(profileId: String, entryId: String)
     @Transaction open suspend fun replaceCache(connection: RemoteConnectionEntity, values: List<RemoteAccountEntity>, at: Long, truncated: Boolean) {
         if (connection(connection.profileId)?.id != connection.id) return
-        clearAccounts(connection.id); insertAccounts(values); updateSync(connection.id, at, truncated)
+        if (truncated) markAccountsStale(connection.id) else clearAccounts(connection.id)
+        insertAccounts(values.map { it.copy(cachedAt = at, stale = false) })
+        updateSync(connection.id, at, truncated)
     }
 }

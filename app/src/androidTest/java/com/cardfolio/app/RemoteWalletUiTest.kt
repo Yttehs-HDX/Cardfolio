@@ -17,7 +17,7 @@ class RemoteWalletUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cachedRemoteAccountCanBeBoundAndHidden() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6).enableMultiInstanceInvalidation().build()
+        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).enableMultiInstanceInvalidation().build()
         val prefs = runBlocking { app.settings.data.first() }
         val oldProfile = prefs[stringPreferencesKey("current_profile")]; val oldHide = prefs[booleanPreferencesKey("hide_balances")]
         val id = "remote-ui-${System.nanoTime()}"; val face = "$id-face"; val entry = "$id-card"
@@ -37,10 +37,15 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("Sample account · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            runBlocking {
+                val connection = db.remoteDao().connection(id)!!
+                db.remoteDao().replaceCache(connection, emptyList(), 2000, true)
+            }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("隐藏所有余额").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("余额已隐藏").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("切换卡包").performClick()
             compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()
             compose.onNodeWithText("将删除 Remote UI test 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。").assertIsDisplayed()

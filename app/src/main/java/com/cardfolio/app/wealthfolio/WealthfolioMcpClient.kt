@@ -97,10 +97,11 @@ class WealthfolioMcpClient(url: String, private val profileId: String, private v
             val result = accounts.getAsJsonArray("accounts").map { value ->
                 val a = value.asJsonObject
                 val id = a.get("id").asString; val currency = a.get("currency").asString
-                val entries = cash[id]?.map { it.asJsonObject }?.filter { it.get("currency").asString == currency }.orEmpty()
+                val type = a.get("accountType").asString
+                val entries = if (type == "CASH") cash[id]?.map { it.asJsonObject }?.filter { it.get("currency").asString == currency }.orEmpty() else emptyList()
                 val amount = entries.takeIf { it.isNotEmpty() }?.fold(BigDecimal.ZERO) { sum, item -> sum + BigDecimal(item.get("amount").asString) }
-                RemoteAccount(id, a.get("name").asString, currency, a.get("accountType").asString, amount,
-                    if (amount == null) null else "现金余额", null, null)
+                val label = when (type) { "CASH" -> "原币现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产市值"; "CREDIT_CARD" -> "当前欠款"; else -> null }
+                RemoteAccount(id, a.get("name").asString, currency, type, amount, label, null, null)
             }
             McpAccounts(result, accounts.get("truncated")?.takeUnless { it.isJsonNull }?.asBoolean ?: false, version)
         } catch (e: WealthfolioException) { throw e } catch (e: Exception) { throw WealthfolioException(WealthfolioException.Reason.PARSE, e) }

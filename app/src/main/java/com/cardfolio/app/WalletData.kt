@@ -102,7 +102,7 @@ abstract class WalletDao {
         RemoteAccountEntity::class,
         RemoteBindingEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -110,6 +110,13 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun remoteDao(): RemoteDao
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE remote_accounts ADD COLUMN cachedAt INTEGER")
+                db.execSQL("ALTER TABLE remote_accounts ADD COLUMN stale INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE remote_accounts SET cachedAt = (SELECT syncedAt FROM remote_connections WHERE id = remote_accounts.connectionId)")
+            }
+        }
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `remote_connections` (`id` TEXT NOT NULL, `profileId` TEXT NOT NULL, `url` TEXT NOT NULL, `remoteProfileId` TEXT NOT NULL, `skipTls` INTEGER NOT NULL, `syncedAt` INTEGER, `truncated` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")

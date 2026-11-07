@@ -34,7 +34,7 @@ sealed interface WalletBalanceState {
 }
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6).enableMultiInstanceInvalidation()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).enableMultiInstanceInvalidation()
         .build()
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
@@ -80,7 +80,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val balanceState = balanceReloads.flatMapLatest {
         if (isRemote) {
-            combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { connection, accounts, links ->
+            combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { _, accounts, links ->
                 val byId = accounts.associateBy { it.accountId }
                 WalletBalanceState.Ready(links.associate { link ->
                     val account = byId[link.accountId]
@@ -90,7 +90,9 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                         require(digits >= 0)
                         Money.fromMinorUnits(value.setScale(digits, java.math.RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact(), account.currency)
                     }.getOrNull()
-                    link.entryId to CardBalance(account?.name ?: "远程账户不存在", amount, false, label = account?.valueType, syncedAt = connection?.syncedAt)
+                    val stale = account?.stale == true
+                    val label = listOfNotNull(account?.valueType, if (stale) "未在本次结果中，显示缓存" else null).joinToString(" · ").ifEmpty { null }
+                    link.entryId to CardBalance(account?.name ?: "远程账户不存在", amount, false, label = label, syncedAt = account?.cachedAt)
                 }) as WalletBalanceState
             }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
         } else combine(db.financeDao().observeProfileBindings(profileId), db.financeDao().observeAccounts(profileId), db.financeDao().observeProfileSnapshots(profileId), db.financeDao().observeProfileTransactions(profileId)) { links, accounts, snapshots, transactions ->

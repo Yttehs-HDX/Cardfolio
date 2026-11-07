@@ -51,7 +51,7 @@ import com.cardfolio.app.WalletViewModel
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(connection?.url.orEmpty())
             Text(connection?.syncedAt?.let { "上次同步：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "尚未同步")
-            if (connection?.truncated == true) Text("服务器账户列表已截断，未显示全部账户。", color = MaterialTheme.colorScheme.error)
+            if (connection?.truncated == true) Text("服务器账户列表已截断，结果可能不完整。未返回的账户保留上次缓存。", color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { reauth = true }, enabled = !busy) { Text("重新认证") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (accounts.isEmpty()) Text("没有缓存账户")
@@ -59,7 +59,10 @@ import com.cardfolio.app.WalletViewModel
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(account.name, style = MaterialTheme.typography.titleMedium)
                     Text("${account.type} · ${account.currency}")
-                    Text(if (hideBalances) "余额已隐藏" else if (account.value == null) "余额不可用" else "${account.valueType}: ${account.value} ${account.currency}")
+                    Text(if (hideBalances) "余额已隐藏" else if (account.value == null) "${account.valueType ?: "余额"}不可用" else "${account.valueType}: ${account.value} ${account.currency}")
+                    if (account.stale) Text("未在本次结果中，显示缓存")
+                    account.cachedAt?.let { Text("账户读取：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))) }
+                    account.updatedAt?.let { Text("数据时间：$it") }
                 } }
             }
         }

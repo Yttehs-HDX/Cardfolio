@@ -23,7 +23,7 @@ class CurrentProfileProcessTest {
     private val key = stringPreferencesKey("current_profile")
     private val record get() = File(app.cacheDir, "process-profile-acceptance.txt")
     private fun database() = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6)
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7)
         .enableMultiInstanceInvalidation().build()
 
     @Test fun aPrepareProfile() = runBlocking {

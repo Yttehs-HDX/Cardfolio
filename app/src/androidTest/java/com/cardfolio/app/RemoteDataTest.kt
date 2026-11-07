@@ -65,8 +65,80 @@ class RemoteDataTest {
             db.remoteDao().replaceCache(connection, listOf(cached), 123, false)
             store.save(id, "test-token")
             try { RemoteRepository(context, db).refresh("remote"); fail("expected connection failure") } catch (_: WealthfolioException) { }
-            assertEquals(cached, db.remoteDao().observeAccounts(id).first().single())
+            assertEquals(cached.copy(cachedAt = 123), db.remoteDao().observeAccounts(id).first().single())
             assertEquals(123L, db.remoteDao().connection("remote")!!.syncedAt)
         } finally { store.delete(id) }
+    }
+
+    @Test fun truncatedRefreshRetainsMissingAccountsBindingsAndTheirOriginalReadTime() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        wallet.save(CardFace("face", "/missing").toEntity(), WalletEntry("entry", "face", "Card", "", "").toEntity(), true, "p")
+        val connection = RemoteConnectionEntity("connection", "p", "https://example.invalid", "profile", false, null, false)
+        remote.insertConnection(connection)
+        val original = (1..51).map { RemoteAccountEntity(connection.id, "$it", "Account $it", "USD", "CASH", "$it", "现金余额", null) }
+        remote.replaceCache(connection, original, 100, false)
+        RemoteRepository(context, db).bind("p", "entry", "51")
+        remote.replaceCache(connection, original.take(50).map { it.copy(value = "999") }, 200, true)
+        val accounts = remote.observeAccounts(connection.id).first().associateBy { it.accountId }
+        assertEquals(51, accounts.size)
+        assertEquals("51", accounts["51"]!!.value)
+        assertEquals(100L, accounts["51"]!!.cachedAt)
+        assertTrue(accounts["51"]!!.stale)
+        assertEquals(200L, accounts["1"]!!.cachedAt)
+        assertFalse(accounts["1"]!!.stale)
+        assertEquals("51", remote.observeBinding("p", "entry").first()!!.accountId)
+        assertTrue(remote.connection("p")!!.truncated)
+        remote.replaceCache(connection, original.drop(1).take(49), 200, true)
+        val repeatedTime = remote.observeAccounts(connection.id).first().associateBy { it.accountId }
+        assertTrue(repeatedTime["1"]!!.stale)
+        assertFalse(repeatedTime["2"]!!.stale)
+        remote.replaceCache(connection, original.take(50), 300, false)
+        assertEquals(50, remote.observeAccounts(connection.id).first().size)
+        assertEquals("51", remote.observeBinding("p", "entry").first()!!.accountId)
+    }
+
+    @Test fun identicalAccountIdsStayIsolatedAcrossRemoteProfiles() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p1", "One", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        wallet.insertProfile(Profile("p2", "Two", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        wallet.save(CardFace("f", "/missing").toEntity(), WalletEntry("e", "f", "Shared", "", "").toEntity(), true, "p1")
+        wallet.addToProfile("p2", "e")
+        val a = RemoteConnectionEntity("c1", "p1", "https://one.invalid", "remote-1", false, null, false)
+        val b = RemoteConnectionEntity("c2", "p2", "https://two.invalid", "remote-2", false, null, false)
+        remote.insertConnection(a); remote.insertConnection(b)
+        remote.replaceCache(a, listOf(RemoteAccountEntity("c1", "same", "One", "USD", "CASH", "10", "现金余额", null)), 1, false)
+        remote.replaceCache(b, listOf(RemoteAccountEntity("c2", "same", "Two", "EUR", "CASH", "20", "现金余额", null)), 2, false)
+        val repo = RemoteRepository(context, db)
+        repo.bind("p1", "e", "same"); repo.bind("p2", "e", "same")
+        assertEquals("c1", remote.observeBinding("p1", "e").first()!!.connectionId)
+        assertEquals("c2", remote.observeBinding("p2", "e").first()!!.connectionId)
+        assertEquals("10", remote.observeAccounts("c1").first().single().value)
+        assertEquals("20", remote.observeAccounts("c2").first().single().value)
+    }
+
+    @Test fun reopenedDatabaseRetainsStaleCacheAndBinding() = runBlocking {
+        val name = "remote-reopen-${System.nanoTime()}.db"
+        fun open() = Room.databaseBuilder(context, WalletDatabase::class.java, name).build()
+        var disk = open()
+        try {
+            disk.walletDao().insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            disk.walletDao().save(CardFace("f", "/missing").toEntity(), WalletEntry("e", "f", "Card", "", "").toEntity(), true, "p")
+            val connection = RemoteConnectionEntity("c", "p", "https://example.invalid", "remote", false, null, false)
+            disk.remoteDao().insertConnection(connection)
+            disk.remoteDao().replaceCache(connection, listOf(RemoteAccountEntity("c", "a", "Cash", "USD", "CASH", "12.34", "现金余额", null)), 100, false)
+            RemoteRepository(context, disk).bind("p", "e", "a")
+            disk.remoteDao().replaceCache(connection, emptyList(), 200, true)
+            disk.close()
+            disk = open()
+            val cached = disk.remoteDao().observeAccounts("c").first().single()
+            assertEquals("12.34", cached.value)
+            assertEquals(100L, cached.cachedAt)
+            assertTrue(cached.stale)
+            assertEquals("a", disk.remoteDao().observeBinding("p", "e").first()!!.accountId)
+        } finally {
+            disk.close()
+            context.deleteDatabase(name)
+        }
     }
 }

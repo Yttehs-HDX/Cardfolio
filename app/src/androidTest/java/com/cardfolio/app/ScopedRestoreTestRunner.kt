@@ -14,6 +14,7 @@ class ScopedRestoreTestRunner : AndroidJUnitRunner() {
             "com.cardfolio.app.backup.PortableSnapshotExporterTest",
             "com.cardfolio.app.backup.BackupScreenUiTest",
             "com.cardfolio.app.backup.BackupPickerDeviceTest",
+            "com.cardfolio.app.backup.PinnedImageDirectoryTest",
             "com.cardfolio.app.backup.BackupTransferDeviceTest",
             "com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest",
             "com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest",

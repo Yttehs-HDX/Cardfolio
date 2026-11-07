@@ -40,6 +40,7 @@ case "$*" in
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupScreenUiTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupTransferDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupPickerDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.PinnedImageDirectoryTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (4 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
 esac
@@ -190,6 +191,7 @@ if [[ $3 == *installed.apk && ${BAD_CERT:-0} == 1 ]] || [[ $3 == *androidTest* &
             "backup-ui": "com.cardfolio.app.backup.BackupScreenUiTest",
             "backup-transfer": "com.cardfolio.app.backup.BackupTransferDeviceTest",
             "backup-picker": "com.cardfolio.app.backup.BackupPickerDeviceTest",
+            "pinned-images": "com.cardfolio.app.backup.PinnedImageDirectoryTest",
             "credential-cancellation": "com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest",
             "credential-deletion": "com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest",
         }

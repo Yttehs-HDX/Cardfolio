@@ -1,0 +1,16 @@
+com.cardfolio.app.backup.PinnedImageDirectoryTest:..
+Error in mutationWhileStreamingIsRejected(com.cardfolio.app.backup.PinnedImageDirectoryTest):
+java.lang.AssertionError: Changed image accepted
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.cardfolio.app.backup.PinnedImageDirectoryTest.mutationWhileStreamingIsRejected(PinnedImageDirectoryTest.kt:74)
+.
+
+Time: 0.034
+There was 1 failure:
+1) mutationWhileStreamingIsRejected(com.cardfolio.app.backup.PinnedImageDirectoryTest)
+java.lang.AssertionError: Changed image accepted
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.cardfolio.app.backup.PinnedImageDirectoryTest.mutationWhileStreamingIsRejected(PinnedImageDirectoryTest.kt:74)
+
+FAILURES!!!
+Tests run: 4,  Failures: 1

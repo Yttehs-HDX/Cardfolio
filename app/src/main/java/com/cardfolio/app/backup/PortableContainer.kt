@@ -23,7 +23,7 @@ internal object PortableContainer {
     private const val PREFIX = "cardfolio-backup/"
     private const val MAX_ARCHIVE = 600L * 1024 * 1024
     private const val MAX_TOTAL = 512L * 1024 * 1024
-    private const val MAX_IMAGE = 128L * 1024 * 1024
+    internal const val MAX_IMAGE_BYTES = 128L * 1024 * 1024
     private const val MAX_DATA = 16L * 1024 * 1024
     private const val MAX_MANIFEST = 1024L * 1024
     private const val MAX_ENTRIES = 10016
@@ -44,7 +44,7 @@ internal object PortableContainer {
     data class EntrySource(val name: String, val open: () -> InputStream)
 
     private fun allowed(name: String) = name in dataNames || imageName.matches(name)
-    private fun limit(name: String) = if (name in dataNames) MAX_DATA else MAX_IMAGE
+    private fun limit(name: String) = if (name in dataNames) MAX_DATA else MAX_IMAGE_BYTES
     private fun digest(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     /** The destination must be a fresh private file. Failed writes remove only that file. */

@@ -6,6 +6,7 @@ case "$2" in
   export) test_class=com.cardfolio.app.backup.PortableSnapshotExporterTest ;;
   backup-ui) test_class=com.cardfolio.app.backup.BackupScreenUiTest ;;
   backup-picker) test_class=com.cardfolio.app.backup.BackupPickerDeviceTest ;;
+  pinned-images) test_class=com.cardfolio.app.backup.PinnedImageDirectoryTest ;;
   backup-transfer) test_class=com.cardfolio.app.backup.BackupTransferDeviceTest ;;
   credential-cancellation) test_class=com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest ;;
   credential-deletion) test_class=com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest ;;

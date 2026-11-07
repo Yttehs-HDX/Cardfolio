@@ -29,4 +29,6 @@ The reviewer identified a stale export remaining available after leaving the bac
 
 Preference capture and image replacement now share a coordinator with export; a real-device test checks a concurrent write. PNG truncation accepted by Android's decoder was reproduced and a structural check added. Remote cached currencies are preserved as remote metadata rather than being restricted to ISO manual-ledger currencies.
 
+Export now pins the checked image directory, rejects non-regular and linked images, and checks the same file's identity and SHA-256 through the archive read. Scoped tests reproduce directory and file replacement and same-size mutation. This does not resolve the separate path identity risks in the unintegrated restore activation design.
+
 The physical package manager's same-package `-R` rejection, sudden power loss, complete image-format validity and full-suite execution on the final APK remain unverified.

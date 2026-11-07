@@ -93,42 +93,48 @@ internal object PortableSnapshotExporter {
                     database.withTransaction {
                         val sql = database.openHelper.readableDatabase
                         require(sql.version == 10) { "Unsupported database schema" }
-                        val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
-                        val images = linkedMapOf<String, Pair<String, File>>()
+                        val paths = mutableListOf<String>()
                         sql.query("SELECT imagePath FROM faces").use { cursor ->
                             while (cursor.moveToNext()) {
-                                require(images.size < MAX_ROWS)
+                                require(paths.size < MAX_ROWS)
                                 val path = cursor.getString(0) ?: error("Missing image path")
-                                val file = File(path).canonicalFile
-                                require(file.parentFile == imageDirectory && file.isFile) { "Invalid or missing card image" }
-                                images.getOrPut(path) { UUID.randomUUID().toString() to file }
+                                paths.add(path)
                             }
                         }
-                        val counts = linkedMapOf<String, Int>()
-                        sections.flatMap { it.tables }.forEach { table ->
-                            sql.query("SELECT COUNT(*) FROM ${table.name}").use { cursor ->
-                                check(cursor.moveToFirst())
-                                val count = cursor.getLong(0)
-                                require(count in 0..MAX_ROWS.toLong()) { "Too many records in ${table.name}" }
-                                counts[table.name] = count.toInt()
+                        val pinned = if (paths.isNotEmpty()) PinnedImageDirectory.open(File(context.filesDir, "card-faces")) else null
+                        try {
+                            val images = linkedMapOf<String, Pair<String, PinnedImageDirectory.Image>>()
+                            paths.forEach { path ->
+                                val file = File(path)
+                                require(file.isAbsolute && checkNotNull(pinned).containsParent(file)) { "Invalid card image path" }
+                                images.getOrPut(path) { UUID.randomUUID().toString() to pinned.snapshot(file.name) }
                             }
-                        }
-                        counts["images"] = images.size
-                        val entries = sections.map { section ->
-                            PortableContainer.EntrySource("${PREFIX}data/${section.name}.json") {
-                                SectionInputStream(sql, section, images)
+                            val counts = linkedMapOf<String, Int>()
+                            sections.flatMap { it.tables }.forEach { table ->
+                                sql.query("SELECT COUNT(*) FROM ${table.name}").use { cursor ->
+                                    check(cursor.moveToFirst())
+                                    val count = cursor.getLong(0)
+                                    require(count in 0..MAX_ROWS.toLong()) { "Too many records in ${table.name}" }
+                                    counts[table.name] = count.toInt()
+                                }
                             }
-                        } + PortableContainer.EntrySource("${PREFIX}data/preferences.json") {
-                            val bytes = ByteArrayOutputStream()
-                            JsonWriter(OutputStreamWriter(bytes, StandardCharsets.UTF_8)).use { writer ->
-                                writer.beginObject().name("currentProfile").value(limitedString(snapshotPreferences.currentProfile))
-                                    .name("hideBalances").value(snapshotPreferences.hideBalances).endObject()
+                            counts["images"] = images.size
+                            val entries = sections.map { section ->
+                                PortableContainer.EntrySource("${PREFIX}data/${section.name}.json") {
+                                    SectionInputStream(sql, section, images)
+                                }
+                            } + PortableContainer.EntrySource("${PREFIX}data/preferences.json") {
+                                val bytes = ByteArrayOutputStream()
+                                JsonWriter(OutputStreamWriter(bytes, StandardCharsets.UTF_8)).use { writer ->
+                                    writer.beginObject().name("currentProfile").value(limitedString(snapshotPreferences.currentProfile))
+                                        .name("hideBalances").value(snapshotPreferences.hideBalances).endObject()
+                                }
+                                ByteArrayInputStream(bytes.toByteArray())
+                            } + images.values.map { (name, image) ->
+                                PortableContainer.EntrySource("${PREFIX}images/$name") { checkNotNull(pinned).open(image) }
                             }
-                            ByteArrayInputStream(bytes.toByteArray())
-                        } + images.values.map { (name, file) ->
-                            PortableContainer.EntrySource("${PREFIX}images/$name") { file.inputStream() }
-                        }
-                        PortableContainer.write(destination, appVersion, createdAt, sql.version, counts, entries).also { created = true }
+                            PortableContainer.write(destination, appVersion, createdAt, sql.version, counts, entries).also { created = true }
+                        } finally { pinned?.close() }
                     }
                 }
                 validate(destination)
@@ -143,7 +149,7 @@ internal object PortableSnapshotExporter {
     private class SectionInputStream(
         private val db: SupportSQLiteDatabase,
         private val section: Section,
-        private val images: Map<String, Pair<String, File>>
+        private val images: Map<String, Pair<String, PinnedImageDirectory.Image>>
     ) : InputStream() {
         private var tableIndex = -1
         private var cursor: Cursor? = null

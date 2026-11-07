@@ -6,24 +6,48 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.cardfolio.app.WalletDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).enableMultiInstanceInvalidation().build()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9).enableMultiInstanceInvalidation().build()
     private val repo = RemoteRepository(app, db)
     private val _busy = MutableStateFlow(false); val busy = _busy.asStateFlow()
+    private val _refreshing = MutableStateFlow(false); val refreshing = _refreshing.asStateFlow()
+    private var refreshJob: Job? = null
     private val _error = MutableStateFlow<String?>(null); val error = _error.asStateFlow()
     private val _refreshedProfile = MutableStateFlow<String?>(null); val refreshedProfile = _refreshedProfile.asStateFlow()
+    private val _createdProfile = MutableStateFlow<String?>(null); val createdProfile = _createdProfile.asStateFlow()
+    private val _addedConnection = MutableStateFlow<String?>(null); val addedConnection = _addedConnection.asStateFlow()
     fun connection(profileId: String) = db.remoteDao().observeConnection(profileId)
+    fun connections(profileId: String) = db.remoteDao().observeConnections(profileId)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun accounts(profileId: String) = connection(profileId).flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
-    fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean, done: (String) -> Unit) = action {
-        done(repo.create(name, url, remoteProfileId, token, skipTls))
+    fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) = action {
+        _createdProfile.value = repo.create(name, url, remoteProfileId, token, skipTls)
     }
-    fun refresh(profileId: String) = action { repo.refresh(profileId); _refreshedProfile.value = profileId }
-    fun reauthenticate(profileId: String, token: String) = action { repo.reauthenticate(profileId, token) }
+    fun refresh(profileId: String) {
+        if (_busy.value || _refreshing.value) return
+        _refreshing.value = true; _error.value = null
+        refreshJob = viewModelScope.launch {
+            try { repo.refresh(profileId); _refreshedProfile.value = profileId }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (isActive) _error.value = e.message ?: "连接失败" }
+            finally { _refreshing.value = false }
+        }
+    }
+    fun reauthenticate(profileId: String, token: String) { refreshJob?.cancel(); action { repo.reauthenticate(profileId, token) } }
+    fun select(profileId: String, connectionId: String) { refreshJob?.cancel(); action { repo.select(profileId, connectionId); _refreshedProfile.value = null } }
+    fun deleteConnection(profileId: String, connectionId: String) { refreshJob?.cancel(); action { repo.deleteConnection(profileId, connectionId); _refreshedProfile.value = null } }
+    fun addRemoteProfile(profileId: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) {
+        refreshJob?.cancel()
+        action { val id = repo.addRemoteProfile(profileId, url, remoteProfileId, token, skipTls); _refreshedProfile.value = null; _addedConnection.value = id }
+    }
+    fun consumeCreatedProfile() { _createdProfile.value = null }
+    fun consumeAddedConnection() { _addedConnection.value = null }
     fun clearError() { _error.value = null }
     private fun action(block: suspend () -> Unit) {
         if (_busy.value) return

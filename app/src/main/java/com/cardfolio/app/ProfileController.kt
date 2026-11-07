@@ -19,7 +19,7 @@ data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8)
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9)
         .enableMultiInstanceInvalidation().build()
     private val dao = db.walletDao()
     private val errorState = MutableStateFlow<String?>(null)
@@ -54,8 +54,11 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
         require(id != "default") { "不能删除默认卡包" }
         if (selection.value.current?.id == id) app.settings.edit { it[CURRENT_PROFILE] = "default" }
         db.withTransaction {
-            val connectionId = db.remoteDao().connection(id)?.id
-            if (connectionId != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.cardfolio.app.wealthfolio.SecretStore(app).delete(connectionId) }
+            val connectionIds = db.remoteDao().listConnectionIds(id)
+            if (connectionIds.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val secrets = com.cardfolio.app.wealthfolio.SecretStore(app)
+                connectionIds.forEach(secrets::delete)
+            }
             dao.deleteProfile(id)
         }
         selection.first { state -> state.profiles.none { it.id == id } && state.current != null }

@@ -2,6 +2,9 @@ package com.cardfolio.app.wealthfolio
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -20,6 +23,7 @@ class WealthfolioMcpClientTest {
     var failTool = false
     var creditAmount = "-200"
     var investmentCash = true
+    var contradictoryCount = false
     @Before fun setup() {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -37,7 +41,7 @@ class WealthfolioMcpClientTest {
                     assertEquals("session-1", request.getHeader("mcp-session-id"))
                     val name = json.getAsJsonObject("params").get("name").asString; called += name
                     if (failTool) """{"content":[{"type":"text","text":"backend unavailable"}],"isError":true}""" else when (name) {
-                        "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"},{"id":"c","name":"Card","currency":"USD","accountType":"CREDIT_CARD"}],"truncated":true},"isError":false}"""
+                        "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"},{"id":"c","name":"Card","currency":"USD","accountType":"CREDIT_CARD"}],"truncated":${!contradictoryCount},"originalCount":51},"isError":false}"""
                         "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"a","balances":[{"currency":"USD","amount":123456789012345.678901},{"currency":"EUR","amount":99}]},{"accountId":"b","balances":${if (investmentCash) """[{"currency":"EUR","amount":3.50}]""" else "[]"}},{"accountId":"c","balances":[{"currency":"USD","amount":$creditAmount}]}]},"isError":false}"""
                         else -> error("Unexpected tool")
                     }
@@ -53,6 +57,7 @@ class WealthfolioMcpClientTest {
         val result = WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts()
         assertEquals("3.12.0", result.serverVersion)
         assertTrue(result.truncated)
+        assertEquals(51, result.originalCount)
         assertEquals(BigDecimal("123456789012345.678901"), result.accounts[0].value)
         assertEquals("原币现金余额", result.accounts[0].valueType)
         assertEquals(BigDecimal("3.50"), result.accounts[1].value)
@@ -65,6 +70,11 @@ class WealthfolioMcpClientTest {
         failAuth = true
         try { WealthfolioMcpClient(server.url("/").toString(), "profile-1", "bad", allowHttpForTests = true).accounts(); fail() }
         catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.AUTH, e.reason) }
+    }
+    @Test fun inconsistentAccountCountCannotBeTreatedAsComplete() = runBlocking {
+        contradictoryCount = true
+        try { WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts(); fail() }
+        catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.PARSE, e.reason) }
     }
     @Test fun investmentWithoutCashDoesNotInventMarketValue() = runBlocking {
         investmentCash = false
@@ -100,6 +110,25 @@ class WealthfolioMcpClientTest {
             WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true, readTimeoutMillis = 100).accounts()
             fail("expected timeout")
         } catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.TIMEOUT, e.reason) }
+    }
+    @Test fun cancellingRefreshStopsAnUnresponsiveMcpRequest() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method == "DELETE") return MockResponse().setResponseCode(200)
+                val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+                if (json.get("method").asString == "initialize") return MockResponse().setHeader("Mcp-Session-Id", "session")
+                    .setBody("""{"jsonrpc":"2.0","id":${json.get("id")},"result":{"serverInfo":{"version":"3.12.0"}}}""")
+                return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val job = launch(Dispatchers.IO) {
+            WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts()
+        }
+        assertNotNull(server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS))
+        assertNotNull(server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS))
+        job.cancel()
+        withTimeout(3000) { job.join() }
+        assertTrue(job.isCancelled)
     }
     @Test fun toolFailureIsNotReportedAsAuthenticationFailure() = runBlocking {
         failTool = true

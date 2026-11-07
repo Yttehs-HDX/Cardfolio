@@ -1,0 +1,55 @@
+package com.cardfolio.app
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.wealthfolio.RemoteAccountEntity
+import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
+import com.cardfolio.app.wealthfolio.RemoteRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class RemoteSelectionProcessTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "remote-selection-process-test.db"
+    private fun open() = Room.databaseBuilder(context, WalletDatabase::class.java, name).build()
+
+    @Test fun test01Prepare() = runBlocking {
+        context.deleteDatabase(name)
+        val db = open()
+        try {
+            db.walletDao().insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            db.walletDao().save(CardFace("f", "/missing").toEntity(), WalletEntry("e", "f", "Card", "", "").toEntity(), true, "p")
+            val a = RemoteConnectionEntity("a", "p", "https://example.invalid", "remote-a", false, null, false)
+            val b = RemoteConnectionEntity("b", "p", "https://example.invalid", "remote-b", false, null, false)
+            db.remoteDao().insertConnection(a); db.remoteDao().insertConnection(b)
+            db.remoteDao().replaceCache(a, listOf(RemoteAccountEntity("a", "same", "First", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            RemoteRepository(context, db).bind("p", "e", "same")
+            db.remoteDao().selectConnection("p", "b")
+            db.remoteDao().replaceCache(b, listOf(RemoteAccountEntity("b", "same", "Second", "USD", "CASH", "20", "现金余额", null)), 200, true, originalCount = 51)
+            RemoteRepository(context, db).bind("p", "e", "same")
+        } finally { db.close() }
+    }
+
+    @Test fun test02Restore() = runBlocking {
+        val db = open()
+        try {
+            assertEquals("b", db.remoteDao().connection("p")!!.id)
+            assertEquals(51, db.remoteDao().connection("p")!!.originalCount)
+            assertEquals("b", db.remoteDao().observeBinding("p", "e").first()!!.connectionId)
+            assertEquals("20", db.remoteDao().observeAccounts("b").first().single().value)
+            db.remoteDao().selectConnection("p", "a")
+            assertEquals("a", db.remoteDao().observeBinding("p", "e").first()!!.connectionId)
+            assertEquals("10", db.remoteDao().observeAccounts("a").first().single().value)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+}

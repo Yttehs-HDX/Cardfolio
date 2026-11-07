@@ -34,7 +34,7 @@ sealed interface WalletBalanceState {
 }
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).enableMultiInstanceInvalidation()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9).enableMultiInstanceInvalidation()
         .build()
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
@@ -72,10 +72,12 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance(profileId, entryId, shown) }
     private val remoteRepo = com.cardfolio.app.wealthfolio.RemoteRepository(app, db)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val remoteAccounts = db.remoteDao().observeConnection(profileId).flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
+    val remoteConnection = db.remoteDao().observeConnection(profileId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val remoteAccounts = remoteConnection.flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     fun remoteBinding(entryId: String) = db.remoteDao().observeBinding(profileId, entryId)
-    fun bindRemote(entryId: String, accountId: String?) = launch { remoteRepo.bind(profileId, entryId, accountId) }
+    fun bindRemote(entryId: String, accountId: String?, expectedConnectionId: String? = null) = launch { remoteRepo.bind(profileId, entryId, accountId, expectedConnectionId) }
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val balanceState = balanceReloads.flatMapLatest {

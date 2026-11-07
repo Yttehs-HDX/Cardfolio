@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,7 +22,7 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     val error by controller.error.collectAsStateWithLifecycle()
     val busy by controller.busy.collectAsStateWithLifecycle()
     var profilesOpen by remember { mutableStateOf(false) }
-    var remoteSetup by remember { mutableStateOf(false) }
+    var remoteSetup by rememberSaveable { mutableStateOf(false) }
     val current = selection.current
     if (remoteSetup) {
         com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) })

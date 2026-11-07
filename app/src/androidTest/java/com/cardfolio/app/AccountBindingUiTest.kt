@@ -24,7 +24,7 @@ class AccountBindingUiTest {
         val wasHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9)
             .enableMultiInstanceInvalidation().build()
         val id = "binding-test-${System.nanoTime()}"
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())

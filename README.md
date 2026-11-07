@@ -21,7 +21,7 @@ ANDROID_SERIAL=emulator-5554 \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
 ```
 
-测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/8.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/9.json`。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 
@@ -42,7 +42,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository。Room v8 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v9 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
 金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
@@ -62,7 +62,7 @@ Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保�
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - Release 构建尚未配置签名。
 - 账户与账本编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。`BalanceProvider` 尚未实现。
-- Wealthfolio MCP 账户列表最多返回 50 条且无分页；页面会提示截断，并保留未返回账户的旧缓存及绑定。现金及投资账户可展示原币现金头寸，投资市值和信用卡欠款暂不支持。MCP 未提供 Profile 列表或身份回显，创建连接需填写并核对远程 Profile ID。
+- Wealthfolio MCP 账户列表最多返回 50 条且无分页；页面会提示截断，并保留未返回账户的旧缓存及绑定。账户搜索仅覆盖本地已加载数据。现金及投资账户可展示原币现金头寸，投资市值和信用卡欠款暂不支持。MCP 未提供 Profile 列表或身份回显，添加和切换远程 Profile 时需填写并核对 ID。
 
 ## 真机验收清单
 

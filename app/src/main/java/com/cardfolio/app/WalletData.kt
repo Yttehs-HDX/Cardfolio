@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
 import com.cardfolio.app.wealthfolio.RemoteAccountEntity
 import com.cardfolio.app.wealthfolio.RemoteBindingEntity
+import com.cardfolio.app.wealthfolio.RemoteSelectionEntity
 import com.cardfolio.app.wealthfolio.RemoteDao
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.finance.data.AccountBindingEntity
@@ -100,9 +101,10 @@ abstract class WalletDao {
         TransactionEntity::class,
         RemoteConnectionEntity::class,
         RemoteAccountEntity::class,
-        RemoteBindingEntity::class
+        RemoteBindingEntity::class,
+        RemoteSelectionEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -110,6 +112,24 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun remoteDao(): RemoteDao
     companion object {
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE remote_connections ADD COLUMN originalCount INTEGER")
+                db.execSQL("DROP INDEX IF EXISTS index_remote_connections_profileId")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_connections_profileId ON remote_connections (profileId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_remote_connections_profileId_id ON remote_connections (profileId, id)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS remote_selection (profileId TEXT NOT NULL, connectionId TEXT NOT NULL, generation INTEGER NOT NULL, PRIMARY KEY(profileId), FOREIGN KEY(profileId) REFERENCES profiles(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(profileId, connectionId) REFERENCES remote_connections(profileId, id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_selection_connectionId ON remote_selection (connectionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_selection_profileId_connectionId ON remote_selection (profileId, connectionId)")
+                db.execSQL("INSERT INTO remote_selection(profileId, connectionId, generation) SELECT profileId, id, 0 FROM remote_connections")
+                db.execSQL("CREATE TABLE remote_bindings_new (profileId TEXT NOT NULL, entryId TEXT NOT NULL, connectionId TEXT NOT NULL, accountId TEXT NOT NULL, PRIMARY KEY(profileId, entryId, connectionId), FOREIGN KEY(profileId, entryId) REFERENCES profile_entries(profileId, entryId) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(profileId, connectionId) REFERENCES remote_connections(profileId, id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("INSERT INTO remote_bindings_new(profileId, entryId, connectionId, accountId) SELECT profileId, entryId, connectionId, accountId FROM remote_bindings")
+                db.execSQL("DROP TABLE remote_bindings")
+                db.execSQL("ALTER TABLE remote_bindings_new RENAME TO remote_bindings")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_bindings_connectionId ON remote_bindings (connectionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_bindings_profileId_connectionId ON remote_bindings (profileId, connectionId)")
+            }
+        }
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN lastFailure TEXT")

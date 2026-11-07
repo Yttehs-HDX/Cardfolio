@@ -24,18 +24,25 @@ class MigrationTest {
         old.execSQL("CREATE TABLE profiles (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, layout TEXT NOT NULL)")
         old.execSQL("CREATE TABLE profile_entries (profileId TEXT NOT NULL, entryId TEXT NOT NULL, position INTEGER NOT NULL, visible INTEGER NOT NULL, PRIMARY KEY(profileId, entryId), FOREIGN KEY(profileId) REFERENCES profiles(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(entryId) REFERENCES entries(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
         old.execSQL("CREATE INDEX index_profile_entries_entryId ON profile_entries(entryId)")
-        old.execSQL("INSERT INTO faces VALUES ('f','/private/card','Crop',1.586,20)")
-        old.execSQL("INSERT INTO entries VALUES ('e','f','Card','','')")
+        old.execSQL("INSERT INTO faces VALUES ('f1','/private/card-one','Crop',1.586,20)")
+        old.execSQL("INSERT INTO faces VALUES ('f2','/private/card-two','Fit',1.0,12)")
+        old.execSQL("INSERT INTO entries VALUES ('e1','f1','Card One','','')")
+        old.execSQL("INSERT INTO entries VALUES ('e2','f2','Card Two','','')")
         old.execSQL("INSERT INTO profiles VALUES ('default','Wallet','Stack')")
-        old.execSQL("INSERT INTO profile_entries VALUES ('default','e',0,1)")
+        old.execSQL("INSERT INTO profile_entries VALUES ('default','e2',0,1)")
+        old.execSQL("INSERT INTO profile_entries VALUES ('default','e1',1,1)")
         old.version = 1
         old.close()
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, name).addMigrations(WalletDatabase.MIGRATION_1_2).build()
         try {
-            val card = db.walletDao().cards("default").first().single()
-            assertEquals("Card", card.entry.name)
-            assertEquals(1f, card.face.zoom, 0f)
-            assertEquals(0f, card.face.offsetX, 0f)
+            val cards = db.walletDao().cards("default").first()
+            assertEquals(listOf("e2", "e1"), cards.map { it.entry.id })
+            assertEquals(listOf("Card Two", "Card One"), cards.map { it.entry.name })
+            cards.forEach {
+                assertEquals(1f, it.face.zoom, 0f)
+                assertEquals(0f, it.face.offsetX, 0f)
+                assertEquals(0f, it.face.offsetY, 0f)
+            }
         } finally { db.close(); context.deleteDatabase(name) }
     }
 }

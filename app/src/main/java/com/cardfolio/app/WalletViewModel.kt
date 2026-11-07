@@ -8,6 +8,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -21,8 +23,15 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     val hideBalances = app.settings.data.map { it[HIDE_BALANCES] ?: false }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    private var saveJob: Job? = null
     init { launch { repo.initialize() } }
-    private fun launch(block: suspend () -> Unit) { viewModelScope.launch { try { block() } catch (e: Exception) { _error.value = e.message ?: "操作失败" } } }
+    private fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _error.value = e.message ?: "操作失败" }
+        }
+    }
     fun clearError() { _error.value = null }
     fun setLayout(layout: String) = launch { repo.layout(layout) }
     fun rename(name: String) = launch { repo.rename(name) }
@@ -35,8 +44,15 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             catch (e: Exception) { _error.value = e.message ?: "排序失败"; done(false) }
         }
     }
-    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: () -> Unit) = launch {
-        repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY); done()
+    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: (Boolean) -> Unit) {
+        if (saveJob?.isActive == true) return
+        saveJob = viewModelScope.launch {
+            try {
+                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY)
+                done(true)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _error.value = e.message ?: "操作失败"; done(false) }
+        }
     }
     override fun onCleared() { db.close() }
 }

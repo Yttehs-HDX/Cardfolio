@@ -3,8 +3,9 @@ package com.cardfolio.app
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -62,9 +63,13 @@ class MainActivity : ComponentActivity() {
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     if (editing) {
+        BackHandler { editing = false }
         if (editCardId != null && editCard == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
-        CardEditor(editCard, { editing = false }) { name, description, category, uri, fit, ratio, corner, crop ->
-            vm.save(editCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y) { editing = false }
+        CardEditor(editCard, { editing = false }) { name, description, category, uri, fit, ratio, corner, crop, done ->
+            vm.save(editCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y) { success ->
+                if (success) editing = false
+                done(success)
+            }
         }
         error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
         return
@@ -128,7 +133,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, save: (String, String, String, Uri?, String, Float, Int, CropTransform) -> Unit) {
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, save: (String, String, String, Uri?, String, Float, Int, CropTransform, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var category by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.category.orEmpty()) }
@@ -141,8 +146,13 @@ class MainActivity : ComponentActivity() {
     var cropY by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.offsetY ?: 0f) }
     val crop = CropTransform(zoom, cropX, cropY)
     fun updateCrop(value: CropTransform) { zoom = value.zoom; cropX = value.x; cropY = value.y }
+    var isSaving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = cancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = name.isNotBlank() && (image != null || existing != null), onClick = { save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) }) { Text("保存") } }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = cancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = name.isNotBlank() && (image != null || existing != null) && !isSaving, onClick = {
+        if (isSaving) return@TextButton
+        isSaving = true
+        save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) { isSaving = false }
+    }) { Text("保存") } }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val model = image ?: existing?.face?.imagePath?.let(::File)
             Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {

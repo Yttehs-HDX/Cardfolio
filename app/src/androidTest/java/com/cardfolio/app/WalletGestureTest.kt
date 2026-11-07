@@ -23,12 +23,12 @@ class WalletGestureTest {
         val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
         var result: List<String>? = null
         compose.setContent {
-            WalletStack(cards, false, { ids, done -> result = ids; done(true) }) { card ->
+            WalletStack(cards, false, { ids, done -> result = ids; done(true) }, Modifier.testTag("stack")) { card ->
                 Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
-        compose.onNodeWithTag("one").performTouchInput {
-            down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, 1000f)); up()
+        compose.onNodeWithTag("stack").performTouchInput {
+            down(Offset(center.x, top + 20f)); advanceEventTime(700); moveTo(Offset(center.x, bottom - 1f)); up()
         }
         compose.runOnIdle { assertEquals(listOf("two", "three", "one"), result) }
     }

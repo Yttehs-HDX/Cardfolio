@@ -46,14 +46,14 @@ class StackRoomIntegrationTest {
                             CardFace(row.face.id, row.face.imagePath))
                     }
                     val scope = rememberCoroutineScope()
-                    WalletStack(cards, false, { ids, done -> scope.launch { db.walletDao().reorder("p", ids); done(true) } }) { card ->
+                    WalletStack(cards, false, { ids, done -> scope.launch { db.walletDao().reorder("p", ids); done(true) } }, Modifier.testTag("stack")) { card ->
                         Box(Modifier.fillMaxWidth().height(160.dp).testTag(card.entry.id)) { Text(card.entry.name) }
                     }
                 }
             }
             compose.waitUntil(5000) { runBlocking { db.walletDao().cards("p").first().size == 3 } }
-            compose.onNodeWithTag("db-0").performTouchInput {
-                down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, 1000f)); up()
+            compose.onNodeWithTag("stack").performTouchInput {
+                down(Offset(center.x, top + 20f)); advanceEventTime(700); moveTo(Offset(center.x, bottom - 1f)); up()
             }
             compose.waitForIdle()
             compose.waitUntil(5000) { runBlocking { db.walletDao().orderedIds("p") == listOf("db-1", "db-2", "db-0") } }

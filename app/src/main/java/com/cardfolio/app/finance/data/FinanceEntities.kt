@@ -30,7 +30,8 @@ data class FinancialAccountEntity(
     val sourceType: String,
     @ColumnInfo(defaultValue = "0") val archived: Boolean,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "''") val note: String = ""
 )
 
 @Entity(

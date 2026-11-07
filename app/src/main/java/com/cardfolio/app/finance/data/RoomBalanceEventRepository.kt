@@ -10,6 +10,8 @@ import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.Transaction
 import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.TransactionNotFoundException
+import com.cardfolio.app.finance.SnapshotNotFoundException
+import com.cardfolio.app.finance.DuplicateExternalIdException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -34,11 +36,11 @@ class RoomBalanceEventRepository(
         emitAll(dao.observeTransactions(accountId).map { rows -> rows.map { it.toModel() } })
     }
 
-    override suspend fun balance(profileId: String, accountId: String, at: Instant): Money {
+    override suspend fun balance(profileId: String, accountId: String, at: Instant): Money = db.withTransaction {
         val account = dao.requireManualAccount(profileId, accountId).toModel()
         val snapshots = dao.snapshots(accountId).map { it.toModel() }
         val transactions = dao.transactions(accountId).map { it.toModel() }
-        return BalanceCalculator.calculate(account, snapshots, transactions, at)
+        BalanceCalculator.calculate(account, snapshots, transactions, at)
     }
 
     override suspend fun addSnapshot(
@@ -50,6 +52,7 @@ class RoomBalanceEventRepository(
         note: String
     ): BalanceSnapshot = db.withTransaction {
         val account = dao.requireManualAccount(profileId, accountId)
+        account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val now = now()
         val occurred = occurredAt.toStorage()
@@ -69,6 +72,28 @@ class RoomBalanceEventRepository(
         snapshot
     }
 
+    override suspend fun updateSnapshot(profileId: String, accountId: String, snapshotId: String, occurredAt: Instant, amount: Money, description: String, note: String): BalanceSnapshot = db.withTransaction {
+        val account = dao.requireManualAccount(profileId, accountId)
+        requireAccountCurrency(account.currencyCode, amount)
+        val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
+        if (existing.deletedAt != null) throw SnapshotNotFoundException(accountId, snapshotId)
+        val updated = existing.copy(occurredAt = occurredAt.toStorage().toEpochMilli(), signedAmountMinor = amount.minorUnits,
+            currencyCode = amount.currencyCode, description = description, note = note, updatedAt = now().toEpochMilli())
+        dao.updateSnapshot(updated)
+        updated.toModel()
+    }
+
+    override suspend fun deleteSnapshot(profileId: String, accountId: String, snapshotId: String) {
+        db.withTransaction {
+            dao.requireManualAccount(profileId, accountId)
+            val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
+            if (existing.deletedAt == null) {
+                val now = now().toEpochMilli()
+                dao.updateSnapshot(existing.copy(deletedAt = now, updatedAt = now))
+            }
+        }
+    }
+
     override suspend fun addTransaction(
         profileId: String,
         accountId: String,
@@ -81,9 +106,11 @@ class RoomBalanceEventRepository(
         transferGroupId: String?
     ): Transaction = db.withTransaction {
         val account = dao.requireManualAccount(profileId, accountId)
+        account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val now = now()
         val occurred = occurredAt.toStorage()
+        requireUniqueExternalId(accountId, externalId, "")
         val transaction = Transaction(
             id = UUID.randomUUID().toString(),
             accountId = account.id,
@@ -121,6 +148,7 @@ class RoomBalanceEventRepository(
             ?: throw TransactionNotFoundException(accountId, transactionId)
         if (existing.deletedAt != null) throw TransactionNotFoundException(accountId, transactionId)
         val now = now()
+        requireUniqueExternalId(accountId, externalId, transactionId)
         val updated = existing.copy(
             occurredAt = occurredAt.toStorage().toEpochMilli(),
             recordedAt = now.toEpochMilli(),
@@ -151,6 +179,10 @@ class RoomBalanceEventRepository(
                 updatedAt = now.toEpochMilli()
             )
         }
+    }
+
+    private suspend fun requireUniqueExternalId(accountId: String, externalId: String?, excludedId: String) {
+        if (externalId != null && dao.externalIdCount(accountId, externalId, excludedId) > 0) throw DuplicateExternalIdException(accountId, externalId)
     }
 
     private fun requireAccountCurrency(accountCurrency: String, amount: Money) {

@@ -119,7 +119,8 @@ class FinanceRepositoryTest {
         bindings.bind("p", "entry-1", account.id)
         bindings.bind("p", "entry-2", account.id)
 
-        assertEquals(listOf(account.id, account.id), bindings.boundAccounts("p").map { it.id })
+        assertEquals(listOf(account.id), bindings.boundAccounts("p").map { it.id })
+        assertEquals(2, bindings.bindings("p", account.id).size)
         assertEquals(
             mapOf("USD" to Money.parse("100.00", "USD")),
             bindings.summary("p", day(31))
@@ -319,9 +320,76 @@ class FinanceRepositoryTest {
         assertFalse(bindings.boundAccounts("a").any { it.id == accountB.id })
     }
 
+    @Test fun snapshotChangesAndDeletionRecalculateHistory() = runBlocking {
+        createProfile("p"); createProfile("other")
+        val account = createAccount("p", "Savings")
+        val older = events.addSnapshot("p", account.id, day(2), Money.parse("50.00", "USD"))
+        val latest = events.addSnapshot("p", account.id, day(4), Money.parse("100.00", "USD"))
+        postTransaction("p", account.id, day(5), Money.parse("5.00", "USD"))
+        events.updateSnapshot("p", account.id, latest.id, day(4), Money.parse("200.00", "USD"), "updated", "")
+        assertEquals(Money.parse("205.00", "USD"), events.balance("p", account.id, day(6)))
+        assertThrows<AccountNotFoundException> { events.deleteSnapshot("other", account.id, latest.id) }
+        events.deleteSnapshot("p", account.id, latest.id)
+        assertEquals(Money.parse("55.00", "USD"), events.balance("p", account.id, day(6)))
+        assertEquals(Money.parse("50.00", "USD"), events.balance("p", account.id, day(3)))
+        assertEquals(older.id, events.observeSnapshots("p", account.id).first().first().id)
+    }
+
+    @Test fun archivedAccountRejectsNewEventsAndBindingUntilRestored() = runBlocking {
+        createProfile("p"); createEntry("p", "entry")
+        val account = createAccount("p", "Wallet")
+        postTransaction("p", account.id, day(1), Money.parse("4.00", "USD"))
+        accounts.archiveAccount("p", account.id)
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { events.addSnapshot("p", account.id, day(2), Money.zero("USD")) }
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { postTransaction("p", account.id, day(2), Money.zero("USD")) }
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { bindings.bind("p", "entry", account.id) }
+        assertEquals(Money.parse("4.00", "USD"), events.balance("p", account.id, day(3)))
+        accounts.restoreAccount("p", account.id)
+        bindings.bind("p", "entry", account.id)
+        postTransaction("p", account.id, day(2), Money.parse("1.00", "USD"))
+        assertEquals(Money.parse("5.00", "USD"), events.balance("p", account.id, day(3)))
+    }
+
+    @Test fun currencyCannotChangeAfterEvenDeletedEventsAndExternalIdsAreUnique() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Wallet")
+        val tx = events.addTransaction("p", account.id, day(1), Money.zero("USD"), TransactionKind.ADJUSTMENT, externalId = "import-1")
+        assertThrows<com.cardfolio.app.finance.DuplicateExternalIdException> {
+            events.addTransaction("p", account.id, day(1), Money.zero("USD"), TransactionKind.ADJUSTMENT, externalId = "import-1")
+        }
+        events.deleteTransaction("p", account.id, tx.id)
+        assertThrows<com.cardfolio.app.finance.AccountCurrencyLockedException> {
+            accounts.updateAccount("p", account.id, "Renamed", AccountCategory.BANK, AccountKind.ASSET, "EUR", "note")
+        }
+        val updated = accounts.updateAccount("p", account.id, "Renamed", AccountCategory.BANK, AccountKind.ASSET, "USD", "note")
+        assertEquals("Renamed", updated.name); assertEquals(AccountCategory.BANK, updated.category); assertEquals("note", updated.note)
+    }
+
+    @Test fun overflowInLedgerAndSummaryThrows() = runBlocking {
+        createProfile("p"); createEntry("p", "e1"); createEntry("p", "e2")
+        val first = createAccount("p", "first"); val second = createAccount("p", "second")
+        events.addSnapshot("p", first.id, day(1), Money.fromMinorUnits(Long.MAX_VALUE, "USD"))
+        events.addSnapshot("p", second.id, day(1), Money.fromMinorUnits(1, "USD"))
+        bindings.bind("p", "e1", first.id); bindings.bind("p", "e2", second.id)
+        assertThrows<com.cardfolio.app.finance.MoneyOverflowException> { bindings.summary("p", day(3)) }
+        postTransaction("p", first.id, day(2), Money.fromMinorUnits(1, "USD"))
+        assertThrows<com.cardfolio.app.finance.MoneyOverflowException> { events.balance("p", first.id, day(3)) }
+        Unit
+    }
+
+    @Test fun profileDeletionCascadesLedgerAndBindings() = runBlocking {
+        createProfile("p"); createEntry("p", "e")
+        val account = createAccount("p", "first")
+        events.addSnapshot("p", account.id, day(1), Money.zero("USD")); bindings.bind("p", "e", account.id)
+        db.openHelper.writableDatabase.execSQL("DELETE FROM profiles WHERE id = 'p'")
+        assertNull(db.financeDao().account("p", account.id))
+        assertTrue(db.financeDao().snapshots(account.id).isEmpty())
+        assertTrue(db.financeDao().bindings("p", account.id).isEmpty())
+    }
+
     private fun openDatabase(): WalletDatabase =
         Room.databaseBuilder(context, WalletDatabase::class.java, NAME)
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4)
             .build()
 
     private suspend fun createProfile(id: String, source: ProfileSource = ProfileSource.MANUAL) {

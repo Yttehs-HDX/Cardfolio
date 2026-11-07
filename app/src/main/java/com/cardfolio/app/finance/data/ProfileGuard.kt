@@ -19,3 +19,7 @@ internal suspend fun FinanceDao.requireManualAccount(
     requireManualProfile(profileId)
     return account(profileId, accountId) ?: throw AccountNotFoundException(profileId, accountId)
 }
+
+internal fun FinancialAccountEntity.requireActive() {
+    if (archived) throw com.cardfolio.app.finance.ArchivedAccountException(id)
+}

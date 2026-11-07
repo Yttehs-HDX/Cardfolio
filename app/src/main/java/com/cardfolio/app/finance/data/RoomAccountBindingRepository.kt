@@ -45,6 +45,7 @@ class RoomAccountBindingRepository(
         }
         val account = dao.account(profileId, accountId)
             ?: throw AccountNotFoundException(profileId, accountId)
+        account.requireActive()
         val binding = AccountBinding(
             profileId = profileId,
             entryId = entryId,
@@ -62,19 +63,24 @@ class RoomAccountBindingRepository(
         }
     }
 
+    override suspend fun bindings(profileId: String, accountId: String): List<AccountBinding> {
+        dao.requireManualAccount(profileId, accountId)
+        return dao.bindings(profileId, accountId).map { it.toModel() }
+    }
+
     override suspend fun boundAccounts(profileId: String): List<FinancialAccount> {
         dao.requireManualProfile(profileId)
         return dao.boundAccounts(profileId).map { it.toModel() }
     }
 
-    override suspend fun summary(profileId: String, at: Instant): Map<String, Money> {
+    override suspend fun summary(profileId: String, at: Instant): Map<String, Money> = db.withTransaction {
         dao.requireManualProfile(profileId)
         val accounts = dao.boundAccounts(profileId).map { it.toModel() }
         val active = accounts.distinctBy { it.id }.filterNot { it.archived }
         val balances = active.associate { account ->
             account.id to balanceEvents.balance(profileId, account.id, at)
         }
-        return ProfileBalanceSummary.compute(accounts) { balances.getValue(it.id) }
+        ProfileBalanceSummary.compute(accounts) { balances.getValue(it.id) }
     }
 
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)

@@ -21,7 +21,8 @@ internal fun FinancialAccountEntity.toModel() = FinancialAccount(
     sourceType = ProfileSource.valueOf(sourceType),
     archived = archived,
     createdAt = Instant.ofEpochMilli(createdAt),
-    updatedAt = Instant.ofEpochMilli(updatedAt)
+    updatedAt = Instant.ofEpochMilli(updatedAt),
+    note = note
 )
 
 internal fun FinancialAccount.toEntity() = FinancialAccountEntity(
@@ -34,7 +35,8 @@ internal fun FinancialAccount.toEntity() = FinancialAccountEntity(
     sourceType = sourceType.name,
     archived = archived,
     createdAt = createdAt.toEpochMilli(),
-    updatedAt = updatedAt.toEpochMilli()
+    updatedAt = updatedAt.toEpochMilli(),
+    note = note
 )
 
 internal fun AccountBindingEntity.toModel() = AccountBinding(

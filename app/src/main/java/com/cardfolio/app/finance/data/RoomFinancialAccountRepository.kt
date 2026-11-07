@@ -5,6 +5,7 @@ import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.AccountNotFoundException
+import com.cardfolio.app.finance.AccountCurrencyLockedException
 import com.cardfolio.app.finance.FinancialAccount
 import com.cardfolio.app.finance.FinancialAccountRepository
 import com.cardfolio.app.finance.Money
@@ -43,7 +44,8 @@ class RoomFinancialAccountRepository(
         name: String,
         category: AccountCategory,
         kind: AccountKind,
-        currencyCode: String
+        currencyCode: String,
+        note: String
     ): FinancialAccount = db.withTransaction {
         dao.requireManualProfile(profileId)
         require(name.isNotBlank()) { "Account name must not be blank" }
@@ -59,10 +61,28 @@ class RoomFinancialAccountRepository(
             sourceType = ProfileSource.MANUAL,
             archived = false,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            note = note
         )
         dao.insertAccount(account.toEntity())
         account
+    }
+
+    override suspend fun updateAccount(profileId: String, accountId: String, name: String, category: AccountCategory, kind: AccountKind, currencyCode: String, note: String): FinancialAccount = db.withTransaction {
+        val existing = dao.requireManualAccount(profileId, accountId)
+        require(name.isNotBlank()) { "Account name must not be blank" }
+        Money.zero(currencyCode)
+        if (currencyCode != existing.currencyCode && dao.eventCount(accountId) > 0) throw AccountCurrencyLockedException(accountId)
+        val updated = existing.copy(name = name.trim(), category = category.name, kind = kind.name, currencyCode = currencyCode, note = note, updatedAt = now().toEpochMilli())
+        dao.updateAccount(updated)
+        updated.toModel()
+    }
+
+    override suspend fun restoreAccount(profileId: String, accountId: String) {
+        db.withTransaction {
+            dao.requireManualProfile(profileId)
+            if (dao.restoreAccount(profileId, accountId, now().toEpochMilli()) == 0) throw AccountNotFoundException(profileId, accountId)
+        }
     }
 
     override suspend fun archiveAccount(profileId: String, accountId: String) {

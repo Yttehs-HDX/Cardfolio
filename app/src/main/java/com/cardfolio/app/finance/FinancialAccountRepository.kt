@@ -11,8 +11,12 @@ interface FinancialAccountRepository {
         name: String,
         category: AccountCategory,
         kind: AccountKind,
-        currencyCode: String
+        currencyCode: String,
+        note: String = ""
     ): FinancialAccount
+
+    suspend fun updateAccount(profileId: String, accountId: String, name: String, category: AccountCategory, kind: AccountKind, currencyCode: String, note: String): FinancialAccount
+    suspend fun restoreAccount(profileId: String, accountId: String)
 
     /** Marks the account archived without deleting it, its bindings, or its ledger entries. */
     suspend fun archiveAccount(profileId: String, accountId: String)

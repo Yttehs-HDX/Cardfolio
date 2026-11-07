@@ -17,6 +17,9 @@ interface BalanceEventRepository {
         note: String = ""
     ): BalanceSnapshot
 
+    suspend fun updateSnapshot(profileId: String, accountId: String, snapshotId: String, occurredAt: Instant, amount: Money, description: String, note: String): BalanceSnapshot
+    suspend fun deleteSnapshot(profileId: String, accountId: String, snapshotId: String)
+
     suspend fun addTransaction(
         profileId: String,
         accountId: String,

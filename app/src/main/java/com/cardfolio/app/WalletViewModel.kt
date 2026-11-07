@@ -2,6 +2,9 @@ package com.cardfolio.app
 
 import android.app.Application
 import android.net.Uri
+import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import com.cardfolio.app.finance.data.RoomBalanceEventRepository
+import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
@@ -17,9 +20,18 @@ private val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 class WalletViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4).enableMultiInstanceInvalidation()
         .build()
     private val repo = WalletRepository(app, db.walletDao())
+    private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
+    private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
+    private val bindings = RoomAccountBindingRepository(db, db.financeDao(), financeEvents)
+    val bindableAccounts = financeAccounts.observeAccounts("default").map { list -> list.filterNot { it.archived } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun binding(entryId: String) = bindings.observeBinding("default", entryId)
+    fun bind(entryId: String, accountId: String?) = launch {
+        if (accountId == null) bindings.unbind("default", entryId) else bindings.bind("default", entryId, accountId)
+    }
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val profile = repo.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val hideBalances = app.settings.data.map { it[HIDE_BALANCES] ?: false }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

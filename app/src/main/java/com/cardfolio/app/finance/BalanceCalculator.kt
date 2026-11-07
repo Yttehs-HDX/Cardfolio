@@ -29,7 +29,7 @@ object BalanceCalculator {
             .firstOrNull()
 
         var balance = snapshot?.amount ?: Money.zero(account.currencyCode)
-        for (transaction in transactions) {
+        for (transaction in transactions.sortedWith(compareBy<Transaction> { it.occurredAt }.thenBy { it.recordedAt }.thenBy { it.id })) {
             if (transaction.deletedAt != null) continue
             if (transaction.occurredAt.isAfter(at)) continue
             if (snapshot != null && !transaction.occurredAt.isAfter(snapshot.occurredAt)) continue

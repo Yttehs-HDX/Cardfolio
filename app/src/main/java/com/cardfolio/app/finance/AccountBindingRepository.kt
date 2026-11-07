@@ -11,6 +11,7 @@ interface AccountBindingRepository {
     suspend fun bind(profileId: String, entryId: String, accountId: String): AccountBinding
 
     suspend fun unbind(profileId: String, entryId: String)
+    suspend fun bindings(profileId: String, accountId: String): List<AccountBinding>
     suspend fun boundAccounts(profileId: String): List<FinancialAccount>
 
     /** Totals per currency for the distinct, non-archived bound accounts at [at]. */

@@ -1,0 +1,142 @@
+package com.cardfolio.app
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.cardfolio.app.finance.*
+import com.cardfolio.app.finance.data.RoomAccountBindingRepository
+import com.cardfolio.app.finance.data.RoomBalanceEventRepository
+import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.Currency
+import java.util.Locale
+
+sealed interface AccountPage {
+    data object ListPage : AccountPage
+    data class Detail(val id: String) : AccountPage
+    data class Edit(val id: String?) : AccountPage
+}
+
+data class AccountDraft(
+    val name: String = "",
+    val category: AccountCategory = AccountCategory.BANK,
+    val kind: AccountKind = AccountKind.ASSET,
+    val currency: String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault(""),
+    val note: String = ""
+)
+
+data class AccountItem(val account: FinancialAccount, val balance: Money?, val balanceError: String? = null)
+data class AccountUiState(
+    val loading: Boolean = true,
+    val items: List<AccountItem> = emptyList(),
+    val boundNames: Map<String, List<String>> = emptyMap(),
+    val page: AccountPage = AccountPage.ListPage,
+    val draft: AccountDraft = AccountDraft(),
+    val showArchived: Boolean = false,
+    val saving: Boolean = false,
+    val error: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AccountViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = Room.databaseBuilder(application, WalletDatabase::class.java, "wallet.db")
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4).enableMultiInstanceInvalidation().build()
+    private val dao = db.financeDao()
+    private val accounts = RoomFinancialAccountRepository(db, dao)
+    private val events = RoomBalanceEventRepository(db, dao)
+    private val bindings = RoomAccountBindingRepository(db, dao, events)
+    private val wallet = WalletRepository(application, db.walletDao())
+    private val profileId = "default"
+    private val _state = MutableStateFlow(AccountUiState())
+    val state = _state.asStateFlow()
+    private val reloads = MutableStateFlow(0)
+
+    init {
+        viewModelScope.launch {
+            try { wallet.initialize() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = readable(e)) }; return@launch
+            }
+            reloads.flatMapLatest {
+                accounts.observeAccounts(profileId).flatMapLatest { list ->
+                    if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { account ->
+                        combine(events.observeSnapshots(profileId, account.id), events.observeTransactions(profileId, account.id)) { snapshots, transactions ->
+                            try { AccountItem(account, BalanceCalculator.calculate(account, snapshots, transactions, Instant.now())) }
+                            catch (e: Exception) { AccountItem(account, null, readable(e)) }
+                        }
+                    }) { it.toList() }
+                }.combine(dao.observeBoundCardNames(profileId).map { rows ->
+                    rows.groupBy({ it.accountId }, { it.name })
+                }) { items, names -> items to names }
+                .catch { e -> _state.update { it.copy(loading = false, error = readable(e)) } }
+            }.collect { (items, names) -> _state.update { it.copy(loading = false, items = items, boundNames = names) } }
+        }
+    }
+
+    fun retry() { _state.update { it.copy(loading = true, error = null) }; reloads.update { it + 1 } }
+    fun clearError() { _state.update { it.copy(error = null) } }
+    fun toggleArchived(value: Boolean) { _state.update { it.copy(showArchived = value) } }
+    fun detail(id: String) { _state.update { it.copy(page = AccountPage.Detail(id)) } }
+    fun create() { _state.update { it.copy(page = AccountPage.Edit(null), draft = AccountDraft(), error = null) } }
+    fun edit(id: String) {
+        val account = _state.value.items.firstOrNull { it.account.id == id }?.account ?: return
+        _state.update { it.copy(page = AccountPage.Edit(id), draft = AccountDraft(account.name, account.category, account.kind, account.currencyCode, account.note), error = null) }
+    }
+    fun changeDraft(draft: AccountDraft) { if (!_state.value.saving) _state.update { it.copy(draft = draft) } }
+    fun back(): Boolean {
+        val state = _state.value
+        if (state.saving) return true
+        return when (val page = state.page) {
+            AccountPage.ListPage -> false
+            is AccountPage.Detail -> { _state.update { it.copy(page = AccountPage.ListPage, error = null) }; true }
+            is AccountPage.Edit -> { _state.update { it.copy(page = page.id?.let(AccountPage::Detail) ?: AccountPage.ListPage, error = null) }; true }
+        }
+    }
+    fun save() {
+        if (_state.value.saving) return
+        val page = _state.value.page as? AccountPage.Edit ?: return
+        val draft = _state.value.draft
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            try {
+                require(draft.name.isNotBlank()) { "请输入账户名称" }
+                val currency = draft.currency.trim().uppercase(Locale.ROOT)
+                Money.zero(currency)
+                val account = if (page.id == null) accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+                else accounts.updateAccount(profileId, page.id, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+                _state.update { it.copy(page = AccountPage.Detail(account.id), saving = false) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _state.update { it.copy(saving = false, error = readable(e)) }
+            }
+        }
+    }
+    fun archive(id: String, restore: Boolean) = action {
+        if (restore) accounts.restoreAccount(profileId, id) else accounts.archiveAccount(profileId, id)
+    }
+    fun delete(id: String) = action {
+        accounts.deleteAccountAndLedger(profileId, id)
+        _state.update { it.copy(page = AccountPage.ListPage) }
+    }
+    private fun action(block: suspend () -> Unit) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            try { block(); _state.update { it.copy(saving = false) } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _state.update { it.copy(saving = false, error = readable(e)) } }
+        }
+    }
+    private fun readable(e: Throwable): String = when (e) {
+        is InvalidCurrencyException -> "请输入有效的 ISO 4217 货币代码"
+        is MoneyOverflowException -> "金额超出支持范围"
+        is ManualProfileRequiredException -> "当前卡包不支持本地账户"
+        is AccountNotFoundException -> "账户不存在或已删除"
+        is AccountCurrencyLockedException -> "账户已有账本记录，不能更改币种"
+        else -> e.message ?: "操作失败，请重试"
+    }
+    override fun onCleared() { db.close() }
+}

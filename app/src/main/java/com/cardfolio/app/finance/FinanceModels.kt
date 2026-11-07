@@ -20,7 +20,8 @@ data class FinancialAccount(
     val sourceType: ProfileSource,
     val archived: Boolean,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val note: String = ""
 )
 
 data class AccountBinding(

@@ -1,6 +1,6 @@
 # Phase 2 架构设计：本地账户与余额
 
-状态：Phase 2.1 已实现。本轮包含金额领域、余额引擎、Manual 账户归属、AccountBinding、Room v3、Repository 和测试。账户管理界面、余额卡片、Wealthfolio Provider 和网络客户端不在本轮范围。
+状态：Phase 2.2.1 已实现 Manual 账户管理与卡面绑定。Phase 2.1 已实现。本轮包含金额领域、余额引擎、Manual 账户归属、AccountBinding、Room v3、Repository 和测试。账户管理和绑定界面已接入；余额卡片、Wealthfolio Provider 和网络客户端不在本轮范围。
 
 ## 1. 目标与范围
 
@@ -13,7 +13,7 @@ Phase 2.1 已实现：
 - Room v3 schema、`MIGRATION_2_3`、schema JSON 导出。
 - 单元测试和仪器测试，覆盖金额、余额、汇总、迁移、持久化和约束。
 
-Phase 2.2 及以后：账户管理 UI、绑定 UI、余额卡片、隐藏余额、`BalanceProvider` 接入。
+Phase 2.2.1 已接入账户管理和绑定；后续包括余额卡片、隐藏余额和 `BalanceProvider`。
 
 Phase 3：Wealthfolio 连接、远程账户映射、缓存和客户端。
 
@@ -432,3 +432,11 @@ ANDROID_SERIAL=emulator-5554 \
 - 事件编辑是否需要完整审计历史。当前用软删除和 `updatedAt` 保证可重算，不保留每次修改的完整版本。
 - 跨币种转账和汇率来源不属于 Phase 2，需要单独设计。
 - 快照编辑和快照软删除的 Repository API 尚未提供；余额引擎已支持忽略软删除快照。
+
+## Phase 2.2.1：账户管理
+
+Room v4 在 `financial_accounts` 增加非空 `note`，v3→v4 迁移保留账户、事件和绑定。已有事件的账户不能更改币种。账户归档后禁止新增快照、交易和绑定，恢复后可重新使用；历史仍可查询。快照修改和撤销按 Profile 与账户校验并在事务中执行。余额与汇总通过精确加法检测溢出。
+
+账户界面使用 ViewModel 管理列表、详情、编辑和保存状态；卡片绑定由本地 Repository 维护。账户显示使用余额计算器，不在卡面上显示余额。数据库独立实例启用多实例失效通知，使账户和绑定变化同步到界面。
+
+本阶段不提供交易编辑界面、卡面余额覆盖层或远程连接。账户编辑草稿不跨进程死亡恢复。

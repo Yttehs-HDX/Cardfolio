@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class BoundCardName(val accountId: String, val name: String)
+
 @Dao
 abstract class FinanceDao {
     @Query("SELECT sourceType FROM profiles WHERE id = :profileId")
@@ -26,6 +28,15 @@ abstract class FinanceDao {
 
     @Insert
     abstract suspend fun insertAccount(account: FinancialAccountEntity)
+
+    @Update
+    abstract suspend fun updateAccount(account: FinancialAccountEntity)
+
+    @Query("SELECT (SELECT COUNT(*) FROM balance_snapshots WHERE accountId = :accountId) + (SELECT COUNT(*) FROM transactions WHERE accountId = :accountId)")
+    abstract suspend fun eventCount(accountId: String): Int
+
+    @Query("UPDATE financial_accounts SET archived = 0, updatedAt = :updatedAt WHERE profileId = :profileId AND id = :accountId")
+    abstract suspend fun restoreAccount(profileId: String, accountId: String, updatedAt: Long): Int
 
     @Query("UPDATE financial_accounts SET archived = 1, updatedAt = :updatedAt WHERE profileId = :profileId AND id = :accountId")
     abstract suspend fun archiveAccount(profileId: String, accountId: String, updatedAt: Long): Int
@@ -55,11 +66,23 @@ abstract class FinanceDao {
     abstract suspend fun deleteBinding(profileId: String, entryId: String)
 
     @Query(
-        "SELECT a.* FROM financial_accounts a " +
+        "SELECT DISTINCT a.* FROM financial_accounts a " +
             "INNER JOIN account_bindings b ON b.profileId = a.profileId AND b.accountId = a.id " +
             "WHERE b.profileId = :profileId ORDER BY a.createdAt, a.id"
     )
     abstract suspend fun boundAccounts(profileId: String): List<FinancialAccountEntity>
+
+    @Query("SELECT b.accountId AS accountId, e.name AS name FROM account_bindings b JOIN entries e ON e.id = b.entryId WHERE b.profileId = :profileId ORDER BY e.name, e.id")
+    abstract fun observeBoundCardNames(profileId: String): Flow<List<BoundCardName>>
+
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND accountId = :accountId ORDER BY entryId")
+    abstract suspend fun bindings(profileId: String, accountId: String): List<AccountBindingEntity>
+
+    @Query("SELECT * FROM balance_snapshots WHERE accountId = :accountId AND id = :snapshotId")
+    abstract suspend fun snapshot(accountId: String, snapshotId: String): BalanceSnapshotEntity?
+
+    @Update
+    abstract suspend fun updateSnapshot(snapshot: BalanceSnapshotEntity)
 
     @Query("SELECT * FROM balance_snapshots WHERE accountId = :accountId ORDER BY occurredAt, recordedAt, id")
     abstract fun observeSnapshots(accountId: String): Flow<List<BalanceSnapshotEntity>>
@@ -78,6 +101,9 @@ abstract class FinanceDao {
 
     @Query("SELECT * FROM transactions WHERE accountId = :accountId AND id = :transactionId")
     abstract suspend fun transaction(accountId: String, transactionId: String): TransactionEntity?
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId AND externalId = :externalId AND id != :excludedId")
+    abstract suspend fun externalIdCount(accountId: String, externalId: String, excludedId: String): Int
 
     @Insert
     abstract suspend fun insertTransaction(transaction: TransactionEntity)

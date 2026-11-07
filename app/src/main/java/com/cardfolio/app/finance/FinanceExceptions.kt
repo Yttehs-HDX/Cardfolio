@@ -26,3 +26,8 @@ class EntryNotInProfileException(val profileId: String, val entryId: String) :
 
 class TransactionNotFoundException(val accountId: String, val transactionId: String) :
     IllegalStateException("Transaction $transactionId not found in account $accountId")
+
+class ArchivedAccountException(val accountId: String) : IllegalStateException("Account is archived: $accountId")
+class SnapshotNotFoundException(val accountId: String, val snapshotId: String) : IllegalStateException("Snapshot $snapshotId not found in account $accountId")
+class AccountCurrencyLockedException(val accountId: String) : IllegalStateException("Account currency cannot change after ledger events: $accountId")
+class DuplicateExternalIdException(val accountId: String, val externalId: String) : IllegalStateException("Duplicate transaction external ID in account $accountId")

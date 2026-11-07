@@ -82,7 +82,7 @@ abstract class WalletDao {
         BalanceSnapshotEntity::class,
         TransactionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -94,6 +94,11 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetX REAL NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetY REAL NOT NULL DEFAULT 0")
+            }
+        }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE financial_accounts ADD COLUMN note TEXT NOT NULL DEFAULT ''")
             }
         }
         val MIGRATION_2_3 = object : Migration(2, 3) {

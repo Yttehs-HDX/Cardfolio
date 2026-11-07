@@ -56,6 +56,9 @@ class MainActivity : ComponentActivity() {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    var accountPage by rememberSaveable { mutableStateOf(false) }
+    var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    if (accountPage) { AccountScreen(onBack = { accountPage = false }); return }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val editCard = cards.firstOrNull { it.entry.id == editCardId }
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
         return
     }
     Scaffold(topBar = { TopAppBar(title = { Column { Text(profile?.name ?: "我的卡包", fontWeight = FontWeight.Bold); Text("${cards.size} 张卡片", style = MaterialTheme.typography.labelMedium) } }, actions = {
+        IconButton(onClick = { accountPage = true }) { Icon(Icons.Default.AccountBalance, "账户管理") }
         IconButton(onClick = { rename = true }) { Icon(Icons.Default.Edit, "重命名卡包") }
         IconButton(onClick = { editCardId = null; editing = true }) { Icon(Icons.Default.Add, "添加卡片") }
     }) }) { padding ->
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }
                                 IconButton(onClick = { vm.move(card.entry.id, 1) }) { Icon(Icons.Default.KeyboardArrowDown, "下移") }
+                                IconButton(onClick = { bindingEntry = card.entry.id }) { Icon(Icons.Default.Link, "绑定账户") }
                                 IconButton(onClick = { editCardId = card.entry.id; editing = true }) { Icon(Icons.Default.Edit, "编辑") }
                                 IconButton(onClick = { delete = card }) { Icon(Icons.Default.Delete, "删除") }
                             }
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    bindingEntry?.let { id -> AccountBindingDialog(id, vm) { bindingEntry = null } }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除卡片？") }, text = { Text(card.entry.name) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }

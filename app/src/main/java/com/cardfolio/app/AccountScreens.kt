@@ -26,11 +26,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(onBack: () -> Unit, vm: AccountViewModel = viewModel()) {
+fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, vm: AccountViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var ledgerId by rememberSaveable { mutableStateOf<String?>(null) }
     val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
-    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }); return }
+    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }, hideBalances = hideBalances); return }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     fun back() { if (!vm.back()) onBack() }
     BackHandler { back() }
@@ -48,8 +48,8 @@ fun AccountScreen(onBack: () -> Unit, vm: AccountViewModel = viewModel()) {
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (page) {
-                AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create)
-                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
+                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
                     else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
                 is AccountPage.Edit -> AccountEditor(state.draft, state.saving, vm::changeDraft)
             }
@@ -72,7 +72,7 @@ fun AccountScreen(onBack: () -> Unit, vm: AccountViewModel = viewModel()) {
 }
 
 @Composable
-private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit, open: (String) -> Unit, create: () -> Unit) {
+private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit, open: (String) -> Unit, create: () -> Unit, hideBalances: Boolean) {
     val shown = state.items.filter { state.showArchived || !it.account.archived }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -97,7 +97,7 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
                                 if (item.account.archived) Text("已归档", style = MaterialTheme.typography.labelMedium)
                             }
                             Text("${categoryName(item.account.category)} · ${kindName(item.account.kind)} · ${item.account.currencyCode}")
-                            Text(item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.bodyLarge)
+                            Text(if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
@@ -107,11 +107,11 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
 }
 
 @Composable
-private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, edit: () -> Unit, openLedger: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
+private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, hideBalances: Boolean, edit: () -> Unit, openLedger: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
     val account = item.account
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(account.name, style = MaterialTheme.typography.headlineMedium)
-        Text(item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.headlineSmall)
+        Text(if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.headlineSmall)
         Text("${categoryName(account.category)} · ${kindName(account.kind)} · ${account.currencyCode}")
         Text(if (account.archived) "已归档" else "使用中")
         if (account.note.isNotBlank()) Text(account.note)

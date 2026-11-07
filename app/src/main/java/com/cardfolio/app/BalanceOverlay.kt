@@ -1,0 +1,20 @@
+package com.cardfolio.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun BalanceOverlay(balance: CardBalance, modifier: Modifier = Modifier) {
+    Column(modifier.padding(8.dp).background(Color.Black.copy(alpha = .78f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Text(balance.accountName + if (balance.archived) " · 已归档" else "", color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(balance.amount?.format() ?: "余额不可用", color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}

@@ -17,11 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AccountBindingDialog(entryId: String, vm: WalletViewModel, dismiss: () -> Unit) {
+fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, dismiss: () -> Unit) {
     val accounts by vm.bindableAccounts.collectAsState()
     val current by remember(entryId) { vm.binding(entryId) }.collectAsState(initial = null)
     AlertDialog(onDismissRequest = dismiss, title = { Text("绑定账户") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            androidx.compose.material3.TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(if (showBalance) "关闭卡面余额" else "显示卡面余额") }
             Text("不绑定", Modifier.fillMaxWidth().clickable { vm.bind(entryId, null); dismiss() }.padding(12.dp))
             accounts.forEach { account ->
                 Text(account.name + " · " + account.currencyCode + if (current?.accountId == account.id) " ✓" else "", Modifier.fillMaxWidth().clickable { vm.bind(entryId, account.id); dismiss() }.padding(12.dp))

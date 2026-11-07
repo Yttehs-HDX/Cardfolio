@@ -55,10 +55,23 @@ class MainActivity : ComponentActivity() {
 @Composable fun WalletScreen(vm: WalletViewModel = viewModel()) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val hideBalances by vm.hideBalances.collectAsStateWithLifecycle()
+    val balances by vm.cardBalances.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
-    if (accountPage) { AccountScreen(onBack = { accountPage = false }); return }
+    val activity = LocalContext.current as? android.app.Activity
+    DisposableEffect(activity) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
+        onDispose { if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(true) }
+    }
+    SideEffect {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            if (accountPage || (!hideBalances && cards.any { it.showBalance && balances.containsKey(it.entry.id) })) activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+    if (accountPage) { AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances); return }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val editCard = cards.firstOrNull { it.entry.id == editCardId }
@@ -78,6 +91,7 @@ class MainActivity : ComponentActivity() {
         return
     }
     Scaffold(topBar = { TopAppBar(title = { Column { Text(profile?.name ?: "我的卡包", fontWeight = FontWeight.Bold); Text("${cards.size} 张卡片", style = MaterialTheme.typography.labelMedium) } }, actions = {
+        IconButton(onClick = { vm.setHideBalances(!hideBalances) }) { Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hideBalances) "余额已隐藏" else "隐藏所有余额") }
         IconButton(onClick = { accountPage = true }) { Icon(Icons.Default.AccountBalance, "账户管理") }
         IconButton(onClick = { rename = true }) { Icon(Icons.Default.Edit, "重命名卡包") }
         IconButton(onClick = { editCardId = null; editing = true }) { Icon(Icons.Default.Add, "添加卡片") }
@@ -94,7 +108,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 val content: @Composable (DisplayCard) -> Unit = { card ->
                     Column(Modifier.animateContentSize()) {
-                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id)
+                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, if (!hideBalances && card.showBalance) balances[card.entry.id] else null)
                         AnimatedVisibility(selected == card.entry.id) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }
@@ -114,19 +128,20 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    bindingEntry?.let { id -> AccountBindingDialog(id, vm) { bindingEntry = null } }
+    bindingEntry?.let { id -> AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除卡片？") }, text = { Text(card.entry.name) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null) {
     var flipped by remember(card.entry.id) { mutableStateOf(false) }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
     Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = 8.dp, color = MaterialTheme.colorScheme.primaryContainer) {
         if (angle <= 90f) {
             Box {
                 FaceImage(File(card.face.imagePath), card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
+                if (balance != null) BalanceOverlay(balance, Modifier.align(Alignment.TopEnd))
                 if (expanded) TextButton(onClick = { flipped = true }, modifier = Modifier.align(Alignment.BottomEnd)) { Text("翻转", color = MaterialTheme.colorScheme.onPrimaryContainer) }
             }
         } else {

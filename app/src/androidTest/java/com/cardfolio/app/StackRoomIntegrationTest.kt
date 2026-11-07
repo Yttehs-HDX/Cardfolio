@@ -28,7 +28,7 @@ class StackRoomIntegrationTest {
         val dbName = "stack-integration.db"
         context.deleteDatabase(dbName)
         var db = Room.databaseBuilder(context, WalletDatabase::class.java, dbName)
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5)
             .build()
         try {
             runBlocking {
@@ -63,7 +63,7 @@ class StackRoomIntegrationTest {
             compose.waitForIdle()
             db.close()
             db = Room.databaseBuilder(context, WalletDatabase::class.java, dbName)
-                .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4)
+                .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5)
                 .build()
             assertEquals(listOf("db-1", "db-2", "db-0"), runBlocking { db.walletDao().orderedIds("p") })
         } finally { db.close(); context.deleteDatabase(dbName) }

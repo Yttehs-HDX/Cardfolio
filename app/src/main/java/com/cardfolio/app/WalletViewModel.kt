@@ -3,6 +3,12 @@ package com.cardfolio.app
 import android.app.Application
 import android.net.Uri
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import com.cardfolio.app.finance.data.toModel
+import com.cardfolio.app.finance.BalanceCalculator
+import com.cardfolio.app.finance.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -15,12 +21,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
-class WalletViewModel(app: Application) : AndroidViewModel(app) {
+data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean)
+class WalletViewModel(private val app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4).enableMultiInstanceInvalidation()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5).enableMultiInstanceInvalidation()
         .build()
     private val repo = WalletRepository(app, db.walletDao())
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
@@ -34,7 +43,38 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val profile = repo.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val hideBalances = app.settings.data.map { it[HIDE_BALANCES] ?: false }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private val forcedHide = MutableStateFlow(false)
+    private val privacyMutex = Mutex()
+    private var privacyGeneration = 0
+    private val savedHide = app.settings.data.map { it[HIDE_BALANCES] ?: false }
+    val hideBalances = combine(savedHide, forcedHide) { saved, forced -> saved || forced }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setHideBalances(hide: Boolean) {
+        val generation = ++privacyGeneration
+        if (hide) forcedHide.value = true
+        launch {
+            privacyMutex.withLock {
+                if (generation != privacyGeneration) return@withLock
+                app.settings.edit { it[HIDE_BALANCES] = hide }
+                savedHide.first { it == hide }
+                if (generation == privacyGeneration) forcedHide.value = false
+            }
+        }
+    }
+    fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance("default", entryId, shown) }
+    private val profileBindings = db.financeDao().observeProfileBindings("default")
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val cardBalances = combine(profileBindings, db.financeDao().observeAccounts("default"), db.financeDao().observeProfileSnapshots("default"), db.financeDao().observeProfileTransactions("default")) { links, accounts, snapshots, transactions ->
+        withContext(Dispatchers.Default) {
+            val byAccount = accounts.associate { row ->
+                val account = row.toModel()
+                val balance = runCatching { BalanceCalculator.calculate(account, snapshots.filter { it.accountId == row.id }.map { it.toModel() }, transactions.filter { it.accountId == row.id }.map { it.toModel() }, Instant.now()) }.getOrNull()
+                row.id to CardBalance(account.name, balance, account.archived)
+            }
+            links.mapNotNull { link -> byAccount[link.accountId]?.let { link.entryId to it } }.toMap()
+        }
+    }.catch { emit(profileBindings.value.associate { it.entryId to CardBalance("账户", null, false) }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private var saveJob: Job? = null

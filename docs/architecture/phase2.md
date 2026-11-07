@@ -446,3 +446,11 @@ Room v4 在 `financial_accounts` 增加非空 `note`，v3→v4 迁移保留账�
 账户详情可进入余额与历史页面，使用既有快照和交易 Repository 写入事件。收入和支出分别转换为正、负金额，调整保留输入符号。查询和预览使用 BalanceCalculator，快照发生时刻的交易不计入快照之后。归档账户的事件新增、修改和撤销均被 Repository 拒绝。Room schema 仍为 v4。
 
 时间以设备本地时区输入，格式为 `yyyy-MM-dd HH:mm:ss`。歧义或不存在的本地时间会被拒绝。账本草稿由 ViewModel 保留，进程终止后不会恢复。
+
+## Phase 2.2.3：进行中
+
+Room v5 为 profile_entries 增加默认关闭的 showBalance，v4→v5 保留已有数据。默认 Profile 的余额展示由 ViewModel 批量订阅账户、绑定和事件，并通过 BalanceCalculator 计算；渲染组件不访问数据库。DataStore 保存全局隐藏偏好，隐藏优先于单卡设置。Android 13 及以上禁用最近任务截图；旧版在展示金融页面或余额时启用 FLAG_SECURE。
+
+跨进程测试使用独立测试数据库，验证已保存账户、绑定、快照、交易和计算结果；未提交草稿不属于此验证。多 Profile 切换、共享卡片删除语义和 Account Card 尚未实现。绑定查询失败时覆盖层可能消失；其他余额查询失败时显示不可用，尚无自动重试。尚未提供 BalanceProvider；Wealthfolio 连接前必须核实目标版本的官方 API、认证和响应模型。
+
+验证记录：API 37 模拟器 Debug 构建、35 项单元测试和 40 项仪器测试通过；PJF110 上账户绑定、余额显示和全局隐藏交互测试通过。真机测试使用唯一测试账户和卡面并在结束时删除；未覆盖多 Profile、Account Card 或三种布局的完整人工验收。跨进程验收使用独立数据库与两次仪器进程，中间强制停止并重新启动应用。

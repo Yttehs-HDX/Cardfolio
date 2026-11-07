@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerScreen(account: FinancialAccount, onBack: () -> Unit, vm: LedgerViewModel = viewModel()) {
+@Composable fun LedgerScreen(account: FinancialAccount, onBack: () -> Unit, hideBalances: Boolean = false, vm: LedgerViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var revoke by remember { mutableStateOf<BalanceEvent?>(null) }
     LaunchedEffect(account) { vm.open(account) }
@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (draft.kind) { LedgerKind.SNAPSHOT -> "余额快照"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }, style = MaterialTheme.typography.titleLarge)
                 if (draft.kind == LedgerKind.SNAPSHOT) Text("快照是绝对余额，会改变后续余额的计算基准。最新快照之前及同一时间的交易不会重复计入；修改历史快照可能影响历史余额。")
-                OutlinedTextField(draft.amount, { vm.change(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("金额（${account.currencyCode}）") }, singleLine = true)
+                OutlinedTextField(draft.amount, { vm.change(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), visualTransformation = if (hideBalances) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, enabled = !state.saving, label = { Text("金额（${account.currencyCode}）") }, singleLine = true)
                 OutlinedTextField(draft.time, { vm.change(draft.copy(time = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("生效时间") }, supportingText = { Text("本地时间：yyyy-MM-dd HH:mm:ss") }, singleLine = true)
                 OutlinedTextField(draft.note, { vm.change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("备注") })
                 val preview by produceState<Pair<Money, Money>?>(null, draft, state.snapshots, state.transactions, account) {
@@ -55,9 +55,9 @@ import kotlinx.coroutines.withContext
                         before to BalanceCalculator.calculate(account, snapshots, transactions, now)
                     }.getOrNull() }
                 }
-                preview?.let { Text("当前余额：${it.first.format()} → 保存后：${it.second.format()}") }
+                if (!hideBalances) preview?.let { Text("当前余额：${it.first.format()} → 保存后：${it.second.format()}") }
                 val amount = runCatching { Money.parse(draft.amount.trim(), account.currencyCode) }.getOrNull()
-                if (amount != null) Text(if (draft.kind == LedgerKind.SNAPSHOT) "设置的绝对余额：${amount.format()}" else "变动金额：${if (draft.kind == LedgerKind.EXPENSE) "−" else if (draft.kind == LedgerKind.INCOME) "+" else ""}${amount.format()}")
+                if (!hideBalances && amount != null) Text(if (draft.kind == LedgerKind.SNAPSHOT) "设置的绝对余额：${amount.format()}" else "变动金额：${if (draft.kind == LedgerKind.EXPENSE) "−" else if (draft.kind == LedgerKind.INCOME) "+" else ""}${amount.format()}")
                 if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         } else {
@@ -67,10 +67,10 @@ import kotlinx.coroutines.withContext
             val events = remember(state.snapshots, state.transactions) { (state.snapshots + state.transactions).sortedWith(compareByDescending<BalanceEvent> { it.occurredAt }.thenByDescending { it.recordedAt }.thenByDescending { it.id }) }
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text(account.name, style = MaterialTheme.typography.titleLarge) }
-                item { Text("当前余额：${current ?: "加载中"}") }
+                item { Text(if (hideBalances) "余额已隐藏" else "当前余额：${current ?: "加载中"}") }
                 item { if (account.archived) Text("账户已归档，只能查看历史。") else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { LedgerKind.entries.forEach { kind -> TextButton(onClick = { vm.create(kind) }) { Text(when(kind) { LedgerKind.SNAPSHOT -> "设置余额"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }) } } } }
                 item { OutlinedTextField(state.queryTime, vm::queryTime, Modifier.fillMaxWidth(), label = { Text("历史时点") }, supportingText = { Text("本地时间：yyyy-MM-dd HH:mm:ss") }, singleLine = true) }
-                item { Row { Button(onClick = vm::query) { Text("查询余额") }; state.queryBalance?.let { Text(it.format(), Modifier.padding(12.dp)) } } }
+                item { Row { Button(onClick = vm::query) { Text("查询余额") }; state.queryBalance?.let { Text(if (hideBalances) "余额已隐藏" else it.format(), Modifier.padding(12.dp)) } } }
                 state.success?.let { message -> item { Text(message) } }
                 item { Text("历史记录", style = MaterialTheme.typography.titleMedium) }
                 if (state.loading) item { CircularProgressIndicator() }
@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
                     val editable = event !is Transaction || event.kind in listOf(TransactionKind.INCOME, TransactionKind.EXPENSE, TransactionKind.ADJUSTMENT)
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                         val title = when (event) { is BalanceSnapshot -> "余额快照"; is Transaction -> when(event.kind) { TransactionKind.INCOME -> "收入"; TransactionKind.EXPENSE -> "支出"; TransactionKind.ADJUSTMENT -> "调整"; else -> event.kind.name } }
-                        Text("$title · ${event.amount.format()}${if (event.deletedAt != null) " · 已撤销" else ""}")
+                        Text("$title · ${if (hideBalances) "••••" else event.amount.format()}${if (event.deletedAt != null) " · 已撤销" else ""}")
                         Text(ledgerTime(event.occurredAt))
                         val note = when(event) { is BalanceSnapshot -> event.note; is Transaction -> event.description }
                         if (note.isNotBlank()) Text(note)

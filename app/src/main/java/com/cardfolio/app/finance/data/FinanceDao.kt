@@ -11,6 +11,15 @@ data class BoundCardName(val accountId: String, val name: String)
 
 @Dao
 abstract class FinanceDao {
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId")
+    abstract fun observeProfileBindings(profileId: String): Flow<List<AccountBindingEntity>>
+
+    @Query("SELECT s.* FROM balance_snapshots s JOIN financial_accounts a ON a.id = s.accountId WHERE a.profileId = :profileId")
+    abstract fun observeProfileSnapshots(profileId: String): Flow<List<BalanceSnapshotEntity>>
+
+    @Query("SELECT t.* FROM transactions t JOIN financial_accounts a ON a.id = t.accountId WHERE a.profileId = :profileId")
+    abstract fun observeProfileTransactions(profileId: String): Flow<List<TransactionEntity>>
+
     @Query("SELECT sourceType FROM profiles WHERE id = :profileId")
     abstract suspend fun profileSourceType(profileId: String): String?
 

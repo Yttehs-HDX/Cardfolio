@@ -25,8 +25,8 @@ data class EntryEntity(@PrimaryKey val id: String, val faceId: String, val name:
 @Entity(tableName = "profiles")
 data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
-data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true)
-data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity)
+data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false)
+data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category)
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
@@ -37,11 +37,12 @@ private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.va
 @Dao
 abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
-    @Query("SELECT entries.*, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
     @Upsert abstract suspend fun putFace(face: FaceEntity)
     @Upsert abstract suspend fun putEntry(entry: EntryEntity)
     @Upsert abstract suspend fun putMembership(item: ProfileEntry)
+    @Query("UPDATE profile_entries SET showBalance = :shown WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setShowBalance(profileId: String, entryId: String, shown: Boolean)
     @Query("UPDATE profiles SET layout = :layout WHERE id = :profileId") abstract suspend fun setLayout(profileId: String, layout: String)
     @Query("UPDATE profiles SET name = :name WHERE id = :profileId") abstract suspend fun renameProfile(profileId: String, name: String)
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM profile_entries WHERE profileId = :profileId") abstract suspend fun nextPosition(profileId: String): Int
@@ -82,7 +83,7 @@ abstract class WalletDao {
         BalanceSnapshotEntity::class,
         TransactionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -94,6 +95,11 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetX REAL NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetY REAL NOT NULL DEFAULT 0")
+            }
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE profile_entries ADD COLUMN showBalance INTEGER NOT NULL DEFAULT 0")
             }
         }
         val MIGRATION_3_4 = object : Migration(3, 4) {
@@ -168,7 +174,7 @@ abstract class WalletDatabase : RoomDatabase() {
 class WalletRepository(private val context: Context, private val dao: WalletDao) {
     val profileId = "default"
     val profile = dao.profile(profileId).map { it?.toModel() }
-    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel()) } }
+    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance) } }
     suspend fun initialize() = dao.insertProfile(Profile(profileId, "我的卡包").toEntity())
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)

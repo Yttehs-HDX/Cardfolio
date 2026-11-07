@@ -47,7 +47,7 @@ data class AccountUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountViewModel(application: Application) : AndroidViewModel(application) {
     private val db = Room.databaseBuilder(application, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4).enableMultiInstanceInvalidation().build()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5).enableMultiInstanceInvalidation().build()
     private val dao = db.financeDao()
     private val accounts = RoomFinancialAccountRepository(db, dao)
     private val events = RoomBalanceEventRepository(db, dao)

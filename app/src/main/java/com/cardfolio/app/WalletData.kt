@@ -5,6 +5,12 @@ import android.net.Uri
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.finance.data.AccountBindingEntity
+import com.cardfolio.app.finance.data.BalanceSnapshotEntity
+import com.cardfolio.app.finance.data.FinanceDao
+import com.cardfolio.app.finance.data.FinancialAccountEntity
+import com.cardfolio.app.finance.data.TransactionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -17,16 +23,16 @@ data class FaceEntity(@PrimaryKey val id: String, val imagePath: String, val fit
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = FaceEntity::class, parentColumns = ["id"], childColumns = ["faceId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("faceId")])
 data class EntryEntity(@PrimaryKey val id: String, val faceId: String, val name: String, val description: String, val category: String)
 @Entity(tableName = "profiles")
-data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String)
+data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
 data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true)
 data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category)
-internal fun Profile.toEntity() = ProfileEntity(id, name, layout)
+internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 private fun EntryEntity.toModel() = WalletEntry(id, faceId, name, description, category)
-private fun ProfileEntity.toModel() = Profile(id, name, layout)
+private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.valueOf(sourceType))
 
 @Dao
 abstract class WalletDao {
@@ -43,8 +49,12 @@ abstract class WalletDao {
     @Query("SELECT faces.* FROM faces JOIN entries ON faces.id = entries.faceId WHERE entries.id = :id") abstract suspend fun faceForEntry(id: String): FaceEntity?
     @Query("DELETE FROM faces WHERE id = :id AND NOT EXISTS (SELECT 1 FROM entries WHERE faceId = :id)") abstract suspend fun deleteUnusedFace(id: String): Int
     @Query("SELECT COUNT(*) FROM faces WHERE imagePath = :path") abstract suspend fun imageReferences(path: String): Int
+    @Query("DELETE FROM account_bindings WHERE entryId = :entryId") abstract suspend fun deleteAccountBindings(entryId: String)
+    @Query("DELETE FROM profile_entries WHERE entryId = :entryId") abstract suspend fun deleteMemberships(entryId: String)
     @Transaction open suspend fun remove(id: String): String? {
         val face = faceForEntry(id) ?: return null
+        deleteAccountBindings(id)
+        deleteMemberships(id)
         deleteEntry(id)
         return if (deleteUnusedFace(face.id) == 1 && imageReferences(face.imagePath) == 0) face.imagePath else null
     }
@@ -61,15 +71,90 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-@Database(entities = [FaceEntity::class, EntryEntity::class, ProfileEntity::class, ProfileEntry::class], version = 2, exportSchema = false)
+@Database(
+    entities = [
+        FaceEntity::class,
+        EntryEntity::class,
+        ProfileEntity::class,
+        ProfileEntry::class,
+        FinancialAccountEntity::class,
+        AccountBindingEntity::class,
+        BalanceSnapshotEntity::class,
+        TransactionEntity::class
+    ],
+    version = 3,
+    exportSchema = true
+)
 abstract class WalletDatabase : RoomDatabase() {
     abstract fun walletDao(): WalletDao
+    abstract fun financeDao(): FinanceDao
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetX REAL NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetY REAL NOT NULL DEFAULT 0")
+            }
+        }
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profiles` ADD COLUMN `sourceType` TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `financial_accounts` (`id` TEXT NOT NULL, " +
+                        "`profileId` TEXT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `currencyCode` TEXT NOT NULL, `sourceType` TEXT NOT NULL, " +
+                        "`archived` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_financial_accounts_profileId_id` " +
+                        "ON `financial_accounts` (`profileId`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `account_bindings` (`profileId` TEXT NOT NULL, " +
+                        "`entryId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`profileId`, `entryId`), " +
+                        "FOREIGN KEY(`profileId`, `entryId`) REFERENCES `profile_entries`(`profileId`, `entryId`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(`profileId`, `accountId`) REFERENCES `financial_accounts`(`profileId`, `id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_account_bindings_profileId_accountId` " +
+                        "ON `account_bindings` (`profileId`, `accountId`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `balance_snapshots` (`id` TEXT NOT NULL, " +
+                        "`accountId` TEXT NOT NULL, `occurredAt` INTEGER NOT NULL, `recordedAt` INTEGER NOT NULL, " +
+                        "`signedAmountMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, " +
+                        "`description` TEXT NOT NULL DEFAULT '', `note` TEXT NOT NULL DEFAULT '', " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, " +
+                        "PRIMARY KEY(`id`), FOREIGN KEY(`accountId`) REFERENCES `financial_accounts`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_balance_snapshots_accountId_occurredAt_recordedAt` " +
+                        "ON `balance_snapshots` (`accountId`, `occurredAt`, `recordedAt`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `transactions` (`id` TEXT NOT NULL, " +
+                        "`accountId` TEXT NOT NULL, `occurredAt` INTEGER NOT NULL, `recordedAt` INTEGER NOT NULL, " +
+                        "`signedAmountMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `category` TEXT NOT NULL DEFAULT '', " +
+                        "`description` TEXT NOT NULL DEFAULT '', `externalId` TEXT, `transferGroupId` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, " +
+                        "PRIMARY KEY(`id`), FOREIGN KEY(`accountId`) REFERENCES `financial_accounts`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transactions_accountId_occurredAt_recordedAt` " +
+                        "ON `transactions` (`accountId`, `occurredAt`, `recordedAt`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_accountId_externalId` " +
+                        "ON `transactions` (`accountId`, `externalId`)"
+                )
             }
         }
     }

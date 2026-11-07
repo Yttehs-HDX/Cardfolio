@@ -1,0 +1,89 @@
+package com.cardfolio.app.finance.data
+
+import androidx.room.withTransaction
+import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.finance.AccountCategory
+import com.cardfolio.app.finance.AccountKind
+import com.cardfolio.app.finance.AccountNotFoundException
+import com.cardfolio.app.finance.FinancialAccount
+import com.cardfolio.app.finance.FinancialAccountRepository
+import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.ProfileSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+class RoomFinancialAccountRepository(
+    private val db: WalletDatabase,
+    private val dao: FinanceDao,
+    private val clock: Clock = Clock.systemUTC()
+) : FinancialAccountRepository {
+    override fun observeAccounts(profileId: String): Flow<List<FinancialAccount>> = flow {
+        dao.requireManualProfile(profileId)
+        emitAll(dao.observeAccounts(profileId).map { rows -> rows.map { it.toModel() } })
+    }
+
+    override suspend fun accounts(profileId: String): List<FinancialAccount> {
+        dao.requireManualProfile(profileId)
+        return dao.accounts(profileId).map { it.toModel() }
+    }
+
+    override suspend fun account(profileId: String, accountId: String): FinancialAccount? {
+        dao.requireManualProfile(profileId)
+        return dao.account(profileId, accountId)?.toModel()
+    }
+
+    override suspend fun createAccount(
+        profileId: String,
+        name: String,
+        category: AccountCategory,
+        kind: AccountKind,
+        currencyCode: String
+    ): FinancialAccount = db.withTransaction {
+        dao.requireManualProfile(profileId)
+        require(name.isNotBlank()) { "Account name must not be blank" }
+        val currency = Money.zero(currencyCode).currencyCode
+        val now = now()
+        val account = FinancialAccount(
+            id = UUID.randomUUID().toString(),
+            profileId = profileId,
+            name = name,
+            category = category,
+            kind = kind,
+            currencyCode = currency,
+            sourceType = ProfileSource.MANUAL,
+            archived = false,
+            createdAt = now,
+            updatedAt = now
+        )
+        dao.insertAccount(account.toEntity())
+        account
+    }
+
+    override suspend fun archiveAccount(profileId: String, accountId: String) {
+        db.withTransaction {
+            dao.requireManualProfile(profileId)
+            val archived = dao.archiveAccount(profileId, accountId, now().toEpochMilli())
+            if (archived == 0) throw AccountNotFoundException(profileId, accountId)
+        }
+    }
+
+    override suspend fun deleteAccountAndLedger(profileId: String, accountId: String) {
+        db.withTransaction {
+            dao.requireManualProfile(profileId)
+            val account = dao.account(profileId, accountId)
+                ?: throw AccountNotFoundException(profileId, accountId)
+            dao.deleteBindingsForAccount(profileId, account.id)
+            dao.deleteSnapshotsForAccount(account.id)
+            dao.deleteTransactionsForAccount(account.id)
+            dao.deleteAccountRow(profileId, account.id)
+        }
+    }
+
+    private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+}

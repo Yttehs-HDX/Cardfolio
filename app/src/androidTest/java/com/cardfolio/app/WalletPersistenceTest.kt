@@ -14,7 +14,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WalletPersistenceTest {
     private lateinit var db: WalletDatabase
-    @Before fun setup() { db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db").build() }
+    @Before fun setup() {
+        db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db")
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .build()
+    }
     @After fun cleanup() { db.close(); ApplicationProvider.getApplicationContext<android.content.Context>().deleteDatabase("test-wallet.db") }
     @Test fun cardsAndOrderSurviveReopenAndEdit() = runBlocking {
         val dao = db.walletDao()
@@ -25,7 +29,9 @@ class WalletPersistenceTest {
         dao.reorder("p", listOf("two", "one"))
         dao.save(face.toEntity(), WalletEntry("one", face.id, "Edited", "", "").toEntity(), false, "p")
         db.close()
-        db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db").build()
+        db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db")
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .build()
         val restored = db.walletDao().cards("p").first()
         assertEquals(listOf("Two", "Edited"), restored.map { it.entry.name })
         assertEquals(2f, restored.first().face.zoom, 0f)

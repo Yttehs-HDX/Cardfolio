@@ -1,6 +1,6 @@
 # Cardfolio
 
-Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。
+Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.1 已实现本地金融领域、精确金额、余额引擎、Manual 账户归属和 Room v3 持久化；账户与余额界面尚未接入。
 
 ## 构建
 
@@ -11,6 +11,17 @@ Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行�
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
+
+完整的验证命令如下，`ANDROID_SERIAL` 用于选择目标设备或模拟器：
+
+```sh
+JAVA_HOME=/path/to/jdk17 \
+ANDROID_HOME=/path/to/android-sdk \
+ANDROID_SERIAL=emulator-5554 \
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
+```
+
+当前测试为 35 个单元测试和 28 个仪器测试。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/3.json`。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 
@@ -30,9 +41,11 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository，Room 存储卡面、钱包条目、Profile 和 Profile 与条目的关联。卡面与账户无关，排序与可见性保存在关联表。DataStore 用于未来的显示偏好。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v3 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 用于未来的显示偏好。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
-此阶段没有账户、余额计算或网络连接器。后续账户映射应独立于卡面和 Profile 展示关系，汇总时按账户去重。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。Phase 2 的账户与余额设计见 [设计文档](docs/architecture/phase2.md)，本轮只有设计，没有功能代码。
+金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
+
+Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO` 时，账户、余额事件、绑定和汇总操作都会拒绝。本轮没有金融界面、余额卡片、`BalanceProvider`、远程 API、Wealthfolio 客户端或网络权限。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。账户与余额设计见 [设计文档](docs/architecture/phase2.md)。
 
 ## 已知限制
 
@@ -44,7 +57,8 @@ Compose 界面通过 ViewModel 操作 Repository，Room 存储卡面、钱包条
 - 暂无 Profile 创建与切换界面，数据库只初始化默认 Profile。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - Release 构建尚未配置签名。
-- Phase 2 的本地账户、余额事件和余额隐藏，以及 Phase 3 的 Wealthfolio 集成尚未实现。
+- Phase 2.1 的账户与余额领域和持久化已实现，但账户管理、绑定、余额卡片、隐藏余额和 `BalanceProvider` 接入尚未实现。
+- Phase 3 的 Wealthfolio 集成尚未实现。
 
 ## 真机验收清单
 

@@ -16,7 +16,9 @@ import kotlinx.coroutines.launch
 private val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 class WalletViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2).build()
+    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+        .build()
     private val repo = WalletRepository(app, db.walletDao())
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val profile = repo.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

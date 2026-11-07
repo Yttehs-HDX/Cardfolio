@@ -1,0 +1,376 @@
+package com.cardfolio.app
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.cardfolio.app.finance.AccountCategory
+import com.cardfolio.app.finance.AccountKind
+import com.cardfolio.app.finance.AccountNotFoundException
+import com.cardfolio.app.finance.CurrencyMismatchException
+import com.cardfolio.app.finance.InvalidCurrencyException
+import com.cardfolio.app.finance.ManualProfileRequiredException
+import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.finance.TransactionKind
+import com.cardfolio.app.finance.data.RoomAccountBindingRepository
+import com.cardfolio.app.finance.data.RoomBalanceEventRepository
+import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+@RunWith(AndroidJUnit4::class)
+class FinanceRepositoryTest {
+    private lateinit var context: Context
+    private lateinit var db: WalletDatabase
+    private lateinit var clock: MutableClock
+    private lateinit var accounts: RoomFinancialAccountRepository
+    private lateinit var events: RoomBalanceEventRepository
+    private lateinit var bindings: RoomAccountBindingRepository
+
+    @Before fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        context.deleteDatabase(NAME)
+        db = openDatabase()
+        clock = MutableClock(Instant.parse("2026-01-01T00:00:00Z"))
+        accounts = RoomFinancialAccountRepository(db, db.financeDao(), clock)
+        events = RoomBalanceEventRepository(db, db.financeDao(), clock)
+        bindings = RoomAccountBindingRepository(db, db.financeDao(), events, clock)
+    }
+
+    @After fun cleanup() {
+        db.close()
+        context.deleteDatabase(NAME)
+    }
+
+    @Test fun accountAndEventsSurviveReopenAndBalancesMatch() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Checking")
+        events.addSnapshot("p", account.id, day(10), Money.parse("100.00", "USD"))
+        postTransaction("p", account.id, day(15), Money.parse("-25.50", "USD"))
+        postTransaction("p", account.id, day(20), Money.parse("10.00", "USD"))
+
+        suspend fun assertBalances() {
+            assertEquals(Money.parse("84.50", "USD"), events.balance("p", account.id, day(31)))
+            assertEquals(Money.parse("100.00", "USD"), events.balance("p", account.id, day(12)))
+            assertEquals(Money.parse("0.00", "USD"), events.balance("p", account.id, day(5)))
+        }
+        assertBalances()
+
+        db.close()
+        db = openDatabase()
+        accounts = RoomFinancialAccountRepository(db, db.financeDao(), clock)
+        events = RoomBalanceEventRepository(db, db.financeDao(), clock)
+
+        val restored = accounts.account("p", account.id)
+        assertNotNull(restored)
+        assertEquals("Checking", restored!!.name)
+        assertEquals(AccountCategory.CASH, restored.category)
+        assertEquals("USD", restored.currencyCode)
+        assertEquals(2, events.observeTransactions("p", account.id).first().size)
+        assertBalances()
+    }
+
+    @Test fun historicalBalanceUsesSnapshotBoundary() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Checking")
+        events.addSnapshot("p", account.id, day(10), Money.parse("100.00", "USD"))
+        postTransaction("p", account.id, day(9), Money.parse("7.00", "USD"))
+        postTransaction("p", account.id, day(10), Money.parse("3.00", "USD"))
+        postTransaction("p", account.id, day(11), Money.parse("-4.00", "USD"))
+        assertEquals(Money.parse("96.00", "USD"), events.balance("p", account.id, day(20)))
+        assertEquals(Money.parse("100.00", "USD"), events.balance("p", account.id, day(10)))
+        assertEquals(Money.parse("7.00", "USD"), events.balance("p", account.id, day(9)))
+    }
+
+    @Test fun crossProfileBindingIsRejected() = runBlocking {
+        createProfile("a")
+        createProfile("b")
+        createEntry("a", "entry-a")
+        createEntry("b", "entry-b")
+        val accountA = createAccount("a", "A")
+
+        assertThrows<AccountNotFoundException> {
+            bindings.bind("b", "entry-b", accountA.id)
+        }
+        assertNull(bindings.binding("b", "entry-b"))
+    }
+
+    @Test fun sameAccountCanBindMultipleEntriesAndSummaryCountsItOnce() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry-1")
+        createEntry("p", "entry-2")
+        val account = createAccount("p", "Checking")
+        postTransaction("p", account.id, day(1), Money.parse("100.00", "USD"))
+
+        bindings.bind("p", "entry-1", account.id)
+        bindings.bind("p", "entry-2", account.id)
+
+        assertEquals(listOf(account.id, account.id), bindings.boundAccounts("p").map { it.id })
+        assertEquals(
+            mapOf("USD" to Money.parse("100.00", "USD")),
+            bindings.summary("p", day(31))
+        )
+    }
+
+    @Test fun rebindingEntryReplacesPreviousAccount() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry")
+        val first = createAccount("p", "First")
+        val second = createAccount("p", "Second")
+        postTransaction("p", first.id, day(1), Money.parse("10.00", "USD"))
+        postTransaction("p", second.id, day(1), Money.parse("20.00", "USD"))
+
+        bindings.bind("p", "entry", first.id)
+        bindings.bind("p", "entry", second.id)
+
+        assertEquals(second.id, bindings.binding("p", "entry")!!.accountId)
+        assertEquals(listOf(second.id), bindings.boundAccounts("p").map { it.id })
+        assertEquals(
+            mapOf("USD" to Money.parse("20.00", "USD")),
+            bindings.summary("p", day(31))
+        )
+    }
+
+    @Test fun deletingWalletEntryRemovesOnlyItsBinding() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry")
+        val account = createAccount("p", "Checking")
+        events.addSnapshot("p", account.id, day(1), Money.parse("50.00", "USD"))
+        postTransaction("p", account.id, day(2), Money.parse("5.00", "USD"))
+        bindings.bind("p", "entry", account.id)
+
+        WalletRepository(context, db.walletDao()).delete("entry")
+
+        assertNull(bindings.binding("p", "entry"))
+        assertNotNull(accounts.account("p", account.id))
+        assertEquals(1, events.observeTransactions("p", account.id).first().size)
+        assertEquals(1, events.observeSnapshots("p", account.id).first().size)
+        assertEquals(Money.parse("55.00", "USD"), events.balance("p", account.id, day(31)))
+        assertEquals(emptyMap<String, Money>(), bindings.summary("p", day(31)))
+    }
+
+    @Test fun deletingAccountCascadesBindingsAndLedger() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry-1")
+        createEntry("p", "entry-2")
+        val account = createAccount("p", "Checking")
+        events.addSnapshot("p", account.id, day(1), Money.parse("50.00", "USD"))
+        postTransaction("p", account.id, day(2), Money.parse("5.00", "USD"))
+        bindings.bind("p", "entry-1", account.id)
+        bindings.bind("p", "entry-2", account.id)
+
+        accounts.deleteAccountAndLedger("p", account.id)
+
+        assertNull(accounts.account("p", account.id))
+        assertNull(bindings.binding("p", "entry-1"))
+        assertNull(bindings.binding("p", "entry-2"))
+        assertTrue(db.financeDao().transactions(account.id).isEmpty())
+        assertTrue(db.financeDao().snapshots(account.id).isEmpty())
+    }
+
+    @Test fun deletingTransactionSoftDeletesAndRecomputes() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Checking")
+        postTransaction("p", account.id, day(1), Money.parse("100.00", "USD"))
+        val removed = postTransaction("p", account.id, day(2), Money.parse("50.00", "USD"))
+        assertEquals(Money.parse("150.00", "USD"), events.balance("p", account.id, day(31)))
+
+        events.deleteTransaction("p", account.id, removed.id)
+
+        assertEquals(Money.parse("100.00", "USD"), events.balance("p", account.id, day(31)))
+        assertTrue(events.observeTransactions("p", account.id).first().any { it.deletedAt != null })
+    }
+
+    @Test fun editingTransactionRecomputesBalance() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Checking")
+        val transaction = postTransaction("p", account.id, day(5), Money.parse("10.00", "USD"))
+        assertEquals(Money.parse("10.00", "USD"), events.balance("p", account.id, day(31)))
+        clock.value = clock.value.plusSeconds(60)
+
+        val updated = events.updateTransaction(
+            profileId = "p",
+            accountId = account.id,
+            transactionId = transaction.id,
+            occurredAt = day(5),
+            amount = Money.parse("30.00", "USD"),
+            kind = TransactionKind.ADJUSTMENT,
+            category = "edited",
+            description = "",
+            externalId = null,
+            transferGroupId = null
+        )
+
+        assertEquals(Money.parse("30.00", "USD"), events.balance("p", account.id, day(31)))
+        assertTrue(updated.recordedAt.isAfter(transaction.recordedAt))
+        assertTrue(updated.updatedAt.isAfter(transaction.updatedAt))
+        assertEquals("edited", updated.category)
+    }
+
+    @Test fun accountAndEventWritesValidateCurrency() = runBlocking {
+        createProfile("p")
+        assertThrows<InvalidCurrencyException> {
+            accounts.createAccount("p", "Bad", AccountCategory.CASH, AccountKind.ASSET, "ZZZ")
+        }
+        val account = createAccount("p", "Checking")
+        assertThrows<CurrencyMismatchException> {
+            postTransaction("p", account.id, day(1), Money.parse("1", "JPY"))
+        }
+        assertThrows<CurrencyMismatchException> {
+            events.addSnapshot("p", account.id, day(1), Money.parse("1", "JPY"))
+        }
+        val transaction = postTransaction("p", account.id, day(1), Money.parse("1.00", "USD"))
+        assertThrows<CurrencyMismatchException> {
+            events.updateTransaction(
+                profileId = "p",
+                accountId = account.id,
+                transactionId = transaction.id,
+                occurredAt = day(2),
+                amount = Money.parse("1", "JPY"),
+                kind = TransactionKind.ADJUSTMENT,
+                category = "",
+                description = "",
+                externalId = null,
+                transferGroupId = null
+            )
+        }
+        Unit
+    }
+
+    @Test fun archivedAccountLeavesLedgerIntactButLeavesSummary() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry")
+        val account = createAccount("p", "Checking")
+        postTransaction("p", account.id, day(1), Money.parse("100.00", "USD"))
+        bindings.bind("p", "entry", account.id)
+        assertEquals(mapOf("USD" to Money.parse("100.00", "USD")), bindings.summary("p", day(31)))
+
+        accounts.archiveAccount("p", account.id)
+
+        assertTrue(accounts.account("p", account.id)!!.archived)
+        assertEquals(Money.parse("100.00", "USD"), events.balance("p", account.id, day(31)))
+        assertNotNull(bindings.binding("p", "entry"))
+        assertEquals(emptyMap<String, Money>(), bindings.summary("p", day(31)))
+    }
+
+    @Test fun manualOnlyProfileRejectsAccountsLedgerBindingsAndSummary() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry")
+        val account = createAccount("p", "Checking")
+        postTransaction("p", account.id, day(1), Money.parse("100.00", "USD"))
+        bindings.bind("p", "entry", account.id)
+        setProfileSource("p", ProfileSource.WEALTHFOLIO)
+
+        assertThrows<ManualProfileRequiredException> {
+            accounts.createAccount("p", "Remote", AccountCategory.BANK, AccountKind.ASSET, "USD")
+        }
+        assertThrows<ManualProfileRequiredException> { accounts.accounts("p") }
+        assertThrows<ManualProfileRequiredException> { accounts.account("p", account.id) }
+        assertThrows<ManualProfileRequiredException> { accounts.observeAccounts("p").first() }
+        assertThrows<ManualProfileRequiredException> {
+            postTransaction("p", account.id, day(2), Money.parse("1.00", "USD"))
+        }
+        assertThrows<ManualProfileRequiredException> {
+            events.addSnapshot("p", account.id, day(2), Money.parse("1.00", "USD"))
+        }
+        assertThrows<ManualProfileRequiredException> { events.balance("p", account.id, day(31)) }
+        assertThrows<ManualProfileRequiredException> { events.observeTransactions("p", account.id).first() }
+        assertThrows<ManualProfileRequiredException> { events.observeSnapshots("p", account.id).first() }
+        assertThrows<ManualProfileRequiredException> { bindings.bind("p", "entry", account.id) }
+        assertThrows<ManualProfileRequiredException> { bindings.binding("p", "entry") }
+        assertThrows<ManualProfileRequiredException> { bindings.boundAccounts("p") }
+        assertThrows<ManualProfileRequiredException> { bindings.summary("p", day(31)) }
+        assertThrows<ManualProfileRequiredException> { accounts.archiveAccount("p", account.id) }
+        assertThrows<ManualProfileRequiredException> { accounts.deleteAccountAndLedger("p", account.id) }
+        Unit
+    }
+
+    @Test fun profileIsolationKeepsAccountsBindingsAndSummaryScoped() = runBlocking {
+        createProfile("a")
+        createProfile("b")
+        createEntry("a", "entry-a")
+        createEntry("b", "entry-b")
+        val accountA = createAccount("a", "A", "USD")
+        val accountB = createAccount("b", "B", "JPY")
+        postTransaction("a", accountA.id, day(1), Money.parse("10.00", "USD"))
+        postTransaction("b", accountB.id, day(1), Money.parse("200", "JPY"))
+        bindings.bind("a", "entry-a", accountA.id)
+        bindings.bind("b", "entry-b", accountB.id)
+
+        assertEquals(listOf(accountA.id), accounts.accounts("a").map { it.id })
+        assertEquals(listOf(accountB.id), accounts.accounts("b").map { it.id })
+        assertEquals(mapOf("USD" to Money.parse("10.00", "USD")), bindings.summary("a", day(31)))
+        assertEquals(mapOf("JPY" to Money.parse("200", "JPY")), bindings.summary("b", day(31)))
+        assertThrows<AccountNotFoundException> { bindings.bind("b", "entry-b", accountA.id) }
+        assertFalse(bindings.boundAccounts("a").any { it.id == accountB.id })
+    }
+
+    private fun openDatabase(): WalletDatabase =
+        Room.databaseBuilder(context, WalletDatabase::class.java, NAME)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .build()
+
+    private suspend fun createProfile(id: String, source: ProfileSource = ProfileSource.MANUAL) {
+        db.walletDao().insertProfile(Profile(id, id, "Stack", source).toEntity())
+    }
+
+    private suspend fun createEntry(profileId: String, id: String) {
+        val face = CardFace(id, "/missing")
+        db.walletDao().save(face.toEntity(), WalletEntry(id, face.id, id, "", "").toEntity(), true, profileId)
+    }
+
+    private suspend fun createAccount(profileId: String, name: String, currency: String = "USD") =
+        accounts.createAccount(profileId, name, AccountCategory.CASH, AccountKind.ASSET, currency)
+
+    private suspend fun postTransaction(
+        profileId: String,
+        accountId: String,
+        occurredAt: Instant,
+        amount: Money,
+        kind: TransactionKind = TransactionKind.ADJUSTMENT
+    ) = events.addTransaction(profileId, accountId, occurredAt, amount, kind)
+
+    private fun setProfileSource(profileId: String, source: ProfileSource) {
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE profiles SET sourceType = ? WHERE id = ?",
+            arrayOf(source.name, profileId)
+        )
+    }
+
+    private fun day(number: Long): Instant =
+        Instant.parse("2026-01-01T00:00:00Z").plusSeconds(number * 86_400L)
+
+    private inline fun <reified T : Throwable> assertThrows(block: () -> Unit): T {
+        try {
+            block()
+        } catch (e: Throwable) {
+            if (e is T) return e
+            throw AssertionError("Expected ${T::class.simpleName}, got ${e::class.simpleName}", e)
+        }
+        throw AssertionError("Expected ${T::class.simpleName}, nothing was thrown")
+    }
+
+    private class MutableClock(var value: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = value
+    }
+
+    private companion object {
+        const val NAME = "finance-repository-test.db"
+    }
+}

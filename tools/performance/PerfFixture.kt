@@ -12,7 +12,9 @@ class PerfFixture {
     private val marker = "cardfolio-benchmark-20261107"
     @Test fun prepare() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .build()
         try {
             val repo = WalletRepository(context, db.walletDao())
             repo.initialize()
@@ -25,7 +27,9 @@ class PerfFixture {
     }
     @Test fun cleanup() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3)
+            .build()
         try {
             val repo = WalletRepository(context, db.walletDao())
             db.walletDao().cards("default").first().filter { it.entry.category == marker }.forEach { repo.delete(it.entry.id) }

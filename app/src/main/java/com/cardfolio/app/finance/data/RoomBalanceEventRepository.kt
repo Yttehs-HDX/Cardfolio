@@ -1,0 +1,165 @@
+package com.cardfolio.app.finance.data
+
+import androidx.room.withTransaction
+import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.finance.BalanceCalculator
+import com.cardfolio.app.finance.BalanceEventRepository
+import com.cardfolio.app.finance.BalanceSnapshot
+import com.cardfolio.app.finance.CurrencyMismatchException
+import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.Transaction
+import com.cardfolio.app.finance.TransactionKind
+import com.cardfolio.app.finance.TransactionNotFoundException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+class RoomBalanceEventRepository(
+    private val db: WalletDatabase,
+    private val dao: FinanceDao,
+    private val clock: Clock = Clock.systemUTC()
+) : BalanceEventRepository {
+    override fun observeSnapshots(profileId: String, accountId: String): Flow<List<BalanceSnapshot>> = flow {
+        dao.requireManualAccount(profileId, accountId)
+        emitAll(dao.observeSnapshots(accountId).map { rows -> rows.map { it.toModel() } })
+    }
+
+    override fun observeTransactions(profileId: String, accountId: String): Flow<List<Transaction>> = flow {
+        dao.requireManualAccount(profileId, accountId)
+        emitAll(dao.observeTransactions(accountId).map { rows -> rows.map { it.toModel() } })
+    }
+
+    override suspend fun balance(profileId: String, accountId: String, at: Instant): Money {
+        val account = dao.requireManualAccount(profileId, accountId).toModel()
+        val snapshots = dao.snapshots(accountId).map { it.toModel() }
+        val transactions = dao.transactions(accountId).map { it.toModel() }
+        return BalanceCalculator.calculate(account, snapshots, transactions, at)
+    }
+
+    override suspend fun addSnapshot(
+        profileId: String,
+        accountId: String,
+        occurredAt: Instant,
+        amount: Money,
+        description: String,
+        note: String
+    ): BalanceSnapshot = db.withTransaction {
+        val account = dao.requireManualAccount(profileId, accountId)
+        requireAccountCurrency(account.currencyCode, amount)
+        val now = now()
+        val occurred = occurredAt.toStorage()
+        val snapshot = BalanceSnapshot(
+            id = UUID.randomUUID().toString(),
+            accountId = account.id,
+            occurredAt = occurred,
+            recordedAt = now,
+            amount = amount,
+            description = description,
+            note = note,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null
+        )
+        dao.insertSnapshot(snapshot.toEntity())
+        snapshot
+    }
+
+    override suspend fun addTransaction(
+        profileId: String,
+        accountId: String,
+        occurredAt: Instant,
+        amount: Money,
+        kind: TransactionKind,
+        category: String,
+        description: String,
+        externalId: String?,
+        transferGroupId: String?
+    ): Transaction = db.withTransaction {
+        val account = dao.requireManualAccount(profileId, accountId)
+        requireAccountCurrency(account.currencyCode, amount)
+        val now = now()
+        val occurred = occurredAt.toStorage()
+        val transaction = Transaction(
+            id = UUID.randomUUID().toString(),
+            accountId = account.id,
+            occurredAt = occurred,
+            recordedAt = now,
+            amount = amount,
+            kind = kind,
+            category = category,
+            description = description,
+            externalId = externalId,
+            transferGroupId = transferGroupId,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null
+        )
+        dao.insertTransaction(transaction.toEntity())
+        transaction
+    }
+
+    override suspend fun updateTransaction(
+        profileId: String,
+        accountId: String,
+        transactionId: String,
+        occurredAt: Instant,
+        amount: Money,
+        kind: TransactionKind,
+        category: String,
+        description: String,
+        externalId: String?,
+        transferGroupId: String?
+    ): Transaction = db.withTransaction {
+        val account = dao.requireManualAccount(profileId, accountId)
+        requireAccountCurrency(account.currencyCode, amount)
+        val existing = dao.transaction(accountId, transactionId)
+            ?: throw TransactionNotFoundException(accountId, transactionId)
+        if (existing.deletedAt != null) throw TransactionNotFoundException(accountId, transactionId)
+        val now = now()
+        val updated = existing.copy(
+            occurredAt = occurredAt.toStorage().toEpochMilli(),
+            recordedAt = now.toEpochMilli(),
+            signedAmountMinor = amount.minorUnits,
+            currencyCode = amount.currencyCode,
+            kind = kind.name,
+            category = category,
+            description = description,
+            externalId = externalId,
+            transferGroupId = transferGroupId,
+            updatedAt = now.toEpochMilli()
+        )
+        dao.updateTransaction(updated)
+        updated.toModel()
+    }
+
+    override suspend fun deleteTransaction(profileId: String, accountId: String, transactionId: String) {
+        db.withTransaction {
+            dao.requireManualAccount(profileId, accountId)
+            val existing = dao.transaction(accountId, transactionId)
+                ?: throw TransactionNotFoundException(accountId, transactionId)
+            if (existing.deletedAt != null) return@withTransaction
+            val now = now()
+            dao.softDeleteTransaction(
+                accountId = accountId,
+                transactionId = transactionId,
+                deletedAt = now.toEpochMilli(),
+                updatedAt = now.toEpochMilli()
+            )
+        }
+    }
+
+    private fun requireAccountCurrency(accountCurrency: String, amount: Money) {
+        if (amount.currencyCode != accountCurrency) {
+            throw CurrencyMismatchException(accountCurrency, amount.currencyCode)
+        }
+    }
+
+    private fun Instant.toStorage(): Instant = truncatedTo(ChronoUnit.MILLIS)
+
+    private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+}

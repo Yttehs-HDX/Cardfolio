@@ -1,0 +1,10 @@
+/data/app/~~NoczycSMH126jRadrXfBhQ==/com.cardfolio.app.restorecheck-yW4A4Liam83auXaGPi7qdw==/base.apk: 1 file pulled, 0 skipped. 40.6 MB/s (18922752 bytes in 0.445s)
+/data/app/~~rLQTwsIdHk8IQhwdnA1RBg==/com.cardfolio.app.restorecheck.test-t3E1tWsfXJ2fZGL-NaKE-A==/base.apk: 1 file pulled, 0 skipped. 21.4 MB/s (1543168 bytes in 0.069s)
+
+com.cardfolio.app.backup.PinnedRegularFileTest:...
+
+Time: 0.036
+
+OK (3 tests)
+
+

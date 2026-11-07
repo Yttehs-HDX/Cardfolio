@@ -5,19 +5,21 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
+val restoreCheck = providers.gradleProperty("cardfolioRestoreCheck").orNull == "true"
 val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
+require(!deviceCheck || !restoreCheck) { "Choose exactly one isolated device variant" }
 require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
 android {
     namespace = "com.cardfolio.app"
     compileSdk = 36
     defaultConfig {
         applicationId = "com.cardfolio.app"
-        testApplicationId = if (deviceCheck) "com.cardfolio.app.safetycheck.test" else "com.cardfolio.app.sandbox.test"
+        testApplicationId = when { restoreCheck -> "com.cardfolio.app.restorecheck.test"; deviceCheck -> "com.cardfolio.app.safetycheck.test"; else -> "com.cardfolio.app.sandbox.test" }
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = if (scopedRestoreTest) "com.cardfolio.app.ScopedRestoreTestRunner" else "com.cardfolio.app.SandboxTestRunner"
+        testInstrumentationRunner = when { restoreCheck -> "com.cardfolio.app.FreshRestoreTestRunner"; scopedRestoreTest -> "com.cardfolio.app.ScopedRestoreTestRunner"; else -> "com.cardfolio.app.SandboxTestRunner" }
     }
     buildFeatures { compose = true }
     buildTypes {
@@ -31,8 +33,13 @@ android {
             applicationIdSuffix = ".safetycheck"
             matchingFallbacks += listOf("debug")
         }
+        create("restorecheck") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".restorecheck"
+            matchingFallbacks += listOf("debug")
+        }
     }
-    testBuildType = if (deviceCheck) "devicecheck" else "sandbox"
+    testBuildType = when { restoreCheck -> "restorecheck"; deviceCheck -> "devicecheck"; else -> "sandbox" }
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -72,4 +79,5 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     "sandboxImplementation"("androidx.compose.ui:ui-test-manifest")
     "devicecheckImplementation"("androidx.compose.ui:ui-test-manifest")
+    "restorecheckImplementation"("androidx.compose.ui:ui-test-manifest")
 }

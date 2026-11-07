@@ -1,0 +1,10 @@
+/data/app/~~NoczycSMH126jRadrXfBhQ==/com.cardfolio.app.restorecheck-yW4A4Liam83auXaGPi7qdw==/base.apk: 1 file pulled, 0 skipped. 40.5 MB/s (18922752 bytes in 0.445s)
+/data/app/~~rLQTwsIdHk8IQhwdnA1RBg==/com.cardfolio.app.restorecheck.test-t3E1tWsfXJ2fZGL-NaKE-A==/base.apk: 1 file pulled, 0 skipped. 33.7 MB/s (1543168 bytes in 0.044s)
+
+com.cardfolio.app.SandboxRestoreMigrationTest:.
+
+Time: 0.152
+
+OK (1 test)
+
+

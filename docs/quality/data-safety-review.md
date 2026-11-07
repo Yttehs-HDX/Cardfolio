@@ -32,3 +32,7 @@ Preference capture and image replacement now share a coordinator with export; a 
 Export now pins the checked image directory, rejects non-regular and linked images, and checks the same file's identity and SHA-256 through the archive read. Scoped tests reproduce directory and file replacement and same-size mutation. This does not resolve the separate path identity risks in the unintegrated restore activation design.
 
 The physical package manager's same-package `-R` rejection, sudden power loss, complete image-format validity and full-suite execution on the final APK remain unverified.
+
+## In-place recovery experiment
+
+Independent review of the disabled experiment at `ff55110` found two unresolved High issues. The existing database pathname is checked before Room opens it separately, so the opened database is not bound to the checked file identity. Restored image records retain absolute paths that can be replaced between pinned-directory validation, transaction commit and later reads. The injected-storage tests passed on PJF110, but do not remove either race or validate the startup recovery gate. The experiment remains off the main branch and must not be enabled as a recovery path.

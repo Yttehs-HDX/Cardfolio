@@ -3,6 +3,8 @@ package com.cardfolio.app
 import android.content.Context
 import android.net.Uri
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -11,7 +13,7 @@ import java.io.File
 import java.util.UUID
 
 @Entity(tableName = "faces")
-data class FaceEntity(@PrimaryKey val id: String, val imagePath: String, val fit: String, val ratio: Float, val corner: Int)
+data class FaceEntity(@PrimaryKey val id: String, val imagePath: String, val fit: String, val ratio: Float, val corner: Int, @ColumnInfo(defaultValue = "1") val zoom: Float = 1f, @ColumnInfo(defaultValue = "0") val offsetX: Float = 0f, @ColumnInfo(defaultValue = "0") val offsetY: Float = 0f)
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = FaceEntity::class, parentColumns = ["id"], childColumns = ["faceId"], onDelete = ForeignKey.RESTRICT)], indices = [Index("faceId")])
 data class EntryEntity(@PrimaryKey val id: String, val faceId: String, val name: String, val description: String, val category: String)
 @Entity(tableName = "profiles")
@@ -19,17 +21,17 @@ data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layou
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
 data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true)
 data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity)
-internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner)
+internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category)
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout)
-private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner)
+private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 private fun EntryEntity.toModel() = WalletEntry(id, faceId, name, description, category)
 private fun ProfileEntity.toModel() = Profile(id, name, layout)
 
 @Dao
 abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
-    @Query("SELECT entries.*, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
     @Upsert abstract suspend fun putFace(face: FaceEntity)
     @Upsert abstract suspend fun putEntry(entry: EntryEntity)
@@ -59,8 +61,19 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-@Database(entities = [FaceEntity::class, EntryEntity::class, ProfileEntity::class, ProfileEntry::class], version = 1, exportSchema = false)
-abstract class WalletDatabase : RoomDatabase() { abstract fun walletDao(): WalletDao }
+@Database(entities = [FaceEntity::class, EntryEntity::class, ProfileEntity::class, ProfileEntry::class], version = 2, exportSchema = false)
+abstract class WalletDatabase : RoomDatabase() {
+    abstract fun walletDao(): WalletDao
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE faces ADD COLUMN offsetX REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE faces ADD COLUMN offsetY REAL NOT NULL DEFAULT 0")
+            }
+        }
+    }
+}
 
 class WalletRepository(private val context: Context, private val dao: WalletDao) {
     val profileId = "default"
@@ -70,13 +83,14 @@ class WalletRepository(private val context: Context, private val dao: WalletDao)
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun move(id: String, delta: Int) = dao.move(profileId, id, delta)
+    suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
     suspend fun delete(id: String) {
         val path = dao.remove(id)
         if (path != null) withContext(Dispatchers.IO) { File(path).delete() }
     }
-    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int) {
+    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f) {
         val path = if (image != null) importImage(image) else requireNotNull(existing).face.imagePath
-        val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner)
+        val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner, zoom, offsetX, offsetY)
         val entry = WalletEntry(existing?.entry?.id ?: UUID.randomUUID().toString(), face.id, name, description, category)
         try { dao.save(face.toEntity(), entry.toEntity(), existing == null, profileId) } catch (e: Exception) {
             if (image != null) File(path).delete()

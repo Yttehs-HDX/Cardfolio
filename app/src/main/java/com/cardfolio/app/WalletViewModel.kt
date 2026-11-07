@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 private val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 class WalletViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").build()
+    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2).build()
     private val repo = WalletRepository(app, db.walletDao())
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val profile = repo.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -28,8 +28,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(name: String) = launch { repo.rename(name) }
     fun delete(id: String) = launch { repo.delete(id) }
     fun move(id: String, delta: Int) = launch { repo.move(id, delta) }
-    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, done: () -> Unit) = launch {
-        repo.save(existing, name, description, category, image, fit, ratio, corner); done()
+    fun reorder(ids: List<String>) = launch { repo.reorder(ids) }
+    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: () -> Unit) = launch {
+        repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY); done()
     }
     override fun onCleared() { db.close() }
 }

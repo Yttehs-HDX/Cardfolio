@@ -19,14 +19,18 @@ class WalletPersistenceTest {
     @Test fun cardsAndOrderSurviveReopenAndEdit() = runBlocking {
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val face = CardFace("face", "/private/image")
+        val face = CardFace("face", "/private/image", zoom = 2f, offsetX = .3f, offsetY = -.2f)
         dao.save(face.toEntity(), WalletEntry("one", face.id, "One", "", "").toEntity(), true, "p")
         dao.save(face.toEntity(), WalletEntry("two", face.id, "Two", "", "").toEntity(), true, "p")
         dao.reorder("p", listOf("two", "one"))
         dao.save(face.toEntity(), WalletEntry("one", face.id, "Edited", "", "").toEntity(), false, "p")
         db.close()
         db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db").build()
-        assertEquals(listOf("Two", "Edited"), db.walletDao().cards("p").first().map { it.entry.name })
+        val restored = db.walletDao().cards("p").first()
+        assertEquals(listOf("Two", "Edited"), restored.map { it.entry.name })
+        assertEquals(2f, restored.first().face.zoom, 0f)
+        assertEquals(.3f, restored.first().face.offsetX, 0f)
+        assertEquals(-.2f, restored.first().face.offsetY, 0f)
     }
     @Test fun importedImageRemainsAfterOriginalIsDeleted() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

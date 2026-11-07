@@ -28,6 +28,9 @@ import java.util.Locale
 @Composable
 fun AccountScreen(onBack: () -> Unit, vm: AccountViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    var ledgerId by rememberSaveable { mutableStateOf<String?>(null) }
+    val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
+    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }); return }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     fun back() { if (!vm.back()) onBack() }
     BackHandler { back() }
@@ -46,7 +49,7 @@ fun AccountScreen(onBack: () -> Unit, vm: AccountViewModel = viewModel()) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (page) {
                 AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create)
-                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, { vm.edit(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
                     else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
                 is AccountPage.Edit -> AccountEditor(state.draft, state.saving, vm::changeDraft)
             }
@@ -104,7 +107,7 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
 }
 
 @Composable
-private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, edit: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
+private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, edit: () -> Unit, openLedger: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
     val account = item.account
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(account.name, style = MaterialTheme.typography.headlineMedium)
@@ -116,6 +119,7 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
         Text("已绑定卡片", style = MaterialTheme.typography.titleMedium)
         if (names.isEmpty()) Text("尚未绑定卡片") else names.forEach { Text(it) }
         Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = openLedger, enabled = !saving) { Text("余额与历史") }
         OutlinedButton(onClick = edit, enabled = !saving) { Text("编辑") }
         OutlinedButton(onClick = changeArchive, enabled = !saving) { Text(if (account.archived) "恢复账户" else "归档账户") }
         TextButton(onClick = delete, enabled = !saving, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("删除账户") }

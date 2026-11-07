@@ -350,6 +350,19 @@ class FinanceRepositoryTest {
         assertEquals(Money.parse("5.00", "USD"), events.balance("p", account.id, day(3)))
     }
 
+    @Test fun archivedAccountRejectsEditingAndRevokingHistory() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Wallet")
+        val snapshot = events.addSnapshot("p", account.id, day(1), Money.parse("10.00", "USD"))
+        val tx = events.addTransaction("p", account.id, day(2), Money.parse("1.00", "USD"), TransactionKind.INCOME)
+        accounts.archiveAccount("p", account.id)
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { events.updateSnapshot("p", account.id, snapshot.id, day(1), Money.zero("USD"), "", "") }
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { events.deleteSnapshot("p", account.id, snapshot.id) }
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { events.updateTransaction("p", account.id, tx.id, day(2), Money.zero("USD"), TransactionKind.ADJUSTMENT, "", "", null, null) }
+        assertThrows<com.cardfolio.app.finance.ArchivedAccountException> { events.deleteTransaction("p", account.id, tx.id) }
+        assertEquals(Money.parse("11.00", "USD"), events.balance("p", account.id, day(3)))
+    }
+
     @Test fun currencyCannotChangeAfterEvenDeletedEventsAndExternalIdsAreUnique() = runBlocking {
         createProfile("p")
         val account = createAccount("p", "Wallet")

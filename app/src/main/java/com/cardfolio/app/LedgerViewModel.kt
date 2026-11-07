@@ -1,0 +1,103 @@
+package com.cardfolio.app
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.cardfolio.app.finance.*
+import com.cardfolio.app.finance.data.RoomBalanceEventRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val timestampFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT)
+fun ledgerTime(value: Instant): String = timestampFormat.format(value.atZone(ZoneId.systemDefault()))
+internal fun parseLedgerTime(value: String): Instant {
+    val local = LocalDateTime.parse(value.trim(), timestampFormat)
+    val zone = ZoneId.systemDefault()
+    val offsets = zone.rules.getValidOffsets(local)
+    require(offsets.size == 1) { "该本地时间不存在或不唯一，请选择其他时间" }
+    return local.toInstant(offsets.single())
+}
+
+enum class LedgerKind { SNAPSHOT, INCOME, EXPENSE, ADJUSTMENT }
+data class LedgerDraft(val id: String? = null, val kind: LedgerKind = LedgerKind.SNAPSHOT, val amount: String = "", val time: String = ledgerTime(Instant.now()), val note: String = "")
+data class LedgerState(val account: FinancialAccount? = null, val loading: Boolean = true, val snapshots: List<BalanceSnapshot> = emptyList(), val transactions: List<Transaction> = emptyList(), val draft: LedgerDraft? = null, val saving: Boolean = false, val error: String? = null, val queryTime: String = ledgerTime(Instant.now()), val queryBalance: Money? = null, val success: String? = null)
+
+class LedgerViewModel(app: Application) : AndroidViewModel(app) {
+    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4).enableMultiInstanceInvalidation().build()
+    private val repo = RoomBalanceEventRepository(db, db.financeDao())
+    private val _state = MutableStateFlow(LedgerState())
+    val state = _state.asStateFlow()
+    private var observer: Job? = null
+    private val profileId = "default"
+    fun open(account: FinancialAccount) {
+        if (_state.value.account?.id == account.id) { _state.update { it.copy(account = account) }; return }
+        observer?.cancel(); _state.value = LedgerState(account = account)
+        observer = viewModelScope.launch {
+            combine(repo.observeSnapshots(profileId, account.id), repo.observeTransactions(profileId, account.id)) { s, t -> s to t }
+                .catch { e -> _state.update { it.copy(loading = false, error = message(e)) } }
+                .collect { (s, t) ->
+                    val requery = _state.value.queryBalance != null
+                    _state.update { it.copy(loading = false, snapshots = s, transactions = t) }
+                    if (requery) query()
+                }
+        }
+    }
+    fun create(kind: LedgerKind) { if (!state.value.saving) _state.update { it.copy(draft = LedgerDraft(kind = kind), error = null, success = null) } }
+    fun edit(event: BalanceEvent) {
+        if (event.deletedAt != null || state.value.saving) return
+        val kind = when (event) { is BalanceSnapshot -> LedgerKind.SNAPSHOT; is Transaction -> when (event.kind) { TransactionKind.INCOME -> LedgerKind.INCOME; TransactionKind.EXPENSE -> LedgerKind.EXPENSE; else -> LedgerKind.ADJUSTMENT } }
+        val amount = try { if (kind == LedgerKind.EXPENSE) event.amount.negate() else event.amount }
+        catch (e: MoneyOverflowException) { _state.update { it.copy(error = message(e)) }; return }
+        val text = java.math.BigDecimal.valueOf(amount.minorUnits, amount.scale).toPlainString()
+        _state.update { it.copy(draft = LedgerDraft(event.id, kind, text, ledgerTime(event.occurredAt), when (event) { is BalanceSnapshot -> event.note; is Transaction -> event.description }), error = null) }
+    }
+    fun change(draft: LedgerDraft) { if (!state.value.saving) _state.update { it.copy(draft = draft) } }
+    fun closeDraft() { if (!state.value.saving) _state.update { it.copy(draft = null, error = null) } }
+    fun queryTime(value: String) { _state.update { it.copy(queryTime = value, queryBalance = null) } }
+    fun query() { val account = state.value.account ?: return; val input = state.value.queryTime; viewModelScope.launch { try { val result = repo.balance(profileId, account.id, parseLedgerTime(input)); _state.update { if (it.queryTime == input) it.copy(queryBalance = result, error = null) else it } } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(error = message(e)) } } } }
+    fun clearError() { _state.update { it.copy(error = null) } }
+    fun save() {
+        val snapshot = state.value
+        val account = snapshot.account ?: return
+        val draft = snapshot.draft ?: return
+        if (snapshot.saving) return
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val amount = Money.parse(draft.amount.trim(), account.currencyCode)
+                require(draft.kind !in listOf(LedgerKind.INCOME, LedgerKind.EXPENSE) || amount.minorUnits > 0) { "收入和支出金额必须大于零" }
+                val value = if (draft.kind == LedgerKind.EXPENSE) amount.negate() else amount
+                val occurred = parseLedgerTime(draft.time)
+                if (draft.kind == LedgerKind.SNAPSHOT) {
+                    val existing = snapshot.snapshots.firstOrNull { it.id == draft.id }
+                    if (draft.id == null) repo.addSnapshot(profileId, account.id, occurred, value, note = draft.note)
+                    else repo.updateSnapshot(profileId, account.id, draft.id, occurred, value, existing?.description.orEmpty(), draft.note)
+                } else {
+                    val kind = when (draft.kind) { LedgerKind.INCOME -> TransactionKind.INCOME; LedgerKind.EXPENSE -> TransactionKind.EXPENSE; else -> TransactionKind.ADJUSTMENT }
+                    val existing = snapshot.transactions.firstOrNull { it.id == draft.id }
+                    if (draft.id == null) repo.addTransaction(profileId, account.id, occurred, value, kind, description = draft.note)
+                    else { requireNotNull(existing); repo.updateTransaction(profileId, account.id, draft.id, occurred, value, kind, existing.category, draft.note, existing.externalId, existing.transferGroupId) }
+                }
+                _state.update { it.copy(saving = false, draft = null, success = "已保存") }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(saving = false, error = message(e)) } }
+        }
+    }
+    fun revoke(event: BalanceEvent) {
+        val account = state.value.account ?: return
+        if (state.value.saving) return
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            try { when (event) { is BalanceSnapshot -> repo.deleteSnapshot(profileId, account.id, event.id); is Transaction -> repo.deleteTransaction(profileId, account.id, event.id) }; _state.update { it.copy(saving = false, success = "已撤销") } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(saving = false, error = message(e)) } }
+        }
+    }
+    private fun message(e: Throwable): String = when (e) { is MoneyOverflowException -> "金额超出支持范围"; is MoneyParseException -> "金额格式或小数位不正确"; is java.time.DateTimeException -> "时间格式应为 yyyy-MM-dd HH:mm:ss"; else -> e.message ?: "操作失败" }
+    override fun onCleared() { db.close() }
+}

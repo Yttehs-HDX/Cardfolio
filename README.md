@@ -1,6 +1,6 @@
 # Cardfolio
 
-Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.2.1 支持 Manual 账户管理、当前余额和钱包条目绑定。
+Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.2.2 增加 Manual 账户快照、交易和余额历史界面。
 
 ## 构建
 
@@ -21,7 +21,7 @@ ANDROID_SERIAL=emulator-5554 \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
 ```
 
-最新验证包括 35 项单元测试和 36 项模拟器仪器测试。PJF110 额外通过账户管理与绑定两项界面测试。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/4.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/4.json`。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 
@@ -35,6 +35,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 - 新建、编辑和删除条目，设置名称、描述、分类、裁剪或适配、比例和圆角。预览支持双指缩放、拖动与重置，裁剪参数会保存，原图不被修改。
 - 默认 Profile 持久化名称、卡片顺序和 Stack、Grid、Carousel 布局。
 - 点击卡片展开操作，翻转查看描述。Stack 支持紧密层叠、长按跟手拖动、边缘自动滚动和松手回弹，也可以通过上下按钮调整。
+- 账户详情提供快照、收入、支出、调整和历史余额查询。
 - 跟随系统明暗模式，Android 12 及以上使用动态配色。
 
 应用不需要服务器或网络权限。图片选择器的可用格式由系统提供，应用不会请求相册的完整访问权限。
@@ -57,7 +58,7 @@ Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO
 - 暂无 Profile 创建与切换界面，数据库只初始化默认 Profile。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - Release 构建尚未配置签名。
-- 账户编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。余额覆盖层、隐藏余额和 `BalanceProvider` 尚未实现。
+- 账户与账本编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。余额覆盖层、隐藏余额和 `BalanceProvider` 尚未实现。
 - Phase 3 的 Wealthfolio 集成尚未实现。
 
 ## 真机验收清单

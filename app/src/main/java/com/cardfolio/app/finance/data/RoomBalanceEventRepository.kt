@@ -74,6 +74,7 @@ class RoomBalanceEventRepository(
 
     override suspend fun updateSnapshot(profileId: String, accountId: String, snapshotId: String, occurredAt: Instant, amount: Money, description: String, note: String): BalanceSnapshot = db.withTransaction {
         val account = dao.requireManualAccount(profileId, accountId)
+        account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
         if (existing.deletedAt != null) throw SnapshotNotFoundException(accountId, snapshotId)
@@ -85,7 +86,7 @@ class RoomBalanceEventRepository(
 
     override suspend fun deleteSnapshot(profileId: String, accountId: String, snapshotId: String) {
         db.withTransaction {
-            dao.requireManualAccount(profileId, accountId)
+            dao.requireManualAccount(profileId, accountId).requireActive()
             val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
             if (existing.deletedAt == null) {
                 val now = now().toEpochMilli()
@@ -143,6 +144,7 @@ class RoomBalanceEventRepository(
         transferGroupId: String?
     ): Transaction = db.withTransaction {
         val account = dao.requireManualAccount(profileId, accountId)
+        account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val existing = dao.transaction(accountId, transactionId)
             ?: throw TransactionNotFoundException(accountId, transactionId)
@@ -167,7 +169,7 @@ class RoomBalanceEventRepository(
 
     override suspend fun deleteTransaction(profileId: String, accountId: String, transactionId: String) {
         db.withTransaction {
-            dao.requireManualAccount(profileId, accountId)
+            dao.requireManualAccount(profileId, accountId).requireActive()
             val existing = dao.transaction(accountId, transactionId)
                 ?: throw TransactionNotFoundException(accountId, transactionId)
             if (existing.deletedAt != null) return@withTransaction

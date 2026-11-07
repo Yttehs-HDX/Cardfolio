@@ -9,6 +9,8 @@ import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -65,7 +67,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                 accounts.observeAccounts(profileId).flatMapLatest { list ->
                     if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { account ->
                         combine(events.observeSnapshots(profileId, account.id), events.observeTransactions(profileId, account.id)) { snapshots, transactions ->
-                            try { AccountItem(account, BalanceCalculator.calculate(account, snapshots, transactions, Instant.now())) }
+                            try { AccountItem(account, withContext(Dispatchers.Default) { BalanceCalculator.calculate(account, snapshots, transactions, Instant.now()) }) }
                             catch (e: Exception) { AccountItem(account, null, readable(e)) }
                         }
                     }) { it.toList() }

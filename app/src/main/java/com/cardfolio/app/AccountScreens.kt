@@ -26,11 +26,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, vm: AccountViewModel = viewModel()) {
+fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: String, vm: AccountViewModel = viewModel(key = "account:$profileId", factory = ProfileViewModelFactory(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application, profileId))) {
     val state by vm.state.collectAsStateWithLifecycle()
     var ledgerId by rememberSaveable { mutableStateOf<String?>(null) }
     val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
-    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }, hideBalances = hideBalances); return }
+    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }, hideBalances = hideBalances, profileId = profileId); return }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     fun back() { if (!vm.back()) onBack() }
     BackHandler { back() }
@@ -51,7 +51,7 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, vm: Account
                 AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
                 is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
                     else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
-                is AccountPage.Edit -> AccountEditor(state.draft, state.saving, vm::changeDraft)
+                is AccountPage.Edit -> AccountEditor(state.draft, state.saving, page.id == null, vm::changeDraft)
             }
             if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
         }
@@ -129,7 +129,7 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AccountEditor(draft: AccountDraft, saving: Boolean, change: (AccountDraft) -> Unit) {
+private fun AccountEditor(draft: AccountDraft, saving: Boolean, creating: Boolean, change: (AccountDraft) -> Unit) {
     var categoryMenu by remember { mutableStateOf(false) }
     var kindMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -148,6 +148,10 @@ private fun AccountEditor(draft: AccountDraft, saving: Boolean, change: (Account
         }
         OutlinedTextField(draft.currency, { change(draft.copy(currency = it.uppercase(Locale.ROOT))) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("货币代码（ISO 4217）") }, supportingText = { Text("例如 TWD、EUR、JPY。有账本记录的账户不能更改币种。") }, singleLine = true)
         OutlinedTextField(draft.note, { change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("备注（可选）") })
+        if (creating) Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = draft.addCard, onCheckedChange = { change(draft.copy(addCard = it)) }, enabled = !saving)
+            Text("添加账户卡到当前卡包")
+        }
         if (saving) Text("正在保存…")
     }
 }

@@ -38,6 +38,8 @@ private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.va
 @Dao
 abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
+    @Query("SELECT * FROM profiles ORDER BY CASE WHEN id = 'default' THEN 0 ELSE 1 END, name, id") abstract fun profiles(): Flow<List<ProfileEntity>>
+    @Query("DELETE FROM profiles WHERE id = :id AND id != 'default'") abstract suspend fun deleteProfile(id: String): Int
     @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
     @Query("SELECT entries.*, 0 AS showBalance, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
     abstract fun library(): Flow<List<DisplayCardRow>>
@@ -181,11 +183,10 @@ abstract class WalletDatabase : RoomDatabase() {
     }
 }
 
-class WalletRepository(private val context: Context, private val dao: WalletDao) {
-    val profileId = "default"
+class WalletRepository(private val context: Context, private val dao: WalletDao, val profileId: String = "default") {
     val profile = dao.profile(profileId).map { it?.toModel() }
     val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance) } }
-    suspend fun initialize() = dao.insertProfile(Profile(profileId, "我的卡包").toEntity())
+    suspend fun initialize() = dao.insertProfile(Profile("default", "我的卡包").toEntity())
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun move(id: String, delta: Int) = dao.move(profileId, id, delta)

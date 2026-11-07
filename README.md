@@ -1,6 +1,6 @@
 # Cardfolio
 
-Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.2.2 增加 Manual 账户快照、交易和余额历史界面；Phase 2.2.3 部分实现默认 Profile 的卡面余额和隐私开关。
+Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.2.2 增加 Manual 账户快照、交易和余额历史界面；Phase 2.2.3 支持 Manual Profile、共享卡面、账户卡、卡面余额和隐私开关；部分场景仍需进一步验收。
 
 ## 构建
 
@@ -33,7 +33,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 - 系统图片选择器导入卡面，并复制到应用私有目录。
 - 新建、编辑和删除条目，设置名称、描述、分类、裁剪或适配、比例和圆角。预览支持双指缩放、拖动与重置，裁剪参数会保存，原图不被修改。
-- 默认 Profile 持久化名称、卡片顺序和 Stack、Grid、Carousel 布局。
+- 每个 Profile 独立保存名称、卡片顺序、余额显示设置及 Stack、Grid、Carousel 布局。
 - 点击卡片展开操作，翻转查看描述。Stack 支持紧密层叠、长按跟手拖动、边缘自动滚动和松手回弹，也可以通过上下按钮调整。
 - 账户详情提供快照、收入、支出、调整和历史余额查询。
 - 跟随系统明暗模式，Android 12 及以上使用动态配色。
@@ -42,11 +42,11 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository。Room v5 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v5 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
 金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
-Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO` 时，账户、余额事件、绑定和汇总操作都会拒绝。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。默认 Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。`BalanceProvider`、远程 API、Wealthfolio 客户端和网络权限尚未实现。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。账户与余额设计见 [设计文档](docs/architecture/phase2.md)。
+Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO` 时，账户、余额事件、绑定和汇总操作都会拒绝。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。Manual Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。`BalanceProvider`、远程 API、Wealthfolio 客户端和网络权限尚未实现。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。账户与余额设计见 [设计文档](docs/architecture/phase2.md)。
 
 账户详情可以添加默认模板账户卡。卡片从当前卡包移除后仍保存在素材库，可重新加入；素材库支持确认后永久删除，账户和账本不会随卡片删除。
 
@@ -57,8 +57,8 @@ Phase 2.1 只支持 Manual 数据源。Profile 的 `sourceType` 为 `WEALTHFOLIO
 - 拖动已翻转的卡片时，拖动浮层显示正面图像，松手后恢复列表中的翻转状态。
 - 保存进行中旋转设备，或退出后立即重新进入编辑页，保存按钮状态可能不同步；当前没有完整的保存状态恢复。
 - 多列 Grid 的操作行在窄单元格上可能溢出；PJF110 的单列布局未出现该问题。
-- 暂无 Profile 创建与切换界面，界面和账户操作仍固定使用默认 Profile；Phase 2.2.3 尚未完成。
-- 账户详情可以生成默认模板账户卡；创建账户时直接添加账户卡尚未实现。
+- 多 Profile 的编辑与切换交错场景尚需更广泛的并发压力测试；余额查询失败后的重试尚未进行故障注入端到端测试。
+- 账户卡模板中的名称写入生成的图片；账户改名后需要编辑卡面才能同步模板文字。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - Release 构建尚未配置签名。
 - 账户与账本编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。`BalanceProvider` 尚未实现。

@@ -1,0 +1,74 @@
+package com.cardfolio.app
+
+import android.app.Application
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Composable
+fun CardfolioRoot(controller: ProfileController = viewModel()) {
+    val selection by controller.selection.collectAsStateWithLifecycle()
+    val error by controller.error.collectAsStateWithLifecycle()
+    val busy by controller.busy.collectAsStateWithLifecycle()
+    var profilesOpen by remember { mutableStateOf(false) }
+    val current = selection.current
+    if (current == null || busy) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else key(current.id) {
+        if (current.sourceType == "MANUAL") {
+            val app = LocalContext.current.applicationContext as Application
+            val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id))
+            WalletScreen(wallet) { if (wallet.canSwitchProfile()) profilesOpen = true }
+            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller) { profilesOpen = false }
+        } else {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(current.name, style = MaterialTheme.typography.headlineSmall)
+                Text("${current.sourceType} 暂未支持连接")
+                Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
+            }
+            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller) { profilesOpen = false }
+        }
+    }
+    error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }
+}
+
+@Composable
+private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, close: () -> Unit) {
+    var nameFor by remember { mutableStateOf<ProfileEntity?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = close, title = { Text("卡包") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            selection.profiles.forEach { profile ->
+                TextButton(enabled = !busy && profile.id != selection.current?.id, onClick = { if (canChange()) { controller.select(profile.id); close() } }) {
+                    Text(profile.name + " · " + profile.sourceType + if (profile.id == selection.current?.id) " ✓" else "")
+                }
+                Row {
+                    TextButton(modifier = Modifier.semantics { contentDescription = "重命名卡包 ${profile.name}" }, enabled = !busy, onClick = { name = profile.name; nameFor = profile }) { Text("重命名") }
+                    if (profile.id != "default") TextButton(modifier = Modifier.semantics { contentDescription = "删除卡包 ${profile.name}" }, enabled = !busy, onClick = { deleting = profile }) { Text("删除") }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text("新建 Manual 卡包") } }, dismissButton = { TextButton(onClick = close) { Text("关闭") } })
+    if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(if (creating) "新建卡包" else "重命名卡包") }, text = { OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true) }, confirmButton = {
+        TextButton(enabled = !busy && name.isNotBlank(), onClick = {
+            if (canChange()) {
+                if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
+                close()
+                creating = false; nameFor = null
+            }
+        }) { Text("保存") }
+    }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text("取消") } })
+    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除卡包？") }, text = { Text("删除 ${profile.name} 将删除该卡包的账户、账本和绑定。共享卡片素材及其他卡包不会删除。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
+}

@@ -47,12 +47,12 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         val dark = isSystemInDarkTheme()
         val colors = if (Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else { if (dark) darkColorScheme() else lightColorScheme() }
-        MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize()) { WalletScreen() } }
+        MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize()) { CardfolioRoot() } }
     } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable fun WalletScreen(vm: WalletViewModel = viewModel()) {
+@Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val hideBalances by vm.hideBalances.collectAsStateWithLifecycle()
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
             else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
-    if (accountPage) { AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances); return }
+    if (accountPage) { AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId); return }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val editCard = cards.firstOrNull { it.entry.id == editCardId }
@@ -96,8 +96,9 @@ class MainActivity : ComponentActivity() {
         return
     }
     Scaffold(topBar = { TopAppBar(title = { Column { Text(profile?.name ?: "我的卡包", fontWeight = FontWeight.Bold); Text("${cards.size} 张卡片", style = MaterialTheme.typography.labelMedium) } }, actions = {
+        IconButton(onClick = openProfiles) { Icon(Icons.Default.People, "切换卡包") }
         IconButton(onClick = { vm.setHideBalances(!hideBalances) }) { Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hideBalances) "余额已隐藏" else "隐藏所有余额") }
-        if (balanceState is WalletBalanceState.Error) IconButton(onClick = vm::retryBalances) { Icon(Icons.Default.Refresh, "重试余额查询") }
+        if (balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null }) IconButton(onClick = vm::retryBalances) { Icon(Icons.Default.Refresh, "重试余额查询") }
         IconButton(onClick = { accountPage = true }) { Icon(Icons.Default.AccountBalance, "账户管理") }
         IconButton(onClick = { showLibrary = true }) { Icon(Icons.Default.Collections, "卡片素材库") }
         IconButton(onClick = { rename = true }) { Icon(Icons.Default.Edit, "重命名卡包") }
@@ -115,7 +116,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 val content: @Composable (DisplayCard) -> Unit = { card ->
                     Column(Modifier.animateContentSize()) {
-                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, if (hideBalances || !card.showBalance) null else when (balanceState) { WalletBalanceState.Loading -> CardBalance("", null, false, loading = true); WalletBalanceState.Error -> CardBalance("账户", null, false); is WalletBalanceState.Ready -> balances[card.entry.id] })
+                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) { BalanceUiState.Hidden, BalanceUiState.Unbound -> null; BalanceUiState.Loading -> CardBalance("", null, false, loading = true); BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false); is BalanceUiState.Available -> state.balance })
                         AnimatedVisibility(selected == card.entry.id) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }

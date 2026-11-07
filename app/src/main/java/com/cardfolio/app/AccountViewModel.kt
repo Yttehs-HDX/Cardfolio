@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.cardfolio.app.finance.*
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
@@ -29,7 +30,8 @@ data class AccountDraft(
     val category: AccountCategory = AccountCategory.BANK,
     val kind: AccountKind = AccountKind.ASSET,
     val currency: String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault(""),
-    val note: String = ""
+    val note: String = "",
+    val addCard: Boolean = false
 )
 
 data class AccountItem(val account: FinancialAccount, val balance: Money?, val balanceError: String? = null)
@@ -45,15 +47,14 @@ data class AccountUiState(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AccountViewModel(application: Application) : AndroidViewModel(application) {
+class AccountViewModel(application: Application, private val profileId: String) : AndroidViewModel(application) {
     private val db = Room.databaseBuilder(application, WalletDatabase::class.java, "wallet.db")
         .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5).enableMultiInstanceInvalidation().build()
     private val dao = db.financeDao()
     private val accounts = RoomFinancialAccountRepository(db, dao)
     private val events = RoomBalanceEventRepository(db, dao)
     private val bindings = RoomAccountBindingRepository(db, dao, events)
-    private val wallet = WalletRepository(application, db.walletDao())
-    private val profileId = "default"
+    private val wallet = WalletRepository(application, db.walletDao(), profileId)
     private val _state = MutableStateFlow(AccountUiState())
     val state = _state.asStateFlow()
     private val reloads = MutableStateFlow(0)
@@ -108,7 +109,20 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                 require(draft.name.isNotBlank()) { "请输入账户名称" }
                 val currency = draft.currency.trim().uppercase(Locale.ROOT)
                 Money.zero(currency)
-                val account = if (page.id == null) accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+                val account = if (page.id == null && draft.addCard) {
+                    var cardPath: String? = null
+                    try {
+                        db.withTransaction {
+                            val created = accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+                            val cardId = AccountCardCreator(getApplication(), db).create(profileId, created.id, created.name)
+                            cardPath = db.walletDao().faceForEntry(cardId)?.imagePath
+                            created
+                        }
+                    } catch (e: Throwable) {
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { cardPath?.let { java.io.File(it).delete() } }
+                        throw e
+                    }
+                } else if (page.id == null) accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
                 else accounts.updateAccount(profileId, page.id, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
                 _state.update { it.copy(page = AccountPage.Detail(account.id), saving = false) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {

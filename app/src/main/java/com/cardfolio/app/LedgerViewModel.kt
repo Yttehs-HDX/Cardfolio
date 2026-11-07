@@ -29,13 +29,12 @@ enum class LedgerKind { SNAPSHOT, INCOME, EXPENSE, ADJUSTMENT }
 data class LedgerDraft(val id: String? = null, val kind: LedgerKind = LedgerKind.SNAPSHOT, val amount: String = "", val time: String = ledgerTime(Instant.now()), val note: String = "")
 data class LedgerState(val account: FinancialAccount? = null, val loading: Boolean = true, val snapshots: List<BalanceSnapshot> = emptyList(), val transactions: List<Transaction> = emptyList(), val draft: LedgerDraft? = null, val saving: Boolean = false, val error: String? = null, val queryTime: String = ledgerTime(Instant.now()), val queryBalance: Money? = null, val success: String? = null)
 
-class LedgerViewModel(app: Application) : AndroidViewModel(app) {
+class LedgerViewModel(app: Application, private val profileId: String) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5).enableMultiInstanceInvalidation().build()
     private val repo = RoomBalanceEventRepository(db, db.financeDao())
     private val _state = MutableStateFlow(LedgerState())
     val state = _state.asStateFlow()
     private var observer: Job? = null
-    private val profileId = "default"
     fun open(account: FinancialAccount) {
         if (_state.value.account?.id == account.id) { _state.update { it.copy(account = account) }; return }
         observer?.cancel(); _state.value = LedgerState(account = account)

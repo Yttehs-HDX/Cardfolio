@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val Application.settings by preferencesDataStore("settings")
+internal val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false)
 sealed interface WalletBalanceState {
@@ -32,24 +32,24 @@ sealed interface WalletBalanceState {
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
     data object Error : WalletBalanceState
 }
-class WalletViewModel(private val app: Application) : AndroidViewModel(app) {
+class WalletViewModel(private val app: Application, val profileId: String) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
         .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5).enableMultiInstanceInvalidation()
         .build()
-    private val repo = WalletRepository(app, db.walletDao())
+    private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
     private val bindings = RoomAccountBindingRepository(db, db.financeDao(), financeEvents)
-    val bindableAccounts = financeAccounts.observeAccounts("default").map { list -> list.filterNot { it.archived } }
+    val bindableAccounts = financeAccounts.observeAccounts(profileId).map { list -> list.filterNot { it.archived } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    fun binding(entryId: String) = bindings.observeBinding("default", entryId)
+    fun binding(entryId: String) = bindings.observeBinding(profileId, entryId)
     fun bind(entryId: String, accountId: String?) = launch {
-        if (accountId == null) bindings.unbind("default", entryId) else bindings.bind("default", entryId, accountId)
+        if (accountId == null) bindings.unbind(profileId, entryId) else bindings.bind(profileId, entryId, accountId)
     }
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val library = db.walletDao().library().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val libraryReferences = db.walletDao().libraryReferences().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    fun addFromLibrary(entryId: String) = launch { db.walletDao().addToProfile("default", entryId) }
+    fun addFromLibrary(entryId: String) = launch { db.walletDao().addToProfile(profileId, entryId) }
     fun permanentlyDelete(entryId: String) = launch { repo.permanentlyDelete(entryId) }
     val profile = repo.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     private val forcedHide = MutableStateFlow(false)
@@ -69,11 +69,11 @@ class WalletViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance("default", entryId, shown) }
+    fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance(profileId, entryId, shown) }
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val balanceState = balanceReloads.flatMapLatest {
-        combine(db.financeDao().observeProfileBindings("default"), db.financeDao().observeAccounts("default"), db.financeDao().observeProfileSnapshots("default"), db.financeDao().observeProfileTransactions("default")) { links, accounts, snapshots, transactions ->
+        combine(db.financeDao().observeProfileBindings(profileId), db.financeDao().observeAccounts(profileId), db.financeDao().observeProfileSnapshots(profileId), db.financeDao().observeProfileTransactions(profileId)) { links, accounts, snapshots, transactions ->
             withContext(Dispatchers.Default) {
                 val byAccount = accounts.associate { row ->
                     val account = row.toModel()
@@ -88,24 +88,34 @@ class WalletViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private var saveJob: Job? = null
+    private var activeOperations = 0
+    fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
     init { launch { repo.initialize() } }
     private fun launch(block: suspend () -> Unit) {
+        activeOperations++
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { _error.value = e.message ?: "操作失败" }
+            finally { activeOperations-- }
         }
     }
     fun clearError() { _error.value = null }
     fun setLayout(layout: String) = launch { repo.layout(layout) }
-    fun rename(name: String) = launch { repo.rename(name) }
+    fun rename(name: String) = launch {
+        val value = name.trim()
+        require(value.isNotEmpty() && value.length <= 60 && value.none(Char::isISOControl)) { "名称须为 1 至 60 个字符，且不能包含控制字符" }
+        repo.rename(value)
+    }
     fun delete(id: String) = launch { repo.delete(id) }
     fun move(id: String, delta: Int) = launch { repo.move(id, delta) }
     fun reorder(ids: List<String>, done: (Boolean) -> Unit) {
+        activeOperations++
         viewModelScope.launch {
             try { repo.reorder(ids); done(true) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _error.value = e.message ?: "排序失败"; done(false) }
+            finally { activeOperations-- }
         }
     }
     fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: (Boolean) -> Unit) {

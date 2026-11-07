@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerScreen(account: FinancialAccount, onBack: () -> Unit, hideBalances: Boolean = false, vm: LedgerViewModel = viewModel()) {
+@Composable fun LedgerScreen(account: FinancialAccount, onBack: () -> Unit, hideBalances: Boolean = false, profileId: String, vm: LedgerViewModel = viewModel(key = "ledger:$profileId", factory = ProfileViewModelFactory(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application, profileId))) {
     val state by vm.state.collectAsStateWithLifecycle()
     var revoke by remember { mutableStateOf<BalanceEvent?>(null) }
     LaunchedEffect(account) { vm.open(account) }

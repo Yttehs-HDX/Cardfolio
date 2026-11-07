@@ -1,0 +1,5 @@
+com.cardfolio.app.backup.BackupTransferDeviceTest:.
+
+Time: 1.102
+
+OK (1 test)

@@ -1,0 +1,5 @@
+com.cardfolio.app.backup.BackupPickerDeviceTest:.
+
+Time: 29.51
+
+OK (1 test)

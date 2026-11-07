@@ -2,18 +2,15 @@ package com.cardfolio.app
 
 import android.app.Application
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private val CURRENT_PROFILE = stringPreferencesKey("current_profile")
 data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val current: ProfileEntity? = null)
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
@@ -36,27 +33,27 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     }
     fun create(value: String) = action {
         val id = UUID.randomUUID().toString()
-        dao.insertProfile(Profile(id, name(value)).toEntity())
-        app.settings.edit { it[CURRENT_PROFILE] = id }
+        DataSafetyCoordinator.locked {
+            dao.insertProfile(Profile(id, name(value)).toEntity())
+            app.settings.edit { it[CURRENT_PROFILE] = id }
+        }
         selection.first { it.current?.id == id }
     }
     fun rename(id: String, value: String) = action { dao.renameProfile(id, name(value)) }
     fun select(id: String) = action {
-        require(dao.profile(id).first() != null) { "卡包不存在" }
-        selection.first { state -> state.profiles.any { it.id == id } }
-        app.settings.edit { it[CURRENT_PROFILE] = id }
+        DataSafetyCoordinator.locked {
+            require(dao.profile(id).first() != null) { "卡包不存在" }
+            app.settings.edit { it[CURRENT_PROFILE] = id }
+        }
         selection.first { it.current?.id == id }
     }
     fun delete(id: String) = action {
         require(id != "default") { "不能删除默认卡包" }
-        if (selection.value.current?.id == id) app.settings.edit { it[CURRENT_PROFILE] = "default" }
-        db.withTransaction {
-            val connectionIds = db.remoteDao().listConnectionIds(id)
-            if (connectionIds.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val secrets = AppStorage.secrets(app)
-                connectionIds.forEach(secrets::delete)
+        DataSafetyCoordinator.locked {
+            if (app.settings.data.first()[CURRENT_PROFILE] == id) {
+                app.settings.edit { it[CURRENT_PROFILE] = "default" }
             }
-            dao.deleteProfile(id)
+            deleteProfileData(db, id, AppStorage.secrets(app))
         }
         selection.first { state -> state.profiles.none { it.id == id } && state.current != null }
     }

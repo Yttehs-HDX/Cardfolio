@@ -19,10 +19,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.time.Instant
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 @RunWith(AndroidJUnit4::class)
@@ -55,6 +57,7 @@ class PortableRestorePrototypeTest {
         dbName = "restore-source-${UUID.randomUUID()}.db"
         val databaseFile = context.getDatabasePath(dbName)
         check(databaseFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(listOf("-wal", "-shm", "-journal").none { File(databaseFile.path + it).exists() })
         check(databaseFile.createNewFile())
         source = Room.databaseBuilder(context, WalletDatabase::class.java, dbName).build()
         root = File(context.cacheDir, "restore-test-${UUID.randomUUID()}").apply { check(mkdir()) }
@@ -87,7 +90,207 @@ class PortableRestorePrototypeTest {
     }
 
     private suspend fun archive(): File = File(root, "source.cardfolio").also {
-        PortableSnapshotExporter.export(context, source, it, "test", 1234, PortablePreferences("p2", true))
+        PortableSnapshotExporter.exportFixture(context, source, it, "test", 1234, PortablePreferences("p2", true))
+    }
+
+    @Test fun previewValidatesWithoutCreatingDatabaseOrCardImages() = runBlocking {
+        val input = archive()
+        val databasesBefore = context.databaseList().toSet()
+        val imageDirectory = File(context.filesDir, "card-faces")
+        val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
+        val preview = PortableRestorePrototype.preview(isolatedContext, input)
+        assertEquals(1234L, preview.createdAt)
+        assertEquals(2, preview.counts["entries"])
+        assertEquals(2, preview.counts["profiles"])
+        assertEquals(1, preview.counts["financial_accounts"])
+        assertEquals(1, preview.counts["images"])
+        assertEquals(databasesBefore, context.databaseList().toSet())
+        assertEquals(imagesBefore, requireNotNull(imageDirectory.list()).toSet())
+        assertTrue(image.isFile)
+    }
+
+    @Test fun truncatedImageIsRejectedDuringPreviewWithoutWritingData() = runBlocking {
+        val bad = rewrite(archive(), "truncated-image.cardfolio") { name, bytes ->
+            if (name.contains("/images/")) bytes.copyOf(bytes.size / 2) else bytes
+        }
+        val databasesBefore = context.databaseList().toSet()
+        val imageDirectory = File(context.filesDir, "card-faces")
+        val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
+        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated image accepted") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals(databasesBefore, context.databaseList().toSet())
+        assertEquals(imagesBefore, requireNotNull(imageDirectory.list()).toSet())
+        assertTrue(image.isFile)
+    }
+
+    @Test fun missingPngEndIsRejectedDuringPreview() = runBlocking {
+        val bad = rewrite(archive(), "missing-png-end.cardfolio") { name, bytes ->
+            if (name.contains("/images/")) bytes.copyOf(bytes.size - 12) else bytes
+        }
+        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated PNG accepted") }
+        catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun missingJpegEndIsRejectedDuringPreview() = runBlocking {
+        val jpeg = ByteArrayOutputStream()
+        Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).let { bitmap ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, jpeg))
+            bitmap.recycle()
+        }
+        val bytes = jpeg.toByteArray()
+        check(bytes[bytes.lastIndex - 1] == 0xff.toByte() && bytes.last() == 0xd9.toByte())
+        val bad = rewrite(archive(), "missing-jpeg-end.cardfolio") { name, content ->
+            if (name.contains("/images/")) bytes.copyOf(bytes.size - 2) else content
+        }
+        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated JPEG accepted") }
+        catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun oversizedJsonStringIsRejectedBeforeCreatingData() = runBlocking {
+        val bad = rewrite(archive(), "oversized-string.cardfolio") { name, bytes ->
+            if (name.endsWith("cards.json")) String(bytes).replace("\"name\":\"Card One\"", "\"name\":\"${"x".repeat(1_100_000)}\"").toByteArray() else bytes
+        }
+        val before = context.databaseList().toSet()
+        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Oversized string accepted") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals(before, context.databaseList().toSet())
+        assertTrue(image.isFile)
+    }
+
+    @Test fun oneHundredDifferentImagesAndCardOrderSurviveRestore() = runBlocking {
+        val expected = linkedMapOf<String, ByteArray>()
+        val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
+        val sql = source.openHelper.writableDatabase
+        sql.beginTransaction()
+        try {
+            repeat(100) { index ->
+                val id = "bulk-$index"
+                val faceId = "bulk-face-$index"
+                val file = File.createTempFile("bulk-restore-test-", ".png", imageDirectory)
+                Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).let { bitmap ->
+                    bitmap.eraseColor((0xff000000L or (index.toLong() * 0x010307)).toInt())
+                    file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    bitmap.recycle()
+                }
+                expected[faceId] = file.readBytes()
+                sql.execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES(?,?,?,?,?,?,?,?)", arrayOf(faceId, file.absolutePath, "Crop", 1.5, 8, 1.0, 0.0, 0.0))
+                sql.execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES(?,?,?,?,?)", arrayOf(id, faceId, "Card $index", "", ""))
+                sql.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES(?,?,?,?,?)", arrayOf<Any>("p1", id, index + 2, 1, 0))
+            }
+            sql.setTransactionSuccessful()
+        } finally { sql.endTransaction() }
+        val input = archive()
+        val beforeDatabases = context.databaseList().toSet()
+        val beforeImages = requireNotNull(imageDirectory.listFiles()).map { it.canonicalPath }.toSet()
+        val preview = PortableRestorePrototype.preview(isolatedContext, input)
+        assertEquals(102, preview.counts["entries"])
+        assertEquals(101, preview.counts["images"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        assertFalse(result.databaseName in beforeDatabases)
+        assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
+        val restoredFile = context.getDatabasePath(result.databaseName)
+        assertFalse(Files.isSymbolicLink(restoredFile.toPath()))
+        assertEquals(requireNotNull(context.getDatabasePath(dbName).parentFile).canonicalFile, restoredFile.canonicalFile.parentFile)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            val paths = mutableSetOf<String>()
+            restored.openHelper.readableDatabase.query("SELECT id,imagePath FROM faces WHERE id LIKE 'bulk-face-%'").use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0)
+                    val file = File(cursor.getString(1))
+                    assertFalse(Files.isSymbolicLink(file.toPath()))
+                    assertEquals(imageDirectory, file.canonicalFile.parentFile)
+                    assertFalse(file.canonicalPath in beforeImages)
+                    assertTrue(paths.add(file.canonicalPath))
+                    assertArrayEquals(expected.getValue(id), file.readBytes())
+                }
+            }
+            assertEquals(100, paths.size)
+            restored.openHelper.readableDatabase.query("SELECT entryId FROM profile_entries WHERE profileId='p1' ORDER BY position").use { cursor ->
+                assertTrue(cursor.moveToFirst()); assertEquals("card2", cursor.getString(0))
+                assertTrue(cursor.moveToNext()); assertEquals("card1", cursor.getString(0))
+                repeat(100) { index -> assertTrue(cursor.moveToNext()); assertEquals("bulk-$index", cursor.getString(0)) }
+                assertFalse(cursor.moveToNext())
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun moreThanFiveThousandTransactionsSurviveRestore() = runBlocking {
+        val sql = source.openHelper.writableDatabase
+        sql.beginTransaction()
+        try {
+            repeat(6000) { index ->
+                sql.execSQL("INSERT INTO transactions(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,kind,category,description,externalId,transferGroupId,createdAt,updatedAt,deletedAt) VALUES(?,?,?,?,?,'USD','EXPENSE','','',NULL,NULL,?,?,NULL)", arrayOf<Any>("bulk-t-$index", "a", index + 3, index + 3, -1, index + 3, index + 3))
+            }
+            sql.setTransactionSuccessful()
+        } finally { sql.endTransaction() }
+        val input = archive()
+        assertEquals(6001, PortableRestorePrototype.preview(isolatedContext, input).counts["transactions"])
+        val before = context.databaseList().toSet()
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        assertFalse(result.databaseName in before)
+        assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
+        val restoredFile = context.getDatabasePath(result.databaseName)
+        assertFalse(Files.isSymbolicLink(restoredFile.toPath()))
+        assertEquals(requireNotNull(context.getDatabasePath(dbName).parentFile).canonicalFile, restoredFile.canonicalFile.parentFile)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            val finance = restored.financeDao()
+            val events = finance.transactions("a")
+            assertEquals(6001, events.size)
+            val balance = BalanceCalculator.calculate(requireNotNull(finance.account("p1", "a")).toModel(),
+                finance.snapshots("a").map { it.toModel() }, events.map { it.toModel() }, Instant.ofEpochMilli(7000))
+            assertEquals(Money.fromMinorUnits(3750, "USD"), balance)
+        } finally { restored.close() }
+    }
+
+    @Test fun largeImageIsStreamedAndRestoredUnchanged() = runBlocking {
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val large = File.createTempFile("large-restore-test-", ".png", directory)
+        val bitmap = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
+        try {
+            val row = IntArray(bitmap.width)
+            val random = java.util.Random(0x12345678)
+            repeat(bitmap.height) { y ->
+                for (x in row.indices) {
+                    row[x] = (random.nextInt() and 0x00ffffff) or 0xff000000.toInt()
+                }
+                bitmap.setPixels(row, 0, row.size, 0, y, row.size, 1)
+            }
+            large.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { bitmap.recycle() }
+        assertTrue("Test image must have a substantial encoded size", large.length() > 8L * 1024 * 1024)
+        source.openHelper.writableDatabase.execSQL("UPDATE faces SET imagePath=? WHERE id='face'", arrayOf(large.absolutePath))
+        val input = archive()
+        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["images"])
+        val beforeDatabases = context.databaseList().toSet()
+        val beforeImages = requireNotNull(directory.listFiles()).map { it.canonicalPath }.toSet()
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        assertFalse(result.databaseName in beforeDatabases)
+        assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
+        val resultFile = context.getDatabasePath(result.databaseName)
+        assertFalse(Files.isSymbolicLink(resultFile.toPath()))
+        assertEquals(requireNotNull(context.getDatabasePath(dbName).parentFile).canonicalFile, resultFile.canonicalFile.parentFile)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE id='face'").use {
+                assertTrue(it.moveToFirst())
+                val recovered = File(it.getString(0))
+                assertFalse(Files.isSymbolicLink(recovered.toPath()))
+                assertEquals(directory, recovered.canonicalFile.parentFile)
+                assertFalse(recovered.canonicalPath in beforeImages)
+                assertEquals(large.length(), recovered.length())
+                fun digest(file: File): List<Byte> {
+                    val hash = MessageDigest.getInstance("SHA-256")
+                    file.inputStream().use { stream ->
+                        val buffer = ByteArray(32768)
+                        while (true) { val count = stream.read(buffer); if (count < 0) break; hash.update(buffer, 0, count) }
+                    }
+                    return hash.digest().toList()
+                }
+                assertEquals(digest(large), digest(recovered))
+            }
+        } finally { restored.close() }
     }
 
     @Test fun restoresRowsAndImagesIntoSeparateDatabase() = runBlocking {
@@ -213,6 +416,25 @@ class PortableRestorePrototypeTest {
             }
             restored.openHelper.readableDatabase.query("SELECT COUNT(*) FROM remote_accounts").use {
                 assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun remoteCachePreservesNonIsoCurrency() = runBlocking {
+        source.openHelper.writableDatabase.execSQL("UPDATE remote_accounts SET currency='USDT' WHERE connectionId=? AND accountId='ra'", arrayOf(remoteId))
+        val input = archive()
+        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["remote_accounts"])
+        val before = context.databaseList().toSet()
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        assertFalse(result.databaseName in before)
+        assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
+        val restoredFile = context.getDatabasePath(result.databaseName)
+        assertFalse(Files.isSymbolicLink(restoredFile.toPath()))
+        assertEquals(requireNotNull(context.getDatabasePath(dbName).parentFile).canonicalFile, restoredFile.canonicalFile.parentFile)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT currency FROM remote_accounts WHERE accountId='ra'").use {
+                assertTrue(it.moveToFirst()); assertEquals("USDT", it.getString(0))
             }
         } finally { restored.close() }
     }

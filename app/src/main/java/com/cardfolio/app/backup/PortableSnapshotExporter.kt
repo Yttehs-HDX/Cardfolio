@@ -2,12 +2,19 @@ package com.cardfolio.app.backup
 
 import android.content.Context
 import android.database.Cursor
+import androidx.annotation.VisibleForTesting
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.CURRENT_PROFILE
+import com.cardfolio.app.HIDE_BALANCES
+import com.cardfolio.app.DataSafetyCoordinator
 import com.google.gson.stream.JsonWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -17,7 +24,7 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-/** Preferences are supplied separately and are not atomic with the database snapshot. */
+/** The portable, non-secret subset of settings. */
 internal data class PortablePreferences(val currentProfile: String, val hideBalances: Boolean)
 
 /** Prototype only. It is not wired to SAF or a user-facing export action. */
@@ -59,49 +66,74 @@ internal object PortableSnapshotExporter {
     )
 
     suspend fun export(context: Context, database: WalletDatabase, destination: File, appVersion: String,
-                       createdAt: Long, preferences: PortablePreferences): PortableContainer.Manifest = withContext(Dispatchers.IO) {
+                       createdAt: Long, settings: DataStore<Preferences>): PortableContainer.Manifest = exportChecked(
+        context, database, destination, appVersion, createdAt,
+        preferences = {
+            val values = settings.data.first()
+            PortablePreferences(values[CURRENT_PROFILE] ?: "default", values[HIDE_BALANCES] ?: false)
+        }, validate = { PortableRestorePrototype.preview(context, it) }
+    )
+
+    /** Fixture-only entry point: supplied values do not form a snapshot with a real DataStore. */
+    @VisibleForTesting(otherwise = VisibleForTesting.NONE)
+    suspend fun exportFixture(context: Context, database: WalletDatabase, destination: File, appVersion: String,
+                       createdAt: Long, preferences: PortablePreferences): PortableContainer.Manifest = exportChecked(
+        context, database, destination, appVersion, createdAt, { preferences }, {}
+    )
+
+    private suspend fun exportChecked(context: Context, database: WalletDatabase, destination: File,
+                                      appVersion: String, createdAt: Long,
+                                      preferences: suspend () -> PortablePreferences,
+                                      validate: suspend (File) -> Unit): PortableContainer.Manifest {
         var created = false
         try {
-          database.withTransaction {
-            val sql = database.openHelper.readableDatabase
-            require(sql.version == 10) { "Unsupported database schema" }
-            val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
-            val images = linkedMapOf<String, Pair<String, File>>()
-            sql.query("SELECT imagePath FROM faces").use { cursor ->
-                while (cursor.moveToNext()) {
-                    require(images.size < MAX_ROWS)
-                    val path = cursor.getString(0) ?: error("Missing image path")
-                    val file = File(path).canonicalFile
-                    require(file.parentFile == imageDirectory && file.isFile) { "Invalid or missing card image" }
-                    images.getOrPut(path) { UUID.randomUUID().toString() to file }
+            return withContext(Dispatchers.IO) {
+                val manifest = DataSafetyCoordinator.locked {
+                    val snapshotPreferences = preferences()
+                    database.withTransaction {
+                        val sql = database.openHelper.readableDatabase
+                        require(sql.version == 10) { "Unsupported database schema" }
+                        val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
+                        val images = linkedMapOf<String, Pair<String, File>>()
+                        sql.query("SELECT imagePath FROM faces").use { cursor ->
+                            while (cursor.moveToNext()) {
+                                require(images.size < MAX_ROWS)
+                                val path = cursor.getString(0) ?: error("Missing image path")
+                                val file = File(path).canonicalFile
+                                require(file.parentFile == imageDirectory && file.isFile) { "Invalid or missing card image" }
+                                images.getOrPut(path) { UUID.randomUUID().toString() to file }
+                            }
+                        }
+                        val counts = linkedMapOf<String, Int>()
+                        sections.flatMap { it.tables }.forEach { table ->
+                            sql.query("SELECT COUNT(*) FROM ${table.name}").use { cursor ->
+                                check(cursor.moveToFirst())
+                                val count = cursor.getLong(0)
+                                require(count in 0..MAX_ROWS.toLong()) { "Too many records in ${table.name}" }
+                                counts[table.name] = count.toInt()
+                            }
+                        }
+                        counts["images"] = images.size
+                        val entries = sections.map { section ->
+                            PortableContainer.EntrySource("${PREFIX}data/${section.name}.json") {
+                                SectionInputStream(sql, section, images)
+                            }
+                        } + PortableContainer.EntrySource("${PREFIX}data/preferences.json") {
+                            val bytes = ByteArrayOutputStream()
+                            JsonWriter(OutputStreamWriter(bytes, StandardCharsets.UTF_8)).use { writer ->
+                                writer.beginObject().name("currentProfile").value(limitedString(snapshotPreferences.currentProfile))
+                                    .name("hideBalances").value(snapshotPreferences.hideBalances).endObject()
+                            }
+                            ByteArrayInputStream(bytes.toByteArray())
+                        } + images.values.map { (name, file) ->
+                            PortableContainer.EntrySource("${PREFIX}images/$name") { file.inputStream() }
+                        }
+                        PortableContainer.write(destination, appVersion, createdAt, sql.version, counts, entries).also { created = true }
+                    }
                 }
+                validate(destination)
+                manifest
             }
-            val counts = linkedMapOf<String, Int>()
-            sections.flatMap { it.tables }.forEach { table ->
-                sql.query("SELECT COUNT(*) FROM ${table.name}").use { cursor ->
-                    check(cursor.moveToFirst())
-                    val count = cursor.getLong(0)
-                    require(count in 0..MAX_ROWS.toLong()) { "Too many records in ${table.name}" }
-                    counts[table.name] = count.toInt()
-                }
-            }
-            counts["images"] = images.size
-            val entries = sections.map { section ->
-                PortableContainer.EntrySource("${PREFIX}data/${section.name}.json") {
-                    SectionInputStream(sql, section, images)
-                }
-            } + PortableContainer.EntrySource("${PREFIX}data/preferences.json") {
-                val bytes = ByteArrayOutputStream()
-                JsonWriter(OutputStreamWriter(bytes, StandardCharsets.UTF_8)).use { writer ->
-                    writer.beginObject().name("currentProfile").value(limitedString(preferences.currentProfile))
-                        .name("hideBalances").value(preferences.hideBalances).endObject()
-                }
-                ByteArrayInputStream(bytes.toByteArray())
-            } + images.values.map { (name, file) ->
-                PortableContainer.EntrySource("${PREFIX}images/$name") { file.inputStream() }
-            }
-            PortableContainer.write(destination, appVersion, createdAt, sql.version, counts, entries).also { created = true }
-          }
         } catch (failure: Throwable) {
             if (created) destination.delete()
             throw failure
@@ -195,8 +227,8 @@ internal object PortableSnapshotExporter {
 
     internal fun checkedRemoteUrl(value: String): String {
         val uri = URI(value)
-        require(uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null)
-        require(uri.rawPath in setOf("", "/", "/mcp")) { "Remote URL needs manual review" }
+        require(uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Remote URL has sensitive or unsupported components" }
+        require(uri.rawPath in setOf("", "/", "/mcp", "/wealthfolio", "/wealthfolio/", "/wealthfolio/mcp")) { "Remote URL path is not supported" }
         return limitedString(value)
     }
 }

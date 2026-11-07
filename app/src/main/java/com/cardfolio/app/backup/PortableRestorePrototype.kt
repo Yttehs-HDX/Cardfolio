@@ -1,7 +1,8 @@
 package com.cardfolio.app.backup
 
 import android.content.Context
-import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.system.Os
 import android.system.OsConstants
 import androidx.room.Room
@@ -18,21 +19,27 @@ import com.google.gson.stream.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.DataInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.Reader
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.zip.ZipFile
+import java.util.zip.CRC32
 
 /** Isolated prototype. It does not update DataStore or open a restored workspace in the UI. */
 internal object PortableRestorePrototype {
     private const val PREFIX = "cardfolio-backup/"
     private const val MAX_ARCHIVE = 600L * 1024 * 1024
-    private const val MAX_ROWS = 5000
-    private const val MAX_STRING = 65536
+    private const val MAX_ROWS = 10000
+    private const val MAX_TOTAL_ROWS = 50000
+    private const val MAX_STRING = 1024 * 1024
     private const val MAX_TEXT_TOTAL = 8 * 1024 * 1024
     private val IMAGE_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
     internal data class Result(val databaseName: String, val preferences: PortablePreferences, val counts: Map<String, Int>)
+    internal data class Preview(val createdAt: Long, val counts: Map<String, Int>)
     private enum class Type { TEXT, LONG, REAL, BOOLEAN, IMAGE, URL }
     private data class Field(val name: String, val type: Type, val nullable: Boolean = false, val column: String = name)
     private data class Table(val section: String, val name: String, val sqlName: String, val key: List<String>, val fields: List<Field>)
@@ -57,6 +64,39 @@ internal object PortableRestorePrototype {
 
     private data class Snapshot(val rows: Map<String, List<Map<String, Any?>>>, val preferences: PortablePreferences)
     private data class Budget(var text: Int = 0, var rows: Int = 0)
+
+    /** The input must be a private immutable copy. This does not create a database or card-face file. */
+    suspend fun preview(context: Context, archive: File): Preview = withContext(Dispatchers.IO) {
+        val manifest = PortableContainer.validate(archive)
+        require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+        ZipFile(archive).use { zip ->
+            val snapshot = parse(zip)
+            validateGraph(snapshot, manifest)
+            snapshot.rows.getValue("faces").map { it.string("image") }.distinct().forEach { id ->
+                val temporary = File.createTempFile("portable-preview-", ".image", context.cacheDir)
+                try {
+                    val info = manifest.files.getValue("${PREFIX}images/$id")
+                    zip.getInputStream(requireNotNull(zip.getEntry("${PREFIX}images/$id"))).use { input ->
+                        temporary.outputStream().use { output ->
+                            val buffer = ByteArray(32768)
+                            var size = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                size += count
+                                require(size <= info.size) { "Image size changed" }
+                                output.write(buffer, 0, count)
+                            }
+                            require(size == info.size) { "Image size changed" }
+                        }
+                    }
+                    validateImage(temporary)
+                } finally { temporary.delete() }
+            }
+        }
+        Preview(manifest.createdAt, manifest.counts)
+    }
 
     /** Creates a new test database and image files. It never opens or replaces wallet.db. */
     suspend fun restoreToNewTestSpace(context: Context, archive: File): Result = withContext(Dispatchers.IO) {
@@ -95,6 +135,7 @@ internal object PortableRestorePrototype {
                 val name = "portable-restore-${UUID.randomUUID()}.db"
                 val databaseFile = context.getDatabasePath(name)
                 check(databaseFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                check(listOf("-wal", "-shm", "-journal").none { File(databaseFile.path + it).exists() })
                 check(databaseFile.createNewFile()) { "Destination already exists" }
                 val db = Room.databaseBuilder(context, WalletDatabase::class.java, name).build()
                 try {
@@ -136,7 +177,7 @@ internal object PortableRestorePrototype {
         val rows = linkedMapOf<String, List<Map<String, Any?>>>()
         tables.groupBy { it.section }.forEach { (section, expectedTables) ->
             val entry = requireNotNull(zip.getEntry("${PREFIX}data/$section.json"))
-            zip.getInputStream(entry).reader(StandardCharsets.UTF_8).use { input ->
+            BoundedJsonReader(zip.getInputStream(entry).reader(StandardCharsets.UTF_8)).use { input ->
                 JsonReader(input).use { reader ->
                     reader.strictness = Strictness.STRICT
                     val seen = mutableSetOf<String>()
@@ -148,7 +189,7 @@ internal object PortableRestorePrototype {
                         val list = mutableListOf<Map<String, Any?>>()
                         reader.beginArray()
                         while (reader.hasNext()) {
-                            require(list.size < MAX_ROWS && ++budget.rows <= MAX_ROWS * tables.size) { "Too many records" }
+                            require(list.size < MAX_ROWS && ++budget.rows <= MAX_TOTAL_ROWS) { "Too many records" }
                             list.add(readRow(reader, table, budget))
                         }
                         reader.endArray()
@@ -159,7 +200,7 @@ internal object PortableRestorePrototype {
                 }
             }
         }
-        val preferences = zip.getInputStream(requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))).reader(StandardCharsets.UTF_8).use { input ->
+        val preferences = BoundedJsonReader(zip.getInputStream(requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))).reader(StandardCharsets.UTF_8)).use { input ->
             JsonReader(input).use { reader ->
                 reader.strictness = Strictness.STRICT
                 var current: String? = null
@@ -205,6 +246,36 @@ internal object PortableRestorePrototype {
         reader.endObject()
         require(values.keys == table.fields.map { it.name }.toSet()) { "Missing field" }
         return values
+    }
+
+    private class BoundedJsonReader(private val source: Reader) : Reader() {
+        private var inString = false
+        private var escaped = false
+        private var length = 0
+        private var tokenLength = 0
+
+        override fun read(buffer: CharArray, offset: Int, count: Int): Int {
+            val result = source.read(buffer, offset, count)
+            if (result <= 0) return result
+            for (index in offset until offset + result) {
+                val character = buffer[index]
+                if (!inString) {
+                    when {
+                        character == '"' -> { inString = true; escaped = false; length = 0; tokenLength = 0 }
+                        character.isWhitespace() || character in "{}[],:" -> tokenLength = 0
+                        else -> require(++tokenLength <= 128) { "JSON token is too large" }
+                    }
+                } else if (!escaped && character == '"') {
+                    inString = false
+                } else {
+                    require(++length <= MAX_STRING * 6) { "JSON string is too large" }
+                    escaped = if (escaped) false else character == '\\'
+                }
+            }
+            return result
+        }
+
+        override fun close() = source.close()
     }
 
     private fun text(reader: JsonReader, budget: Budget): String {
@@ -291,7 +362,6 @@ internal object PortableRestorePrototype {
         }
         remoteAccounts.values.forEach { row ->
             require(row.string("connectionId") in connections)
-            currency(row.string("currency"))
         }
         rows.getValue("remote_selection").forEach { row ->
             require(connections[row.string("connectionId")]?.string("profileId") == row.string("profileId"))
@@ -357,16 +427,57 @@ internal object PortableRestorePrototype {
     }
 
     private fun validateImage(file: File) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        require(bounds.outWidth in 1..32768 && bounds.outHeight in 1..32768)
-        require(bounds.outMimeType in setOf("image/png", "image/jpeg", "image/webp"))
-        var sample = 1
-        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 2_000_000L) sample *= 2
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-        }) ?: error("Invalid image")
-        decoded.recycle()
+        require(Build.VERSION.SDK_INT >= 28) { "Image validation requires Android 9 or later" }
+        try {
+            validatePngEnvelope(file)
+            val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                require(width in 1..32768 && height in 1..32768) { "Invalid image dimensions" }
+                var sample = 1
+                while ((width.toLong() / sample) * (height.toLong() / sample) > 2_000_000L) sample *= 2
+                decoder.setTargetSampleSize(sample)
+                decoder.setOnPartialImageListener { false }
+            }
+            decoded.recycle()
+        } catch (failure: IOException) {
+            throw IllegalArgumentException("Invalid or incomplete image", failure)
+        }
+    }
+
+    private fun validatePngEnvelope(file: File) {
+        DataInputStream(file.inputStream().buffered()).use { input ->
+            val signature = ByteArray(8)
+            input.readFully(signature)
+            if (!signature.contentEquals(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))) return
+            var first = true
+            var imageData = false
+            val buffer = ByteArray(32768)
+            while (true) {
+                val length = input.readInt().toLong() and 0xffffffffL
+                require(length <= file.length()) { "Invalid PNG chunk length" }
+                val type = ByteArray(4)
+                input.readFully(type)
+                val name = String(type, StandardCharsets.US_ASCII)
+                require(type.all { (it.toInt() and 255) in 65..90 || (it.toInt() and 255) in 97..122 })
+                if (first) require(name == "IHDR" && length == 13L) { "Invalid PNG header" }
+                first = false
+                val crc = CRC32().apply { update(type) }
+                var remaining = length
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                    if (count < 0) throw IOException("Incomplete PNG chunk")
+                    if (count == 0) continue
+                    crc.update(buffer, 0, count)
+                    remaining -= count
+                }
+                require((input.readInt().toLong() and 0xffffffffL) == crc.value) { "Invalid PNG checksum" }
+                if (name == "IDAT") imageData = true
+                if (name == "IEND") {
+                    require(length == 0L && imageData && input.read() == -1) { "Invalid PNG ending" }
+                    return
+                }
+            }
+        }
     }
 }

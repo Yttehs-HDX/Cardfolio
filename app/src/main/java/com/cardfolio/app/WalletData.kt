@@ -256,11 +256,11 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
     suspend fun move(id: String, delta: Int) = dao.move(profileId, id, delta)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
     suspend fun delete(id: String) = dao.removeFromProfile(profileId, id)
-    suspend fun permanentlyDelete(id: String) {
+    suspend fun permanentlyDelete(id: String) = DataSafetyCoordinator.locked {
         val path = dao.permanentlyRemove(id)
         if (path != null) withContext(Dispatchers.IO) { File(path).delete() }
     }
-    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f) {
+    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f) = DataSafetyCoordinator.locked {
         val path = if (image != null) importImage(image) else requireNotNull(existing).face.imagePath
         val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner, zoom, offsetX, offsetY)
         val entry = WalletEntry(existing?.entry?.id ?: UUID.randomUUID().toString(), face.id, name, description, category)
@@ -272,7 +272,7 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
     }
     private suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "card-faces").apply { mkdirs() }
-        val target = File(dir, UUID.randomUUID().toString())
+        val target = File.createTempFile("face-", ".image", dir)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "无法打开图片" }

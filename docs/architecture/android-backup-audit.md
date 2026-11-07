@@ -6,6 +6,6 @@ Android documents that on some Android 12 and later devices `allowBackup=false` 
 
 The rules do not configure Android 16 QPR2 cross-platform transfers. Their behavior and credential exclusion have not been verified.
 
-Google documents a 25 MB per-app quota for standard cloud Auto Backup, so card images may exceed it. A transfer or restore is not guaranteed. Cardfolio currently has no verified portable export or restore. Do not rely on either system backup or the archive code as a recovery plan.
+Google documents a 25 MB per-app quota for standard cloud Auto Backup, so card images may exceed it. A transfer or restore is not guaranteed. Cardfolio's portable export is experimental, and no user-facing restore is available. Do not rely on either system backup or the archive code as a recovery plan.
 
 References: [Android Auto Backup](https://developer.android.com/identity/data/autobackup) and [Android Keystore architecture](https://source.android.com/docs/security/features/keystore).

@@ -20,9 +20,8 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         WealthfolioMcpClient(url, profile, token, skipTls).accounts()
     }, private val readRestAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
         WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
-    }) {
+    }, private val secrets: CredentialStore = AppStorage.secrets(context)) {
     private val dao = db.remoteDao()
-    private val secrets = AppStorage.secrets(context)
     private fun restSecret(password: String, proof: String?) = JsonObject().apply {
         addProperty("password", password); if (!proof.isNullOrEmpty()) addProperty("proof", proof)
     }.toString()
@@ -55,7 +54,15 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
                 val page = result.asAccountPage()
                 dao.replaceCache(connection, result.entities(connectionId), System.currentTimeMillis(), !page.isComplete, originalCount = page.originalCount)
             }
-        } catch (e: Throwable) { secrets.delete(connectionId); throw e }
+        } catch (e: Throwable) {
+            // Room may have committed before cancellation reached this coroutine.
+            // Keep the credential whenever the outcome cannot be established.
+            if (e !is CancellationException) withContext(kotlinx.coroutines.NonCancellable) {
+                val absent = runCatching { dao.connectionById(localProfileId, connectionId) == null }.getOrDefault(false)
+                if (absent) runCatching { secrets.delete(connectionId) }
+            }
+            throw e
+        }
         localProfileId
     }
     suspend fun createRest(name: String, url: String, remoteProfile: RemoteProfile, password: String, proof: String?, skipTls: Boolean): String = withContext(Dispatchers.IO) {
@@ -138,9 +145,11 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             val remaining = dao.listConnectionIds(profileId).filter { it != connectionId }
             require(remaining.isNotEmpty()) { "最后一个连接可通过删除卡包移除" }
             if (dao.connection(profileId)?.id == connectionId) check(dao.selectConnection(profileId, remaining.first()))
-            secrets.delete(connectionId)
             dao.deleteConnection(connectionId)
         }
+        try { secrets.delete(connectionId) }
+        catch (failure: CancellationException) { throw failure }
+        catch (failure: Exception) { throw IllegalStateException("连接已删除，但本地凭据清理失败", failure) }
     }
     suspend fun addRemoteProfile(profileId: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) = withContext(Dispatchers.IO) {
         val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")

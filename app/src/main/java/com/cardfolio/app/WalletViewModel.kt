@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -25,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null)
 sealed interface WalletBalanceState {
     data object Loading : WalletBalanceState
@@ -63,7 +61,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         launch {
             privacyMutex.withLock {
                 if (generation != privacyGeneration) return@withLock
-                settings.edit { it[HIDE_BALANCES] = hide }
+                DataSafetyCoordinator.locked { settings.edit { it[HIDE_BALANCES] = hide } }
                 savedHide.first { it == hide }
                 if (generation == privacyGeneration) forcedHide.value = false
             }

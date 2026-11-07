@@ -2,18 +2,40 @@ package com.cardfolio.app.backup
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.WalletRepository
+import com.cardfolio.app.DataSafetyCoordinator
+import com.cardfolio.app.CURRENT_PROFILE
+import com.cardfolio.app.HIDE_BALANCES
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import java.util.zip.ZipFile
 
@@ -25,21 +47,35 @@ class PortableSnapshotExporterTest {
     private lateinit var root: File
     private lateinit var image: File
     private val marker = "test-token-do-not-export-42"
+    private val testSecrets = "export-test-secrets-${UUID.randomUUID()}"
 
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         check(context.packageName in setOf("com.cardfolio.app.sandbox", "com.cardfolio.app.safetycheck"))
         dbName = "export-test-${UUID.randomUUID()}.db"
+        val databaseFile = context.getDatabasePath(dbName)
+        check(databaseFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(listOf("-wal", "-shm", "-journal").none { File(databaseFile.path + it).exists() })
+        check(databaseFile.createNewFile())
         db = Room.databaseBuilder(context, WalletDatabase::class.java, dbName)
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING).build()
-        root = File(context.cacheDir, "snapshot-test-${UUID.randomUUID()}").apply { check(mkdirs()) }
-        val imageDir = File(context.filesDir, "card-faces").apply { mkdirs() }
-        image = File(imageDir, "export-test-${UUID.randomUUID()}")
+        root = File(context.cacheDir, "snapshot-test-${UUID.randomUUID()}").apply { check(mkdir()) }
+        val imageDir = File(context.filesDir, "card-faces")
+        check(!Files.isSymbolicLink(imageDir.toPath()))
+        check(imageDir.isDirectory || imageDir.mkdir())
+        check(imageDir.canonicalFile.parentFile == context.filesDir.canonicalFile)
+        image = File.createTempFile("export-test-", ".image", imageDir)
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).let { bitmap ->
             image.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
         }
-        context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE).edit().putString(marker, marker).commit()
+        val preferencesDir = File(context.applicationInfo.dataDir, "shared_prefs")
+        check(preferencesDir.isDirectory || preferencesDir.mkdir())
+        val secretFile = File(preferencesDir, "$testSecrets.xml")
+        check(!File(secretFile.path + ".bak").exists())
+        check(secretFile.createNewFile())
+        secretFile.outputStream().use { it.write("<?xml version=\"1.0\" encoding=\"utf-8\"?><map />".toByteArray()) }
+        check(context.getSharedPreferences(testSecrets, Context.MODE_PRIVATE).edit().putString(marker, marker).commit())
         val sql = db.openHelper.writableDatabase
         sql.execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('p1','First','Grid','MANUAL'),('p2','Second','Stack','WEALTHFOLIO')")
         sql.execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES(?,?,?,?,?,?,?,?)", arrayOf("face", image.absolutePath, "Crop", 1.5, 8, 1.0, 0.0, 0.0))
@@ -57,14 +93,10 @@ class PortableSnapshotExporterTest {
 
     @After fun cleanup() {
         db.close()
-        context.deleteDatabase(dbName)
-        image.delete()
-        root.deleteRecursively()
-        context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE).edit().remove(marker).commit()
     }
 
     private fun archive() = File(root, "result.cardfolio")
-    private suspend fun export(file: File) = PortableSnapshotExporter.export(context, db, file, "test", 1234, PortablePreferences("p2", true))
+    private suspend fun export(file: File) = PortableSnapshotExporter.exportFixture(context, db, file, "test", 1234, PortablePreferences("p2", true))
     private fun json(zip: ZipFile, name: String) = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/$name.json")).bufferedReader().readText()).asJsonObject
 
     @Test fun exportsCommittedRowsImagesOrderingBindingsAndNoSecrets() = runBlocking {
@@ -93,6 +125,90 @@ class PortableSnapshotExporterTest {
         }
         assertEquals(2, db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM entries").use { it.moveToFirst(); it.getInt(0) })
     }
+
+    @Test fun concurrentImageAndPreferenceChangesWaitForSnapshot() = runBlocking { withTimeout(30_000) {
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "isolated.preferences_pb") }
+        val proceed = CompletableDeferred<Unit>()
+        try {
+            settings.edit { it[CURRENT_PROFILE] = "p2"; it[HIDE_BALANCES] = true }
+            val entered = CompletableDeferred<Unit>()
+            val blockedSettings = object : DataStore<Preferences> {
+                override val data = flow {
+                    entered.complete(Unit)
+                    proceed.await()
+                    emitAll(settings.data)
+                }
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                    settings.updateData(transform)
+            }
+            val oldBytes = image.readBytes()
+            val replacement = File(root, "replacement.png")
+            Bitmap.createBitmap(9, 9, Bitmap.Config.ARGB_8888).let { bitmap ->
+                replacement.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                bitmap.recycle()
+            }
+            val repo = WalletRepository(context, db.walletDao(), "p1")
+            val oldCard = repo.cards.first().first { it.entry.id == "card1" }
+            val result = archive()
+            val exporting = async(Dispatchers.IO) {
+                PortableSnapshotExporter.export(context, db, result, "test", 1234, blockedSettings)
+            }
+            entered.await()
+            val saving = async(start = CoroutineStart.UNDISPATCHED) {
+                repo.save(oldCard, "Updated", "", "", Uri.fromFile(replacement), "Crop", 1.5f, 8)
+            }
+            val preferencesChange = async(start = CoroutineStart.UNDISPATCHED) {
+                DataSafetyCoordinator.locked { settings.edit { it[CURRENT_PROFILE] = "p1"; it[HIDE_BALANCES] = false } }
+            }
+            assertFalse(saving.isCompleted)
+            assertFalse(preferencesChange.isCompleted)
+            assertTrue(image.isFile)
+            proceed.complete(Unit)
+            exporting.await()
+            saving.await()
+            preferencesChange.await()
+            ZipFile(result).use { zip ->
+                val cards = json(zip, "cards")
+                val name = cards.getAsJsonArray("entries").map { it.asJsonObject }.first { it["id"].asString == "card1" }["name"].asString
+                assertEquals("Card One", name)
+                val face = cards.getAsJsonArray("faces")[0].asJsonObject
+                assertArrayEquals(oldBytes, zip.getInputStream(zip.getEntry("cardfolio-backup/images/${face["image"].asString}")).readBytes())
+                assertEquals("p2", json(zip, "preferences")["currentProfile"].asString)
+                assertTrue(json(zip, "preferences")["hideBalances"].asBoolean)
+            }
+            val currentCard = repo.cards.first().first { it.entry.id == "card1" }
+            assertEquals("Updated", currentCard.entry.name)
+            assertArrayEquals(replacement.readBytes(), File(currentCard.face.imagePath).readBytes())
+            assertEquals("p1", settings.data.first()[CURRENT_PROFILE])
+            assertFalse(settings.data.first()[HIDE_BALANCES]!!)
+        } finally {
+            proceed.complete(Unit)
+            storeScope.cancel()
+        }
+    } }
+
+    @Test fun cancelledExportReleasesCoordinatorAndLeavesSourceUnchanged() = runBlocking { withTimeout(20_000) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { File(root, "cancel.preferences_pb") }
+        val entered = CompletableDeferred<Unit>()
+        val blockedSettings = object : DataStore<Preferences> {
+            override val data = flow<Preferences> { entered.complete(Unit); CompletableDeferred<Unit>().await() }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = settings.updateData(transform)
+        }
+        val original = image.readBytes()
+        val target = File(root, "cancelled.cardfolio")
+        try {
+            val job = async(Dispatchers.IO) { PortableSnapshotExporter.export(context, db, target, "test", 1234, blockedSettings) }
+            entered.await()
+            job.cancelAndJoin()
+            assertFalse(target.exists())
+            assertArrayEquals(original, image.readBytes())
+            DataSafetyCoordinator.locked { settings.edit { it[CURRENT_PROFILE] = "p1" } }
+            assertEquals("p1", settings.data.first()[CURRENT_PROFILE])
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM entries").use { assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0)) }
+        } finally { scope.cancel() }
+    } }
 
     @Test fun missingImageFailsWithoutArchiveOrDatabaseChanges() = runBlocking {
         assertTrue(image.delete())

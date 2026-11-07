@@ -15,12 +15,17 @@ import java.util.UUID
 
 /** Creates only the display entry and binding; the financial account remains independent. */
 class AccountCardCreator(private val context: Context, private val db: WalletDatabase) {
-    suspend fun create(profileId: String, accountId: String, name: String): String {
+    suspend fun create(profileId: String, accountId: String, name: String): String = DataSafetyCoordinator.locked {
+        createWhileLocked(profileId, accountId, name)
+    }
+
+    // The caller must already hold DataSafetyCoordinator; the mutex is not reentrant.
+    internal suspend fun createWhileLocked(profileId: String, accountId: String, name: String): String {
         val entryId = UUID.randomUUID().toString()
         val faceId = UUID.randomUUID().toString()
         val image = withContext(Dispatchers.IO) {
             val dir = File(context.filesDir, "card-faces").apply { mkdirs() }
-            val file = File(dir, UUID.randomUUID().toString())
+            val file = File.createTempFile("face-", ".image", dir)
             try {
                 val bitmap = Bitmap.createBitmap(960, 605, Bitmap.Config.ARGB_8888)
                 try {

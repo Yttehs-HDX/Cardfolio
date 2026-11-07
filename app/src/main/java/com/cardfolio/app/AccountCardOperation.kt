@@ -13,9 +13,11 @@ internal suspend fun createAccountWithCard(
     draft: AccountDraft,
     currency: String
 ): FinancialAccount {
-    return db.withTransaction {
-        val created = accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
-        AccountCardCreator(context, db).create(profileId, created.id, created.name)
-        created
+    return DataSafetyCoordinator.locked {
+        db.withTransaction {
+            val created = accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+            AccountCardCreator(context, db).createWhileLocked(profileId, created.id, created.name)
+            created
+        }
     }
 }

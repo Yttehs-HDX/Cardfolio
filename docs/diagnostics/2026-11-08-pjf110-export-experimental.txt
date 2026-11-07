@@ -1,0 +1,5 @@
+com.cardfolio.app.backup.PortableSnapshotExporterTest:.....
+
+Time: 0.931
+
+OK (5 tests)

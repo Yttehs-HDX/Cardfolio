@@ -36,6 +36,12 @@ case "$*" in
   'shell am instrument -w -e class com.cardfolio.app.ImageSafetyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.AppStorageTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (3 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.ImageEditorConcurrencyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.PortableSnapshotExporterTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.BackupScreenUiTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.BackupTransferDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.BackupPickerDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
+  'shell am instrument -w -e class com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
 esac
 ''')
         self.write(self.bin / "cmp", '''#!/usr/bin/env bash
@@ -175,6 +181,29 @@ if [[ $3 == *installed.apk && ${BAD_CERT:-0} == 1 ]] || [[ $3 == *androidTest* &
         result = subprocess.run([str(SCOPED_RESTORE), "9a0b93c5", "com.cardfolio.app"], env=self.env, capture_output=True)
         self.assertNotEqual(0, result.returncode)
         self.assertEqual([], self.commands())
+
+    def test_new_scoped_modes_run_only_the_named_isolated_class(self):
+        target = "instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)"
+        env = dict(self.env, FAKE_QEMU="0", FAKE_SCOPED_RUNNER="1", FAKE_INSTRUMENTATION=target)
+        cases = {
+            "export": "com.cardfolio.app.backup.PortableSnapshotExporterTest",
+            "backup-ui": "com.cardfolio.app.backup.BackupScreenUiTest",
+            "backup-transfer": "com.cardfolio.app.backup.BackupTransferDeviceTest",
+            "backup-picker": "com.cardfolio.app.backup.BackupPickerDeviceTest",
+            "credential-cancellation": "com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest",
+            "credential-deletion": "com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest",
+        }
+        for mode, expected in cases.items():
+            with self.subTest(mode=mode):
+                (self.root / "adb.log").write_text("")
+                result = subprocess.run([str(SCOPED_RESTORE), "9a0b93c5", mode], env=env, text=True, capture_output=True)
+                self.assertEqual(0, result.returncode, result.stderr)
+                commands = self.commands()
+                self.assertTrue(all(c.startswith("-s 9a0b93c5 ") for c in commands))
+                runs = [c for c in commands if " am instrument " in f" {c} "]
+                self.assertEqual(1, len(runs))
+                self.assertIn(f"-e class {expected}", runs[0])
+                self.assertFalse(any("uninstall" in c or "pm clear" in c for c in commands))
 
 
 if __name__ == "__main__":

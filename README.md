@@ -1,6 +1,6 @@
-> 数据保护：卸载应用可能删除本地卡片与财务数据。目前尚无完整验证的导出或恢复功能。不要对正式安装运行仪器测试。
+> 数据保护：卸载应用可能删除本地卡片与财务数据。导出为实验功能，恢复尚不可用，不能将导出文件作为唯一备份或迁移方式。不要对正式安装运行仪器测试。
 
-卡包切换界面也会显示卸载风险提示。备份与恢复的原型尚不可用于保护或迁移数据。
+卡包切换界面提供实验性导出和备份预览；文件未加密，包含敏感财务信息。恢复尚未接入，不能用于迁移。
 
 # Cardfolio
 
@@ -32,7 +32,7 @@ Gradle connected 仪器测试入口已禁用。`tools/testing/install-sandbox.sh
 
 PJF110 真机验收使用独立的 `com.cardfolio.app.safetycheck`，通过 `-PcardfolioDeviceCheck=true` 构建 `assembleDevicecheck` 和 `assembleDevicecheckAndroidTest`。`tools/testing/install-devicecheck.sh` 仅接受已指定的设备，要求测试包不存在，安装后核对 APK 并运行测试。安装超时后应先核查包状态；脚本不会卸载或清除数据。
 
-备份容器和数据库导出目前只是未接入界面的实验原型，不能用于备份或恢复。系统备份的限制和凭据排除规则见 [Android backup audit](docs/architecture/android-backup-audit.md)。
+实验格式、限制及隐私说明见 [portable backup v1](docs/architecture/portable-backup-v1.md)。系统备份的限制和凭据排除规则见 [Android backup audit](docs/architecture/android-backup-audit.md)。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 

@@ -3,6 +3,12 @@ set -euo pipefail
 [[ $# == 2 && "$1" == 9a0b93c5 ]] || { echo 'Expected the PJF110 device serial and an isolated test name.' >&2; exit 1; }
 case "$2" in
   restore) test_class=com.cardfolio.app.backup.PortableRestorePrototypeTest ;;
+  export) test_class=com.cardfolio.app.backup.PortableSnapshotExporterTest ;;
+  backup-ui) test_class=com.cardfolio.app.backup.BackupScreenUiTest ;;
+  backup-picker) test_class=com.cardfolio.app.backup.BackupPickerDeviceTest ;;
+  backup-transfer) test_class=com.cardfolio.app.backup.BackupTransferDeviceTest ;;
+  credential-cancellation) test_class=com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest ;;
+  credential-deletion) test_class=com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest ;;
   image-safety) test_class=com.cardfolio.app.ImageSafetyTest ;;
   storage) test_class=com.cardfolio.app.AppStorageTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;

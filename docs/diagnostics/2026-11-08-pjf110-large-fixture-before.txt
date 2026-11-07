@@ -1,0 +1,36 @@
+com.cardfolio.app.backup.PortableRestorePrototypeTest:
+Error in largeImageIsStreamedAndRestoredUnchanged(com.cardfolio.app.backup.PortableRestorePrototypeTest):
+java.lang.AssertionError: Test image must have a substantial encoded size
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.cardfolio.app.backup.PortableRestorePrototypeTest$largeImageIsStreamedAndRestoredUnchanged$1.invokeSuspend(PortableRestorePrototypeTest.kt:263)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.cardfolio.app.backup.PortableRestorePrototypeTest.largeImageIsStreamedAndRestoredUnchanged(PortableRestorePrototypeTest.kt:247)
+..............
+
+Time: 9.351
+There was 1 failure:
+1) largeImageIsStreamedAndRestoredUnchanged(com.cardfolio.app.backup.PortableRestorePrototypeTest)
+java.lang.AssertionError: Test image must have a substantial encoded size
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.cardfolio.app.backup.PortableRestorePrototypeTest$largeImageIsStreamedAndRestoredUnchanged$1.invokeSuspend(PortableRestorePrototypeTest.kt:263)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.cardfolio.app.backup.PortableRestorePrototypeTest.largeImageIsStreamedAndRestoredUnchanged(PortableRestorePrototypeTest.kt:247)
+
+FAILURES!!!
+Tests run: 15,  Failures: 1

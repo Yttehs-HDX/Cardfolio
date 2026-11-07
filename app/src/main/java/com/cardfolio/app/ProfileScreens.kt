@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cardfolio.app.backup.BackupScreen
+import com.cardfolio.app.backup.BackupViewModel
 
 @Composable
 fun CardfolioRoot(controller: ProfileController = viewModel()) {
@@ -23,8 +25,13 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     val busy by controller.busy.collectAsStateWithLifecycle()
     var profilesOpen by remember { mutableStateOf(false) }
     var remoteSetup by rememberSaveable { mutableStateOf(false) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
     val current = selection.current
-    if (remoteSetup) {
+    if (backupOpen) {
+        val backup: BackupViewModel = viewModel()
+        val backupState by backup.state.collectAsStateWithLifecycle()
+        BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport) { backup.closeScreen(); backupOpen = false }
+    } else if (remoteSetup) {
         com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) })
     } else if (current == null || busy) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -33,28 +40,29 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
             val app = LocalContext.current.applicationContext as Application
             val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
             WalletScreen(wallet) { if (wallet.canSwitchProfile()) profilesOpen = true }
-            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
+            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
         } else {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(current.name, style = MaterialTheme.typography.headlineSmall)
                 Text("${current.sourceType} 暂未支持连接")
                 Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
             }
-            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
+            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
         }
     }
     error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }
 }
 
 @Composable
-private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, close: () -> Unit) {
+private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, openBackup: () -> Unit, close: () -> Unit) {
     var nameFor by remember { mutableStateOf<ProfileEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
     var name by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = close, title = { Text("卡包") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("卸载应用可能删除本地卡片与财务数据。目前尚不支持导出备份。")
+            Text("卸载应用可能删除本地卡片与财务数据，请先导出备份。")
+            TextButton(enabled = !busy, onClick = { if (canChange()) openBackup() }) { Text("备份与恢复") }
             selection.profiles.forEach { profile ->
                 TextButton(enabled = !busy && profile.id != selection.current?.id, onClick = { if (canChange()) { controller.select(profile.id); close() } }) {
                     Text(profile.name + " · " + profile.sourceType + if (profile.id == selection.current?.id) " ✓" else "")

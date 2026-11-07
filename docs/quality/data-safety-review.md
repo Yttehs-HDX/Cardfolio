@@ -1,33 +1,32 @@
 # Independent data safety review
 
-An independent read-only review covered the test isolation changes and the disconnected backup prototypes. It did not perform device operations. The separate verification report records the executed tests.
+A separate read-only review examined the isolated test paths, experimental export and preview, and a proposed workspace activation design. The reviewer did not operate the device. Test evidence is in [data safety verification](data-safety-verification.md).
 
 ## Critical
 
-No confirmed issue was found in a production entry point. There is no complete portable backup or restore entry point to review.
+No confirmed Critical issue was found in the current app entry points.
 
 ## High
 
-- The prototype accepts preferences outside the Room transaction. A concurrent Profile change can produce a snapshot whose selected Profile is missing or stale. See `PortableSnapshotExporter.kt` around lines 61 and 93.
-- The prototype checks image presence but does not verify that image bytes decode. A corrupted card face can pass container hashing. See `PortableSnapshotExporter.kt` around lines 70 and 100.
-- Restore can leave new images or a database after interruption or failure, and its row and text limits are lower than the exporter's limits. See `PortableRestorePrototype.kt` around lines 30, 86 and 303.
+- Restore into an application workspace is not implemented. A proposed workspace switch was not integrated: checking a path and later opening it through Room, DataStore or an image reader does not pin the same directory identity. Replacement between those steps could expose different data or create an empty database. The prototype also requires Android crash and process-restart testing.
+- Export fails closed for valid remote URLs outside the explicit safe path allowlist. This avoids silently dropping connection metadata or exporting arbitrary path-embedded secrets, but prevents complete export for some valid configurations.
+- The image validation used by export and preview requires Android 9 or later. A wallet with images cannot be exported by this implementation on Android 8.
 
-These issues remain open. The prototype is not connected to the UI and must not be used as a backup.
+These issues prevent treating portable backup and restore as a production migration or recovery solution.
 
 ## Medium
 
-- Text and row size checks occur after allocating the string or serialized row, so they do not bound peak allocation.
-- The URL whitelist rejects otherwise valid Wealthfolio subpaths.
-- Compression and archive revalidation hold a Room transaction; cancellation and concurrent write behavior have not been verified.
-- Remote IDs are remapped during prototype restoration, but concurrent writes to the credential namespace have not been tested.
-- Android system transfer exclusion rules have not been tested against vendor-specific transfer software or Android cross-platform transfer.
-- After a cancelled or failed image save, an unreferenced file may remain. Sudden power loss and file/directory sync durability have not been tested.
+- PNG structure and CRC are checked, and Android's decoder rejects reported partial images. This is not a proof that every byte of every accepted image format is valid.
+- A failed or interrupted provider write can leave a partial external file. The app reports failure and does not delete the chosen document.
+- Crash or cancellation can leave private temporary archives, unreferenced images or credentials. No automatic cleanup is provided for resources whose commit outcome is ambiguous.
+- Large exports hold the snapshot coordinator and a Room transaction while writing and checking the archive; responsiveness, disk exhaustion and process death need broader testing.
+- System transfer exclusion rules have not been verified against vendor-specific transfer software or Android cross-platform transfer.
 - Editor behavior when an Activity is recreated during an in-flight save has not been tested.
 
-## Low
+## Resolved during this work
 
-No additional confirmed low-severity issue was reported.
+The reviewer identified a stale export remaining available after leaving the backup screen. The screen now discards the staged archive on exit and shows its preparation time. A Room commit followed by cancellation could also delete the newly saved MCP credential; the fix retains it when the outcome is uncertain. Profile and remote-connection deletion now remove credentials after database commit, so a rollback does not erase credentials still in use. Scoped tests use only synthetic credentials. A failed post-commit credential deletion can leave an orphan and report an error after the database deletion has succeeded.
 
-The reviewer identified and rechecked fixes for the emulator's stale-test-APK risk, the physical install replacement flag, and physical test APK identity. The physical package manager's same-package `-R` rejection was not independently exercised.
+Preference capture and image replacement now share a coordinator with export; a real-device test checks a concurrent write. PNG truncation accepted by Android's decoder was reproduced and a structural check added. Remote cached currencies are preserved as remote metadata rather than being restricted to ISO manual-ledger currencies.
 
-The reviewer also examined stale card saves, account-card cancellation, saved editor state, and asynchronous editor callbacks. The fixes use database snapshot checks, retain images when a transaction outcome is ambiguous, isolate editing sessions, and avoid closing a later session when an earlier save finishes. Targeted real-device tests are recorded separately; malformed restored editor state and Activity recreation during a save were not directly exercised.
+The physical package manager's same-package `-R` rejection, sudden power loss, complete image-format validity and full-suite execution on the final APK remain unverified.

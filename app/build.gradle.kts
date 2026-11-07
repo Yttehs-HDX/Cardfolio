@@ -21,6 +21,14 @@ android {
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
+tasks.matching { it.name.startsWith("connected") && it.name.endsWith("AndroidTest") }.configureEach {
+    doFirst {
+        val serial = System.getenv("ANDROID_SERIAL")
+        if (serial == null || !serial.startsWith("emulator-")) {
+            throw GradleException("connected Android tests can uninstall app data; set ANDROID_SERIAL to an emulator, not a personal device")
+        }
+    }
+}
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")

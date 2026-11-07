@@ -26,7 +26,11 @@ class AccountUiTest {
         currency.performTextClearance()
         currency.performTextInput("TWD")
         compose.onNodeWithText("保存").performTouchInput { doubleClick() }
-        compose.waitUntil(10000) { compose.onAllNodesWithText("账户详情").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("账户详情").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithText(name).isDisplayed()
+        }
         compose.onNodeWithText(name).assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }

@@ -4,11 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
 }
+val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
 android {
     namespace = "com.cardfolio.app"
     compileSdk = 36
     defaultConfig {
         applicationId = "com.cardfolio.app"
+        testApplicationId = if (deviceCheck) "com.cardfolio.app.safetycheck.test" else "com.cardfolio.app.sandbox.test"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -22,8 +24,13 @@ android {
             applicationIdSuffix = ".sandbox"
             matchingFallbacks += listOf("debug")
         }
+        create("devicecheck") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".safetycheck"
+            matchingFallbacks += listOf("debug")
+        }
     }
-    testBuildType = "sandbox"
+    testBuildType = if (deviceCheck) "devicecheck" else "sandbox"
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -61,4 +68,6 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    "sandboxImplementation"("androidx.compose.ui:ui-test-manifest")
+    "devicecheckImplementation"("androidx.compose.ui:ui-test-manifest")
 }

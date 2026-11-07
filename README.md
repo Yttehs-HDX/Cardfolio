@@ -24,7 +24,13 @@ ANDROID_HOME=/path/to/android-sdk \
 
 测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/10.json`。
 
-`connectedDebugAndroidTest` 可能在测试后卸载被测应用并删除私有数据。Gradle 仪器测试只允许显式选择 `emulator-` 序列号，不能在保存个人数据的真机上运行。真机验收应使用隔离的测试安装和可验证的备份。
+Gradle connected 仪器测试入口已禁用。`tools/testing/install-sandbox.sh` 只接受显式指定的模拟器，且只安装独立的 sandbox 包。现有仪器测试会修改 sandbox 数据，只能在专用空白模拟器上运行。
+
+构建隔离测试 APK 后，使用 `tools/testing/install-sandbox.sh <emulator-serial>` 安装，再使用 `tools/testing/run-sandbox-tests.sh <emulator-serial>` 运行。测试运行器要求目标为 sandbox 模拟器，且数据库、偏好和卡面目录为空。签名不匹配时安装脚本会停止。测试不会自动卸载或清除应用。
+
+PJF110 真机验收使用独立的 `com.cardfolio.app.safetycheck`，通过 `-PcardfolioDeviceCheck=true` 构建 `assembleDevicecheck` 和 `assembleDevicecheckAndroidTest`。`tools/testing/install-devicecheck.sh` 仅接受已指定的设备，要求测试包不存在，安装后核对 APK 并运行测试。安装超时后应先核查包状态；脚本不会卸载或清除数据。
+
+备份容器和数据库导出目前只是未接入界面的实验原型，不能用于备份或恢复。系统备份的限制和凭据排除规则见 [Android backup audit](docs/architecture/android-backup-audit.md)。
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 

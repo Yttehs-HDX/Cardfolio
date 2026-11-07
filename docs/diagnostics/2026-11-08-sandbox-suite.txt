@@ -1,0 +1,27 @@
+
+com.cardfolio.app.AccountBindingUiTest:.
+com.cardfolio.app.AccountMigrationV4Test:.
+com.cardfolio.app.AccountUiTest:..
+com.cardfolio.app.CardEditorSaveTest:.
+com.cardfolio.app.CropImageGestureTest:.
+com.cardfolio.app.CurrentProfileProcessTest:..
+com.cardfolio.app.FinanceRepositoryTest:......................
+com.cardfolio.app.LedgerUiTest:.
+com.cardfolio.app.MigrationTest:..
+com.cardfolio.app.ProcessPersistenceTest:..
+com.cardfolio.app.ProfileManagementUiTest:..
+com.cardfolio.app.ProfileSwitchUiTest:.
+com.cardfolio.app.RemoteDataTest:..............
+com.cardfolio.app.RemoteMigrationTest:....
+com.cardfolio.app.RemoteSelectionProcessTest:..
+com.cardfolio.app.RemoteWalletUiTest:.
+com.cardfolio.app.SandboxIsolationTest:..
+com.cardfolio.app.StackRoomIntegrationTest:.
+com.cardfolio.app.WalletGestureTest:......
+com.cardfolio.app.WalletPersistenceTest:..
+com.cardfolio.app.WalletUiTest:..
+com.cardfolio.app.backup.PortableSnapshotExporterTest:...
+
+Time: 72.573
+
+OK (75 tests)

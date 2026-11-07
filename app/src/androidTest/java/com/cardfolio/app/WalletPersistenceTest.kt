@@ -51,6 +51,8 @@ class WalletPersistenceTest {
         org.junit.Assert.assertTrue(java.io.File(stored).exists())
         org.junit.Assert.assertNotNull(android.graphics.BitmapFactory.decodeFile(stored))
         repository.delete(db.walletDao().cards("default").first().single().entry.id)
+        org.junit.Assert.assertTrue(java.io.File(stored).exists())
+        repository.permanentlyDelete(db.walletDao().library().first().single().entry.id)
         org.junit.Assert.assertFalse(java.io.File(stored).exists())
     }
 

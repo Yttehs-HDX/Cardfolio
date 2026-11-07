@@ -27,6 +27,7 @@ data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layou
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
 data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false)
 data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean)
+data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category)
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
@@ -38,10 +39,17 @@ private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.va
 abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
     @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, 0 AS showBalance, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
+    abstract fun library(): Flow<List<DisplayCardRow>>
+    @Query("SELECT entryId, COUNT(*) AS count FROM profile_entries GROUP BY entryId") abstract fun libraryReferences(): Flow<List<LibraryReference>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
     @Upsert abstract suspend fun putFace(face: FaceEntity)
     @Upsert abstract suspend fun putEntry(entry: EntryEntity)
     @Upsert abstract suspend fun putMembership(item: ProfileEntry)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertMembership(item: ProfileEntry)
+    @Transaction open suspend fun addToProfile(profileId: String, entryId: String) {
+        insertMembership(ProfileEntry(profileId, entryId, nextPosition(profileId)))
+    }
     @Query("UPDATE profile_entries SET showBalance = :shown WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setShowBalance(profileId: String, entryId: String, shown: Boolean)
     @Query("UPDATE profiles SET layout = :layout WHERE id = :profileId") abstract suspend fun setLayout(profileId: String, layout: String)
     @Query("UPDATE profiles SET name = :name WHERE id = :profileId") abstract suspend fun renameProfile(profileId: String, name: String)
@@ -52,7 +60,9 @@ abstract class WalletDao {
     @Query("SELECT COUNT(*) FROM faces WHERE imagePath = :path") abstract suspend fun imageReferences(path: String): Int
     @Query("DELETE FROM account_bindings WHERE entryId = :entryId") abstract suspend fun deleteAccountBindings(entryId: String)
     @Query("DELETE FROM profile_entries WHERE entryId = :entryId") abstract suspend fun deleteMemberships(entryId: String)
-    @Transaction open suspend fun remove(id: String): String? {
+    @Query("DELETE FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId")
+    abstract suspend fun removeFromProfile(profileId: String, entryId: String)
+    @Transaction open suspend fun permanentlyRemove(id: String): String? {
         val face = faceForEntry(id) ?: return null
         deleteAccountBindings(id)
         deleteMemberships(id)
@@ -180,8 +190,9 @@ class WalletRepository(private val context: Context, private val dao: WalletDao)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun move(id: String, delta: Int) = dao.move(profileId, id, delta)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
-    suspend fun delete(id: String) {
-        val path = dao.remove(id)
+    suspend fun delete(id: String) = dao.removeFromProfile(profileId, id)
+    suspend fun permanentlyDelete(id: String) {
+        val path = dao.permanentlyRemove(id)
         if (path != null) withContext(Dispatchers.IO) { File(path).delete() }
     }
     suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f) {

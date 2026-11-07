@@ -116,6 +116,10 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+    fun createAccountCard(id: String) = action {
+        val account = accounts.account(profileId, id) ?: throw AccountNotFoundException(profileId, id)
+        AccountCardCreator(getApplication(), db).create(profileId, id, account.name)
+    }
     fun archive(id: String, restore: Boolean) = action {
         if (restore) accounts.restoreAccount(profileId, id) else accounts.archiveAccount(profileId, id)
     }

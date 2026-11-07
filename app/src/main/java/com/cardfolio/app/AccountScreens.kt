@@ -49,7 +49,7 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, vm: Account
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (page) {
                 AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
-                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
                     else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
                 is AccountPage.Edit -> AccountEditor(state.draft, state.saving, vm::changeDraft)
             }
@@ -107,7 +107,7 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
 }
 
 @Composable
-private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, hideBalances: Boolean, edit: () -> Unit, openLedger: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
+private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, hideBalances: Boolean, edit: () -> Unit, openLedger: () -> Unit, createCard: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
     val account = item.account
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(account.name, style = MaterialTheme.typography.headlineMedium)
@@ -120,6 +120,7 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
         if (names.isEmpty()) Text("尚未绑定卡片") else names.forEach { Text(it) }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = openLedger, enabled = !saving) { Text("余额与历史") }
+        OutlinedButton(onClick = createCard, enabled = !saving && !account.archived) { Text("添加账户卡") }
         OutlinedButton(onClick = edit, enabled = !saving) { Text("编辑") }
         OutlinedButton(onClick = changeArchive, enabled = !saving) { Text(if (account.archived) "恢复账户" else "归档账户") }
         TextButton(onClick = delete, enabled = !saving, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("删除账户") }

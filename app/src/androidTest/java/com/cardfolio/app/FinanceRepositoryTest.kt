@@ -154,7 +154,7 @@ class FinanceRepositoryTest {
         postTransaction("p", account.id, day(2), Money.parse("5.00", "USD"))
         bindings.bind("p", "entry", account.id)
 
-        WalletRepository(context, db.walletDao()).delete("entry")
+        db.walletDao().removeFromProfile("p", "entry")
 
         assertNull(bindings.binding("p", "entry"))
         assertNotNull(accounts.account("p", account.id))
@@ -181,6 +181,51 @@ class FinanceRepositoryTest {
         assertNull(bindings.binding("p", "entry-2"))
         assertTrue(db.financeDao().transactions(account.id).isEmpty())
         assertTrue(db.financeDao().snapshots(account.id).isEmpty())
+    }
+
+    @Test fun removingSharedCardOnlyRemovesCurrentMembershipAndBinding() = runBlocking {
+        createProfile("a")
+        createProfile("b")
+        createEntry("a", "shared")
+        db.walletDao().addToProfile("b", "shared")
+        db.walletDao().addToProfile("b", "shared")
+        assertEquals(1, db.walletDao().cards("b").first().size)
+        val a = createAccount("a", "A")
+        val b = createAccount("b", "B")
+        events.addSnapshot("a", a.id, day(1), Money.parse("10.00", "USD"))
+        events.addSnapshot("b", b.id, day(1), Money.parse("20.00", "USD"))
+        bindings.bind("a", "shared", a.id)
+        bindings.bind("b", "shared", b.id)
+        db.walletDao().setShowBalance("a", "shared", true)
+        db.walletDao().removeFromProfile("a", "shared")
+        assertTrue(db.walletDao().cards("a").first().isEmpty())
+        assertEquals("shared", db.walletDao().cards("b").first().single().entry.id)
+        assertFalse(db.walletDao().cards("b").first().single().showBalance)
+        assertNull(bindings.binding("a", "shared"))
+        assertEquals(b.id, bindings.binding("b", "shared")!!.accountId)
+        assertEquals(Money.parse("10.00", "USD"), events.balance("a", a.id, day(2)))
+        assertEquals(Money.parse("20.00", "USD"), events.balance("b", b.id, day(2)))
+        db.walletDao().permanentlyRemove("shared")
+        assertNull(bindings.binding("b", "shared"))
+        assertEquals(Money.parse("20.00", "USD"), events.balance("b", b.id, day(2)))
+    }
+
+    @Test fun accountCardBindsExistingAccountAndRemovalKeepsLedger() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "Cash")
+        events.addSnapshot("p", account.id, day(1), Money.parse("10.00", "USD"))
+        val id = AccountCardCreator(context, db).create("p", account.id, account.name)
+        val path = db.walletDao().cards("p").first().single().face.imagePath
+        try {
+            assertEquals(account.id, bindings.binding("p", id)!!.accountId)
+            assertEquals(1, accounts.accounts("p").size)
+            db.walletDao().removeFromProfile("p", id)
+            assertNotNull(accounts.account("p", account.id))
+            assertEquals(Money.parse("10.00", "USD"), events.balance("p", account.id, day(2)))
+        } finally {
+            db.walletDao().permanentlyRemove(id)
+            java.io.File(path).delete()
+        }
     }
 
     @Test fun deletingTransactionSoftDeletesAndRecomputes() = runBlocking {

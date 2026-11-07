@@ -56,7 +56,10 @@ class MainActivity : ComponentActivity() {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val hideBalances by vm.hideBalances.collectAsStateWithLifecycle()
-    val balances by vm.cardBalances.collectAsStateWithLifecycle()
+    val balanceState by vm.balanceState.collectAsStateWithLifecycle()
+    val balances = (balanceState as? WalletBalanceState.Ready)?.cards.orEmpty()
+    val library by vm.library.collectAsStateWithLifecycle()
+    val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
@@ -78,6 +81,8 @@ class MainActivity : ComponentActivity() {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
     if (editing) {
         BackHandler { editing = false }
         if (editCardId != null && editCard == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
@@ -92,7 +97,9 @@ class MainActivity : ComponentActivity() {
     }
     Scaffold(topBar = { TopAppBar(title = { Column { Text(profile?.name ?: "我的卡包", fontWeight = FontWeight.Bold); Text("${cards.size} 张卡片", style = MaterialTheme.typography.labelMedium) } }, actions = {
         IconButton(onClick = { vm.setHideBalances(!hideBalances) }) { Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hideBalances) "余额已隐藏" else "隐藏所有余额") }
+        if (balanceState is WalletBalanceState.Error) IconButton(onClick = vm::retryBalances) { Icon(Icons.Default.Refresh, "重试余额查询") }
         IconButton(onClick = { accountPage = true }) { Icon(Icons.Default.AccountBalance, "账户管理") }
+        IconButton(onClick = { showLibrary = true }) { Icon(Icons.Default.Collections, "卡片素材库") }
         IconButton(onClick = { rename = true }) { Icon(Icons.Default.Edit, "重命名卡包") }
         IconButton(onClick = { editCardId = null; editing = true }) { Icon(Icons.Default.Add, "添加卡片") }
     }) }) { padding ->
@@ -108,7 +115,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 val content: @Composable (DisplayCard) -> Unit = { card ->
                     Column(Modifier.animateContentSize()) {
-                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, if (!hideBalances && card.showBalance) balances[card.entry.id] else null)
+                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, if (hideBalances || !card.showBalance) null else when (balanceState) { WalletBalanceState.Loading -> CardBalance("", null, false, loading = true); WalletBalanceState.Error -> CardBalance("账户", null, false); is WalletBalanceState.Ready -> balances[card.entry.id] })
                         AnimatedVisibility(selected == card.entry.id) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }
@@ -129,8 +136,26 @@ class MainActivity : ComponentActivity() {
         }
     }
     bindingEntry?.let { id -> AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
+    if (showLibrary) AlertDialog(onDismissRequest = { showLibrary = false }, title = { Text("卡片素材库") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (library.isEmpty()) Text("素材库为空")
+            library.forEach { card ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(card.entry.name, Modifier.weight(1f))
+                    TextButton(enabled = cards.none { it.entry.id == card.entry.id }, onClick = { vm.addFromLibrary(card.entry.id) }) { Text("加入") }
+                    TextButton(onClick = { deleteLibraryEntry = card }) { Text("永久删除") }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = { showLibrary = false }) { Text("关闭") } })
+    deleteLibraryEntry?.let { card ->
+        val count = libraryReferences.firstOrNull { it.entryId == card.entry.id }?.count ?: 0
+        AlertDialog(onDismissRequest = { deleteLibraryEntry = null }, title = { Text("永久删除卡片？") }, text = {
+            Text("${card.entry.name} 当前被 $count 个 Profile 引用。永久删除将移除所有引用和卡片绑定；账户和账本会保留。此操作无法撤销。")
+        }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }) { Text("永久删除") } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text("取消") } })
+    }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
-    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除卡片？") }, text = { Text(card.entry.name) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
+    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 

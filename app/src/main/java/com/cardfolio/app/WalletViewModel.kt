@@ -13,10 +13,8 @@ import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -24,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
 data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null)
 sealed interface WalletBalanceState {
@@ -33,9 +30,7 @@ sealed interface WalletBalanceState {
     data object Error : WalletBalanceState
 }
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).enableMultiInstanceInvalidation()
-        .build()
+    private val db = AppStorage.openDatabase(app)
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())

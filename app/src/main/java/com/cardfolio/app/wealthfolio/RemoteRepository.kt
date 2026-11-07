@@ -1,5 +1,7 @@
 package com.cardfolio.app.wealthfolio
 
+import com.cardfolio.app.AppStorage
+
 import android.content.Context
 import androidx.room.withTransaction
 import com.cardfolio.app.Profile
@@ -20,7 +22,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
     }) {
     private val dao = db.remoteDao()
-    private val secrets = SecretStore(context)
+    private val secrets = AppStorage.secrets(context)
     private fun restSecret(password: String, proof: String?) = JsonObject().apply {
         addProperty("password", password); if (!proof.isNullOrEmpty()) addProperty("proof", proof)
     }.toString()

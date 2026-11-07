@@ -3,7 +3,6 @@ package com.cardfolio.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import androidx.room.withTransaction
 import com.cardfolio.app.finance.*
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
@@ -48,8 +47,7 @@ data class AccountUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountViewModel(application: Application, private val profileId: String) : AndroidViewModel(application) {
-    private val db = Room.databaseBuilder(application, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).enableMultiInstanceInvalidation().build()
+    private val db = AppStorage.openDatabase(application)
     private val dao = db.financeDao()
     private val accounts = RoomFinancialAccountRepository(db, dao)
     private val events = RoomBalanceEventRepository(db, dao)

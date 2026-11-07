@@ -3,7 +3,7 @@ package com.cardfolio.app.wealthfolio
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
+import com.cardfolio.app.AppStorage
 import com.cardfolio.app.WalletDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -12,8 +12,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).enableMultiInstanceInvalidation().build()
+    private val db = AppStorage.openDatabase(app)
     private val repo = RemoteRepository(app, db)
     private val _busy = MutableStateFlow(false); val busy = _busy.asStateFlow()
     private val _refreshing = MutableStateFlow(false); val refreshing = _refreshing.asStateFlow()

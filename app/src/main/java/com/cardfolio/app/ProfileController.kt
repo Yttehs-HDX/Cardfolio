@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
@@ -18,9 +17,7 @@ private val CURRENT_PROFILE = stringPreferencesKey("current_profile")
 data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val current: ProfileEntity? = null)
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
-        .enableMultiInstanceInvalidation().build()
+    private val db = AppStorage.openDatabase(app)
     private val dao = db.walletDao()
     private val errorState = MutableStateFlow<String?>(null)
     private val busyState = MutableStateFlow(false)
@@ -56,7 +53,7 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
         db.withTransaction {
             val connectionIds = db.remoteDao().listConnectionIds(id)
             if (connectionIds.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val secrets = com.cardfolio.app.wealthfolio.SecretStore(app)
+                val secrets = AppStorage.secrets(app)
                 connectionIds.forEach(secrets::delete)
             }
             dao.deleteProfile(id)

@@ -79,10 +79,10 @@ class WalletGestureTest {
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
-        listOf(450f, -450f, 450f).forEach { delta ->
+        listOf(1f, -1f, 1f).forEach { direction ->
             compose.onNodeWithTag("probe").performScrollToNode(hasTestTag("probe-0"))
             compose.onNodeWithTag("probe-0").performTouchInput {
-                down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, delta)); up()
+                down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, height * 3f * direction)); up()
             }
             compose.waitForIdle()
         }

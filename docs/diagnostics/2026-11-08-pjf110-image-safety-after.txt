@@ -1,0 +1,5 @@
+com.cardfolio.app.ImageSafetyTest:.....
+
+Time: 0.805
+
+OK (5 tests)

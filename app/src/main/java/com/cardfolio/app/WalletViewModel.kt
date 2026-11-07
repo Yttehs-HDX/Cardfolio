@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import com.cardfolio.app.finance.data.toModel
@@ -13,6 +14,8 @@ import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -29,8 +32,10 @@ sealed interface WalletBalanceState {
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
     data object Error : WalletBalanceState
 }
-class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false) : AndroidViewModel(app) {
-    private val db = AppStorage.openDatabase(app)
+class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false,
+    database: WalletDatabase? = null, settingsStore: DataStore<Preferences>? = null, remoteContext: Context? = null) : AndroidViewModel(app) {
+    private val db = database ?: AppStorage.openDatabase(app)
+    private val settings = settingsStore ?: app.settings
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
@@ -50,7 +55,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val forcedHide = MutableStateFlow(false)
     private val privacyMutex = Mutex()
     private var privacyGeneration = 0
-    private val savedHide = app.settings.data.map { it[HIDE_BALANCES] ?: false }
+    private val savedHide = settings.data.map { it[HIDE_BALANCES] ?: false }
     val hideBalances = combine(savedHide, forcedHide) { saved, forced -> saved || forced }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     fun setHideBalances(hide: Boolean) {
         val generation = ++privacyGeneration
@@ -58,14 +63,14 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         launch {
             privacyMutex.withLock {
                 if (generation != privacyGeneration) return@withLock
-                app.settings.edit { it[HIDE_BALANCES] = hide }
+                settings.edit { it[HIDE_BALANCES] = hide }
                 savedHide.first { it == hide }
                 if (generation == privacyGeneration) forcedHide.value = false
             }
         }
     }
     fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance(profileId, entryId, shown) }
-    private val remoteRepo = com.cardfolio.app.wealthfolio.RemoteRepository(app, db)
+    private val remoteRepo = com.cardfolio.app.wealthfolio.RemoteRepository(remoteContext ?: app, db)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteConnection = db.remoteDao().observeConnection(profileId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -141,7 +146,11 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         }
     }
     fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: (Boolean) -> Unit) {
-        if (saveJob?.isActive == true) return
+        if (saveJob?.isActive == true) {
+            _error.value = "上一项保存仍在进行，请稍后重试"
+            done(false)
+            return
+        }
         saveJob = viewModelScope.launch {
             try {
                 repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY)

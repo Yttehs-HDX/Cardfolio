@@ -1,0 +1,5 @@
+com.cardfolio.app.ImageEditorConcurrencyTest:...
+
+Time: 8.645
+
+OK (3 tests)

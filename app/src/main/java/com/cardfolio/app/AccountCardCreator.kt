@@ -35,17 +35,12 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
                 file
             } catch (e: Exception) { file.delete(); throw e }
         }
-        try {
-            db.withTransaction {
-                val dao = db.financeDao()
-                val bindings = RoomAccountBindingRepository(db, dao, RoomBalanceEventRepository(db, dao))
-                db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "Account").toEntity(), true, profileId)
-                bindings.bind(profileId, entryId, accountId)
-            }
-            return entryId
-        } catch (e: Exception) {
-            withContext(Dispatchers.IO) { image.delete() }
-            throw e
+        db.withTransaction {
+            val dao = db.financeDao()
+            val bindings = RoomAccountBindingRepository(db, dao, RoomBalanceEventRepository(db, dao))
+            db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "Account").toEntity(), true, profileId)
+            bindings.bind(profileId, entryId, accountId)
         }
+        return entryId
     }
 }

@@ -3,7 +3,6 @@ package com.cardfolio.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.cardfolio.app.finance.*
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
@@ -108,18 +107,7 @@ class AccountViewModel(application: Application, private val profileId: String) 
                 val currency = draft.currency.trim().uppercase(Locale.ROOT)
                 Money.zero(currency)
                 val account = if (page.id == null && draft.addCard) {
-                    var cardPath: String? = null
-                    try {
-                        db.withTransaction {
-                            val created = accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
-                            val cardId = AccountCardCreator(getApplication(), db).create(profileId, created.id, created.name)
-                            cardPath = db.walletDao().faceForEntry(cardId)?.imagePath
-                            created
-                        }
-                    } catch (e: Throwable) {
-                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { cardPath?.let { java.io.File(it).delete() } }
-                        throw e
-                    }
+                    createAccountWithCard(getApplication(), db, accounts, profileId, draft, currency)
                 } else if (page.id == null) accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
                 else accounts.updateAccount(profileId, page.id, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
                 _state.update { it.copy(page = AccountPage.Detail(account.id), saving = false) }

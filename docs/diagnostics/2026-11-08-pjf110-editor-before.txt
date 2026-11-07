@@ -1,0 +1,22 @@
+com.cardfolio.app.ImageEditorConcurrencyTest:
+Error in restoringEditorAndConcurrentChangeDoesNotOverwriteNewCard(com.cardfolio.app.ImageEditorConcurrencyTest):
+java.lang.AssertionError: expected:<EntryEntity(id=entry-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, faceId=face-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, name=Remote 87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, description=, category=)> but was:<EntryEntity(id=entry-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, faceId=face-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, name=My draft 87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, description=, category=)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.cardfolio.app.ImageEditorConcurrencyTest.restoringEditorAndConcurrentChangeDoesNotOverwriteNewCard(ImageEditorConcurrencyTest.kt:97)
+
+
+Time: 3.192
+There was 1 failure:
+1) restoringEditorAndConcurrentChangeDoesNotOverwriteNewCard(com.cardfolio.app.ImageEditorConcurrencyTest)
+java.lang.AssertionError: expected:<EntryEntity(id=entry-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, faceId=face-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, name=Remote 87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, description=, category=)> but was:<EntryEntity(id=entry-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, faceId=face-87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, name=My draft 87e4dbde-7c4f-4496-baf7-f23ff4ec7a48, description=, category=)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.cardfolio.app.ImageEditorConcurrencyTest.restoringEditorAndConcurrentChangeDoesNotOverwriteNewCard(ImageEditorConcurrencyTest.kt:97)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1

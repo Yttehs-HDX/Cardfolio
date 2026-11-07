@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# == 1 && "$1" == 9a0b93c5 ]] || { echo 'Expected the explicitly selected PJF110 device serial.' >&2; exit 1; }
+[[ $# == 2 && "$1" == 9a0b93c5 ]] || { echo 'Expected the PJF110 device serial and an isolated test name.' >&2; exit 1; }
+case "$2" in
+  restore) test_class=com.cardfolio.app.backup.PortableRestorePrototypeTest ;;
+  image-safety) test_class=com.cardfolio.app.ImageSafetyTest ;;
+  storage) test_class=com.cardfolio.app.AppStorageTest ;;
+  editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
+  *) echo 'Unknown isolated test.' >&2; exit 1 ;;
+esac
 sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
 aapt="$sdk/build-tools/36.0.0/aapt"
 apksigner="$sdk/build-tools/36.0.0/apksigner"
@@ -46,6 +53,6 @@ for item in "$app:com.cardfolio.app.safetycheck" "$test:com.cardfolio.app.safety
 done
 "${adb_cmd[@]}" shell pm list instrumentation | tr -d '\r' | grep -Fx 'instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)'
 output="$work/instrumentation.txt"
-"${adb_cmd[@]}" shell am instrument -w -e class com.cardfolio.app.backup.PortableRestorePrototypeTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner >"$output" 2>&1 || { cat "$output"; exit 1; }
+"${adb_cmd[@]}" shell am instrument -w -e class "$test_class" com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner >"$output" 2>&1 || { cat "$output"; exit 1; }
 cat "$output"
 grep -Eq '^OK \([0-9]+ tests?\)' "$output" || exit 1

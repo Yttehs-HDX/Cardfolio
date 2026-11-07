@@ -54,6 +54,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
     var name by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = close, title = { Text("卡包") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("卸载应用可能删除本地卡片与财务数据。目前尚不支持导出备份。")
             selection.profiles.forEach { profile ->
                 TextButton(enabled = !busy && profile.id != selection.current?.id, onClick = { if (canChange()) { controller.select(profile.id); close() } }) {
                     Text(profile.name + " · " + profile.sourceType + if (profile.id == selection.current?.id) " ✓" else "")

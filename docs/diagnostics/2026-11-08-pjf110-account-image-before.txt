@@ -1,0 +1,36 @@
+com.cardfolio.app.ImageSafetyTest:
+Error in cancellationAfterAccountCardCommitKeepsItsImage(com.cardfolio.app.ImageSafetyTest):
+java.lang.AssertionError: The committed account card's referenced image must exist
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.cardfolio.app.ImageSafetyTest$cancellationAfterAccountCardCommitKeepsItsImage$1.invokeSuspend(ImageSafetyTest.kt:185)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:102)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.cardfolio.app.ImageSafetyTest.cancellationAfterAccountCardCommitKeepsItsImage(ImageSafetyTest.kt:167)
+....
+
+Time: 1.042
+There was 1 failure:
+1) cancellationAfterAccountCardCommitKeepsItsImage(com.cardfolio.app.ImageSafetyTest)
+java.lang.AssertionError: The committed account card's referenced image must exist
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.cardfolio.app.ImageSafetyTest$cancellationAfterAccountCardCommitKeepsItsImage$1.invokeSuspend(ImageSafetyTest.kt:185)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:102)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.cardfolio.app.ImageSafetyTest.cancellationAfterAccountCardCommitKeepsItsImage(ImageSafetyTest.kt:167)
+
+FAILURES!!!
+Tests run: 5,  Failures: 1

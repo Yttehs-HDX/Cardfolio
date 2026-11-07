@@ -62,6 +62,7 @@ abstract class WalletDao {
     @Query("UPDATE profiles SET name = :name WHERE id = :profileId") abstract suspend fun renameProfile(profileId: String, name: String)
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM profile_entries WHERE profileId = :profileId") abstract suspend fun nextPosition(profileId: String): Int
     @Query("DELETE FROM entries WHERE id = :id") abstract suspend fun deleteEntry(id: String)
+    @Query("SELECT * FROM entries WHERE id = :id") abstract suspend fun entryById(id: String): EntryEntity?
     @Query("SELECT faces.* FROM faces JOIN entries ON faces.id = entries.faceId WHERE entries.id = :id") abstract suspend fun faceForEntry(id: String): FaceEntity?
     @Query("DELETE FROM faces WHERE id = :id AND NOT EXISTS (SELECT 1 FROM entries WHERE faceId = :id)") abstract suspend fun deleteUnusedFace(id: String): Int
     @Query("SELECT COUNT(*) FROM faces WHERE imagePath = :path") abstract suspend fun imageReferences(path: String): Int
@@ -79,6 +80,14 @@ abstract class WalletDao {
     @Transaction open suspend fun save(face: FaceEntity, entry: EntryEntity, isNew: Boolean, profileId: String) {
         putFace(face); putEntry(entry)
         if (isNew) putMembership(ProfileEntry(profileId, entry.id, nextPosition(profileId)))
+    }
+    @Transaction open suspend fun saveExisting(face: FaceEntity, entry: EntryEntity, expectedFace: FaceEntity, expectedEntry: EntryEntity): String? {
+        val currentEntry = entryById(entry.id) ?: throw IllegalStateException("卡片已删除，请重新打开卡包")
+        val currentFace = faceForEntry(entry.id) ?: throw IllegalStateException("卡面不存在，请重新打开卡包")
+        require(currentEntry == expectedEntry && currentFace == expectedFace) { "卡片已更改，请重新打开后再保存" }
+        putFace(face)
+        putEntry(entry)
+        return currentFace.imagePath.takeIf { it != face.imagePath }
     }
     @Query("SELECT entryId FROM profile_entries WHERE profileId = :profileId AND visible = 1 ORDER BY position, entryId") abstract suspend fun orderedIds(profileId: String): List<String>
     @Transaction open suspend fun move(profileId: String, id: String, delta: Int) {
@@ -255,12 +264,11 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         val path = if (image != null) importImage(image) else requireNotNull(existing).face.imagePath
         val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner, zoom, offsetX, offsetY)
         val entry = WalletEntry(existing?.entry?.id ?: UUID.randomUUID().toString(), face.id, name, description, category)
-        try { dao.save(face.toEntity(), entry.toEntity(), existing == null, profileId) } catch (e: Exception) {
-            if (image != null) File(path).delete()
-            throw e
-        }
-        val previous = existing?.face?.imagePath
-        if (image != null && previous != null && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) { File(previous).delete() }
+        val previous = if (existing == null) {
+            dao.save(face.toEntity(), entry.toEntity(), true, profileId)
+            null
+        } else dao.saveExisting(face.toEntity(), entry.toEntity(), existing.face.toEntity(), existing.entry.toEntity())
+        if (previous != null && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) { File(previous).delete() }
     }
     private suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "card-faces").apply { mkdirs() }

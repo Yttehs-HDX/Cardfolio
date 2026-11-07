@@ -12,7 +12,7 @@ No confirmed issue was found in a production entry point. There is no complete p
 - The prototype checks image presence but does not verify that image bytes decode. A corrupted card face can pass container hashing. See `PortableSnapshotExporter.kt` around lines 70 and 100.
 - Restore can leave new images or a database after interruption or failure, and its row and text limits are lower than the exporter's limits. See `PortableRestorePrototype.kt` around lines 30, 86 and 303.
 
-Both issues remain open. The prototype is not connected to the UI and must not be used as a backup.
+These issues remain open. The prototype is not connected to the UI and must not be used as a backup.
 
 ## Medium
 
@@ -21,9 +21,13 @@ Both issues remain open. The prototype is not connected to the UI and must not b
 - Compression and archive revalidation hold a Room transaction; cancellation and concurrent write behavior have not been verified.
 - Remote IDs are remapped during prototype restoration, but concurrent writes to the credential namespace have not been tested.
 - Android system transfer exclusion rules have not been tested against vendor-specific transfer software or Android cross-platform transfer.
+- After a cancelled or failed image save, an unreferenced file may remain. Sudden power loss and file/directory sync durability have not been tested.
+- Editor behavior when an Activity is recreated during an in-flight save has not been tested.
 
 ## Low
 
 No additional confirmed low-severity issue was reported.
 
 The reviewer identified and rechecked fixes for the emulator's stale-test-APK risk, the physical install replacement flag, and physical test APK identity. The physical package manager's same-package `-R` rejection was not independently exercised.
+
+The reviewer also examined stale card saves, account-card cancellation, saved editor state, and asynchronous editor callbacks. The fixes use database snapshot checks, retain images when a transaction outcome is ambiguous, isolate editing sessions, and avoid closing a later session when an earlier save finishes. Targeted real-device tests are recorded separately; malformed restored editor state and Activity recreation during a save were not directly exercised.

@@ -9,8 +9,13 @@ class ScopedRestoreTestRunner : AndroidJUnitRunner() {
         check(targetContext.packageName == "com.cardfolio.app.safetycheck" && Build.MODEL == "PJF110") {
             "Scoped restore tests require the designated test application and device"
         }
-        check(arguments.getString("class") == "com.cardfolio.app.backup.PortableRestorePrototypeTest") {
-            "Only the isolated restore prototype test is allowed"
+        check(arguments.getString("class") in setOf(
+            "com.cardfolio.app.backup.PortableRestorePrototypeTest",
+            "com.cardfolio.app.ImageSafetyTest",
+            "com.cardfolio.app.AppStorageTest",
+            "com.cardfolio.app.ImageEditorConcurrencyTest"
+        )) {
+            "Only the designated isolated test classes are allowed"
         }
         super.onCreate(arguments)
     }

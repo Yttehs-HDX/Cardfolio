@@ -102,7 +102,7 @@ abstract class WalletDao {
         RemoteAccountEntity::class,
         RemoteBindingEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -110,6 +110,11 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun remoteDao(): RemoteDao
     companion object {
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE remote_connections ADD COLUMN lastFailure TEXT")
+            }
+        }
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE remote_accounts ADD COLUMN cachedAt INTEGER")

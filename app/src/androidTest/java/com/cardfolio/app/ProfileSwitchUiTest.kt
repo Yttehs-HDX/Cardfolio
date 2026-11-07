@@ -22,7 +22,7 @@ class ProfileSwitchUiTest {
     @Test fun switchingProfilesShowsOnlyTheirCardsAndAccounts() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8)
             .enableMultiInstanceInvalidation().build()
         val tag = System.nanoTime().toString()
         val a = "pa-$tag"; val b = "pb-$tag"

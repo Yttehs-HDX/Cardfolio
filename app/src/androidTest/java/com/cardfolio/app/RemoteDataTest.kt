@@ -67,7 +67,38 @@ class RemoteDataTest {
             try { RemoteRepository(context, db).refresh("remote"); fail("expected connection failure") } catch (_: WealthfolioException) { }
             assertEquals(cached.copy(cachedAt = 123), db.remoteDao().observeAccounts(id).first().single())
             assertEquals(123L, db.remoteDao().connection("remote")!!.syncedAt)
+            assertEquals("NETWORK", db.remoteDao().connection("remote")!!.lastFailure)
         } finally { store.delete(id) }
+    }
+
+    @Test fun lateOldConnectionResultCannotOverwriteNewProfileCache() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        val old = RemoteConnectionEntity("old", "p", "https://old.invalid", "remote-a", false, null, false)
+        val current = RemoteConnectionEntity("new", "p", "https://new.invalid", "remote-b", false, null, false)
+        remote.insertConnection(old)
+        remote.deleteConnection(old.id)
+        remote.insertConnection(current)
+        val value = RemoteAccountEntity("new", "same", "Current", "USD", "CASH", "20", "原币现金余额", null)
+        remote.replaceCache(current, listOf(value), 200, false)
+        assertFalse(remote.replaceCache(old, listOf(value.copy(connectionId = "old", value = "10")), 300, false))
+        assertEquals("new", remote.connection("p")!!.id)
+        assertEquals("20", remote.observeAccounts("new").first().single().value)
+        assertEquals(200L, remote.connection("p")!!.syncedAt)
+    }
+
+    @Test fun lateFailureCannotReplaceNewerSuccessfulRefreshStatus() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        val connection = RemoteConnectionEntity("c", "p", "https://example.invalid", "remote", false, null, false)
+        remote.insertConnection(connection)
+        remote.replaceCache(connection, emptyList(), 100, false)
+        remote.recordFailure("c", "AUTH", 100)
+        assertEquals("AUTH", remote.connection("p")!!.lastFailure)
+        remote.replaceCache(connection, emptyList(), 200, false)
+        remote.recordFailure("c", "NETWORK", 100)
+        assertNull(remote.connection("p")!!.lastFailure)
+        assertEquals(200L, remote.connection("p")!!.syncedAt)
     }
 
     @Test fun truncatedRefreshRetainsMissingAccountsBindingsAndTheirOriginalReadTime() = runBlocking {

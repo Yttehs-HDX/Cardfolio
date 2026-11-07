@@ -3,6 +3,7 @@ package com.cardfolio.app.wealthfolio
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -98,13 +99,13 @@ class WealthfolioMcpClient(url: String, private val profileId: String, private v
                 val a = value.asJsonObject
                 val id = a.get("id").asString; val currency = a.get("currency").asString
                 val type = a.get("accountType").asString
-                val entries = if (type == "CASH") cash[id]?.map { it.asJsonObject }?.filter { it.get("currency").asString == currency }.orEmpty() else emptyList()
+                val entries = if (type in setOf("CASH", "SECURITIES", "CRYPTOCURRENCY")) cash[id]?.map { it.asJsonObject }?.filter { it.get("currency").asString == currency }.orEmpty() else emptyList()
                 val amount = entries.takeIf { it.isNotEmpty() }?.fold(BigDecimal.ZERO) { sum, item -> sum + BigDecimal(item.get("amount").asString) }
-                val label = when (type) { "CASH" -> "原币现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产市值"; "CREDIT_CARD" -> "当前欠款"; else -> null }
+                val label = when { amount != null || type == "CASH" -> "原币现金余额"; type in setOf("SECURITIES", "CRYPTOCURRENCY") -> "资产市值"; type == "CREDIT_CARD" -> "当前欠款"; else -> null }
                 RemoteAccount(id, a.get("name").asString, currency, type, amount, label, null, null)
             }
             McpAccounts(result, accounts.get("truncated")?.takeUnless { it.isJsonNull }?.asBoolean ?: false, version)
-        } catch (e: WealthfolioException) { throw e } catch (e: Exception) { throw WealthfolioException(WealthfolioException.Reason.PARSE, e) }
+        } catch (e: CancellationException) { throw e } catch (e: WealthfolioException) { throw e } catch (e: Exception) { throw WealthfolioException(WealthfolioException.Reason.PARSE, e) }
         finally {
             session?.let { current ->
                 val request = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").header("X-WF-Profile-Id", profileId).header("Mcp-Session-Id", current).delete().build()

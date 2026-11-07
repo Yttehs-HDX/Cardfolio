@@ -7,6 +7,7 @@ import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.toEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -33,9 +34,19 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
     }
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.IO) {
         val connection = dao.connection(profileId) ?: throw IllegalStateException("连接不存在")
-        val token = secrets.load(connection.id) ?: throw IllegalStateException("凭据不存在，请重新认证")
-        val result = WealthfolioMcpClient(connection.url, connection.remoteProfileId, token, connection.skipTls).accounts()
-        dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), result.truncated)
+        val result = try {
+            val token = secrets.load(connection.id) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
+            WealthfolioMcpClient(connection.url, connection.remoteProfileId, token, connection.skipTls).accounts()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            dao.recordFailure(connection.id, (e as? WealthfolioException)?.reason?.name ?: "ERROR", connection.syncedAt)
+            if (dao.connection(profileId)?.id != connection.id) throw CancellationException("连接已更改")
+            throw e
+        }
+        if (!dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), result.truncated)) {
+            throw CancellationException("连接已更改")
+        }
         result
     }
     suspend fun reauthenticate(profileId: String, token: String) = withContext(Dispatchers.IO) {

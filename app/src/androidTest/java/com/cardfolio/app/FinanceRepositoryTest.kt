@@ -475,7 +475,7 @@ class FinanceRepositoryTest {
 
     private fun openDatabase(): WalletDatabase =
         Room.databaseBuilder(context, WalletDatabase::class.java, NAME)
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8)
             .build()
 
     private suspend fun createProfile(id: String, source: ProfileSource = ProfileSource.MANUAL) {

@@ -17,7 +17,7 @@ class RemoteWalletUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cachedRemoteAccountCanBeBoundAndHidden() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).enableMultiInstanceInvalidation().build()
+        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).enableMultiInstanceInvalidation().build()
         val prefs = runBlocking { app.settings.data.first() }
         val oldProfile = prefs[stringPreferencesKey("current_profile")]; val oldHide = prefs[booleanPreferencesKey("hide_balances")]
         val id = "remote-ui-${System.nanoTime()}"; val face = "$id-face"; val entry = "$id-card"
@@ -27,7 +27,11 @@ class RemoteWalletUiTest {
                 val connection = RemoteConnectionEntity("$id-connection", id, "https://example.invalid", "remote", false, null, false)
                 db.remoteDao().insertConnection(connection)
                 SecretStore(app).save(connection.id, "synthetic-token")
-                db.remoteDao().replaceCache(connection, listOf(RemoteAccountEntity(connection.id, "account", "Sample account", "USD", "CASH", "12.34", "现金余额", null)), 1000, false)
+                db.remoteDao().replaceCache(connection, listOf(
+                    RemoteAccountEntity(connection.id, "account", "Sample account", "USD", "CASH", "12.34", "现金余额", null),
+                    RemoteAccountEntity(connection.id, "investment", "Sample investment", "EUR", "SECURITIES", "3.50", "原币现金余额", null),
+                    RemoteAccountEntity(connection.id, "credit", "Sample credit", "USD", "CREDIT_CARD", null, "当前欠款", null)
+                ), 1000, false)
                 db.walletDao().save(CardFace(face, "/missing").toEntity(), WalletEntry(entry, face, "Remote test card", "", "").toEntity(), true, id)
                 app.settings.edit { it[stringPreferencesKey("current_profile")] = id; it[booleanPreferencesKey("hide_balances")] = false }
             }
@@ -36,7 +40,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("Sample account · USD").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!
                 db.remoteDao().replaceCache(connection, emptyList(), 2000, true)
@@ -46,6 +50,14 @@ class RemoteWalletUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("余额已隐藏").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isNotEmpty() }
+            runBlocking { db.remoteDao().recordFailure("$id-connection", "AUTH", 2000) }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存（认证失败）").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("绑定账户").performClick()
+            compose.onNodeWithText("Sample investment · EUR").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("资产市值暂不支持").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("绑定账户").performClick()
+            compose.onNodeWithText("Sample credit · USD").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("切换卡包").performClick()
             compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()
             compose.onNodeWithText("将删除 Remote UI test 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。").assertIsDisplayed()

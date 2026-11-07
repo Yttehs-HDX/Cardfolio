@@ -26,7 +26,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal val Application.settings by preferencesDataStore("settings")
 private val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
-data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null)
+data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null)
 sealed interface WalletBalanceState {
     data object Loading : WalletBalanceState
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
@@ -34,7 +34,7 @@ sealed interface WalletBalanceState {
 }
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).enableMultiInstanceInvalidation()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).enableMultiInstanceInvalidation()
         .build()
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
@@ -80,10 +80,10 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val balanceState = balanceReloads.flatMapLatest {
         if (isRemote) {
-            combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { _, accounts, links ->
+            combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { connection, accounts, links ->
                 val byId = accounts.associateBy { it.accountId }
                 WalletBalanceState.Ready(links.associate { link ->
-                    val account = byId[link.accountId]
+                    val account = byId[link.accountId]?.takeIf { connection != null && link.connectionId == connection.id && it.connectionId == connection.id }
                     val amount = runCatching {
                         val value = requireNotNull(account?.value).toBigDecimal()
                         val digits = java.util.Currency.getInstance(account.currency).defaultFractionDigits
@@ -91,8 +91,10 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                         Money.fromMinorUnits(value.setScale(digits, java.math.RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact(), account.currency)
                     }.getOrNull()
                     val stale = account?.stale == true
-                    val label = listOfNotNull(account?.valueType, if (stale) "未在本次结果中，显示缓存" else null).joinToString(" · ").ifEmpty { null }
-                    link.entryId to CardBalance(account?.name ?: "远程账户不存在", amount, false, label = label, syncedAt = account?.cachedAt)
+                    val cacheStatus = when { connection?.lastFailure == "AUTH" -> "缓存（认证失败）"; connection?.lastFailure != null -> "缓存（刷新失败）"; stale -> "未在本次结果中，显示缓存"; account != null -> "缓存"; else -> null }
+                    val label = listOfNotNull(account?.valueType, cacheStatus).joinToString(" · ").ifEmpty { null }
+                    val note = if (account?.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account?.value != null) "资产市值暂不支持" else null
+                    link.entryId to CardBalance(account?.name ?: "远程账户不存在", amount, false, label = label, syncedAt = account?.cachedAt, note = note)
                 }) as WalletBalanceState
             }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
         } else combine(db.financeDao().observeProfileBindings(profileId), db.financeDao().observeAccounts(profileId), db.financeDao().observeProfileSnapshots(profileId), db.financeDao().observeProfileTransactions(profileId)) { links, accounts, snapshots, transactions ->

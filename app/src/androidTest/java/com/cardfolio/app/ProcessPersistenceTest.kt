@@ -17,7 +17,7 @@ import java.time.Instant
 class ProcessPersistenceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val name = "process-acceptance.db"
-    private fun database() = Room.databaseBuilder(context, WalletDatabase::class.java, name).addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).build()
+    private fun database() = Room.databaseBuilder(context, WalletDatabase::class.java, name).addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).build()
     @Test fun aPrepare() = runBlocking {
         context.deleteDatabase(name)
         val db = database()

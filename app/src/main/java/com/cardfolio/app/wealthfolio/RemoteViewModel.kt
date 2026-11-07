@@ -11,17 +11,18 @@ import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7).enableMultiInstanceInvalidation().build()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8).enableMultiInstanceInvalidation().build()
     private val repo = RemoteRepository(app, db)
     private val _busy = MutableStateFlow(false); val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null); val error = _error.asStateFlow()
+    private val _refreshedProfile = MutableStateFlow<String?>(null); val refreshedProfile = _refreshedProfile.asStateFlow()
     fun connection(profileId: String) = db.remoteDao().observeConnection(profileId)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun accounts(profileId: String) = connection(profileId).flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
     fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean, done: (String) -> Unit) = action {
         done(repo.create(name, url, remoteProfileId, token, skipTls))
     }
-    fun refresh(profileId: String) = action { repo.refresh(profileId) }
+    fun refresh(profileId: String) = action { repo.refresh(profileId); _refreshedProfile.value = profileId }
     fun reauthenticate(profileId: String, token: String) = action { repo.reauthenticate(profileId, token) }
     fun clearError() { _error.value = null }
     private fun action(block: suspend () -> Unit) {

@@ -28,4 +28,22 @@ class RemoteMigrationTest {
             }
         }
     }
+
+    @Test fun versionSevenPreservesConnectionAndCache() {
+        val name = "remote-migration-seven"
+        helper.createDatabase(name, 7).apply {
+            execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES ('p','Remote','Stack','WEALTHFOLIO')")
+            execSQL("INSERT INTO remote_connections VALUES ('c','p','https://example.invalid','rp',0,123,0)")
+            execSQL("INSERT INTO remote_accounts VALUES ('c','a','Cash','USD','CASH','12.34','现金余额',NULL,123,0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 8, true, WalletDatabase.MIGRATION_7_8).use { db ->
+            db.query("SELECT value,cachedAt FROM remote_accounts WHERE accountId='a'").use {
+                check(it.moveToFirst()); assertEquals("12.34", it.getString(0)); assertEquals(123L, it.getLong(1))
+            }
+            db.query("SELECT remoteProfileId,lastFailure FROM remote_connections WHERE id='c'").use {
+                check(it.moveToFirst()); assertEquals("rp", it.getString(0)); check(it.isNull(1))
+            }
+        }
+    }
 }

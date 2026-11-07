@@ -1,0 +1,8 @@
+PJF110 package inspection after instrumentation:
+package:com.cardfolio.app uid:10371
+package:com.cardfolio.app.safetycheck uid:10373
+package:com.cardfolio.app.safetycheck.test uid:10374
+package:com.cardfolio.app.sandbox uid:10372
+instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner (target=com.cardfolio.app.safetycheck)
+lastUpdateTime=2026-11-08 01:40:38
+firstInstallTime=2026-11-08 01:40:30

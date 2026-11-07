@@ -10,6 +10,7 @@ No confirmed issue was found in a production entry point. There is no complete p
 
 - The prototype accepts preferences outside the Room transaction. A concurrent Profile change can produce a snapshot whose selected Profile is missing or stale. See `PortableSnapshotExporter.kt` around lines 61 and 93.
 - The prototype checks image presence but does not verify that image bytes decode. A corrupted card face can pass container hashing. See `PortableSnapshotExporter.kt` around lines 70 and 100.
+- Restore can leave new images or a database after interruption or failure, and its row and text limits are lower than the exporter's limits. See `PortableRestorePrototype.kt` around lines 30, 86 and 303.
 
 Both issues remain open. The prototype is not connected to the UI and must not be used as a backup.
 
@@ -18,6 +19,7 @@ Both issues remain open. The prototype is not connected to the UI and must not b
 - Text and row size checks occur after allocating the string or serialized row, so they do not bound peak allocation.
 - The URL whitelist rejects otherwise valid Wealthfolio subpaths.
 - Compression and archive revalidation hold a Room transaction; cancellation and concurrent write behavior have not been verified.
+- Remote IDs are remapped during prototype restoration, but concurrent writes to the credential namespace have not been tested.
 - Android system transfer exclusion rules have not been tested against vendor-specific transfer software or Android cross-platform transfer.
 
 ## Low

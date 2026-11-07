@@ -1,0 +1,11 @@
+# Portable restore prototype
+
+`PortableRestorePrototype` is not connected to any UI. It creates a new, uniquely named test database only inside the sandbox or safetycheck application. It never opens `wallet.db`. It copies the input archive into private cache, verifies the container, checks the schema version, parses bounded records with strict JSON types, checks manifest counts, rejects duplicate keys and IDs, and validates record references and currencies before creating a database. Unknown fields are rejected.
+
+Referenced image bytes are copied to private staging and checked against the manifest. A sampled decode with bounded dimensions rejects files the Android decoder cannot read. This does not prove that every byte of a partially decodable image is valid. After validation the images are copied into new unique app-private files and synced. A single Room transaction rechecks every destination table is empty, inserts records, and checks foreign keys. The new database and image paths are isolated from existing rows; no existing data is overwritten.
+
+The prototype assigns new remote connection IDs and updates their references. A scoped test verifies that a synthetic old credential is not associated with the new ID. Concurrent credential writes are not covered.
+
+This is not a complete restore. Preferences are returned as metadata and are not applied to DataStore. No UI selects or opens the new database. Process termination, directory sync on target filesystems, cancellation, rollback, repeated import, concurrent writers, out-of-space behavior and migration compatibility still need tests. An interruption or failure after images are copied may leave orphan files or an unused database; no automatic cleanup touches files whose transaction outcome could be ambiguous. The parser's limits and URL, currency, and remote-reference checks may reject otherwise valid archives. Do not use this prototype to restore user data.
+
+The instrumented tests reserve new source files atomically and do not remove their databases, images, or archives. They check that returned paths are new and within the expected private directories before reading them. This avoids deleting existing data if the prototype returns an incorrect path.

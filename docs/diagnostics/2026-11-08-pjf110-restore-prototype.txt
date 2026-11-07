@@ -1,0 +1,7 @@
+instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)
+
+com.cardfolio.app.backup.PortableRestorePrototypeTest:......
+
+Time: 1.814
+
+OK (6 tests)

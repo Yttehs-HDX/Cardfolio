@@ -6,3 +6,5 @@ package:com.cardfolio.app.sandbox uid:10372
 instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner (target=com.cardfolio.app.safetycheck)
 lastUpdateTime=2026-11-08 01:40:38
 firstInstallTime=2026-11-08 01:40:30
+com.cardfolio.app.safetycheck: installed APK matched the initial suite build byte for byte
+com.cardfolio.app.safetycheck.test: installed APK matched the initial suite build byte for byte

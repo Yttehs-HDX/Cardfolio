@@ -1,0 +1,372 @@
+package com.cardfolio.app.backup
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.system.Os
+import android.system.OsConstants
+import androidx.room.Room
+import androidx.room.withTransaction
+import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.finance.AccountCategory
+import com.cardfolio.app.finance.AccountKind
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.finance.TransactionKind
+import com.cardfolio.app.finance.currency
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.zip.ZipFile
+
+/** Isolated prototype. It does not update DataStore or open a restored workspace in the UI. */
+internal object PortableRestorePrototype {
+    private const val PREFIX = "cardfolio-backup/"
+    private const val MAX_ARCHIVE = 600L * 1024 * 1024
+    private const val MAX_ROWS = 5000
+    private const val MAX_STRING = 65536
+    private const val MAX_TEXT_TOTAL = 8 * 1024 * 1024
+    private val IMAGE_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+    internal data class Result(val databaseName: String, val preferences: PortablePreferences, val counts: Map<String, Int>)
+    private enum class Type { TEXT, LONG, REAL, BOOLEAN, IMAGE, URL }
+    private data class Field(val name: String, val type: Type, val nullable: Boolean = false, val column: String = name)
+    private data class Table(val section: String, val name: String, val sqlName: String, val key: List<String>, val fields: List<Field>)
+    private fun s(name: String, nullable: Boolean = false) = Field(name, Type.TEXT, nullable)
+    private fun n(name: String, nullable: Boolean = false) = Field(name, Type.LONG, nullable)
+    private fun f(name: String) = Field(name, Type.REAL)
+    private fun b(name: String) = Field(name, Type.BOOLEAN)
+    private val tables = listOf(
+        Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
+        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"))),
+        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"))),
+        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"))),
+        Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
+        Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
+        Table("ledger", "snapshots", "balance_snapshots", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
+        Table("ledger", "transactions", "transactions", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("kind"), s("category"), s("description"), s("externalId", true), s("transferGroupId", true), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
+        Table("remote", "connections", "remote_connections", listOf("id"), listOf(s("id"), s("profileId"), Field("url", Type.URL), s("remoteProfileId"), b("skipTls"), n("syncedAt", true), b("truncated"), s("lastFailure", true), n("originalCount", true), s("authMode"), s("displayName", true))),
+        Table("remote", "accounts", "remote_accounts", listOf("connectionId", "accountId"), listOf(s("connectionId"), s("accountId"), s("name"), s("currency"), s("type"), s("value", true), s("valueType", true), s("updatedAt", true), n("cachedAt", true), b("stale"))),
+        Table("remote", "selection", "remote_selection", listOf("profileId"), listOf(s("profileId"), s("connectionId"), n("generation"))),
+        Table("remote", "bindings", "remote_bindings", listOf("profileId", "entryId", "connectionId"), listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId")))
+    )
+
+    private data class Snapshot(val rows: Map<String, List<Map<String, Any?>>>, val preferences: PortablePreferences)
+    private data class Budget(var text: Int = 0, var rows: Int = 0)
+
+    /** Creates a new test database and image files. It never opens or replaces wallet.db. */
+    suspend fun restoreToNewTestSpace(context: Context, archive: File): Result = withContext(Dispatchers.IO) {
+        require(context.packageName in setOf("com.cardfolio.app.sandbox", "com.cardfolio.app.safetycheck")) { "Sandbox required" }
+        val privateArchive = File.createTempFile("portable-restore-", ".zip", context.cacheDir)
+        try {
+            archive.inputStream().use { input ->
+                FileOutputStream(privateArchive).use { output ->
+                    val buffer = ByteArray(32768)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        total += count
+                        require(total <= MAX_ARCHIVE) { "Archive is too large" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            val manifest = PortableContainer.validate(privateArchive)
+            require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+            ZipFile(privateArchive).use { zip ->
+                val snapshot = parse(zip)
+                validateGraph(snapshot, manifest)
+                val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
+                val connectionIds = linkedMapOf<String, String>()
+                snapshot.rows.getValue("remote_connections").forEach { row ->
+                    val old = row.string("id")
+                    var newId: String
+                    do { newId = UUID.randomUUID().toString() } while (newId == old || secrets.contains(newId) || newId in connectionIds.values)
+                    connectionIds[old] = newId
+                }
+                val images = writeImages(context, zip, snapshot, manifest)
+                val name = "portable-restore-${UUID.randomUUID()}.db"
+                val databaseFile = context.getDatabasePath(name)
+                check(databaseFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                check(databaseFile.createNewFile()) { "Destination already exists" }
+                val db = Room.databaseBuilder(context, WalletDatabase::class.java, name).build()
+                try {
+                    db.withTransaction {
+                        val sql = db.openHelper.writableDatabase
+                        tables.forEach { table ->
+                            sql.query("SELECT COUNT(*) FROM `${table.sqlName}`").use { cursor ->
+                                check(cursor.moveToFirst() && cursor.getLong(0) == 0L) { "Destination is not empty" }
+                            }
+                        }
+                        tables.forEach { table ->
+                            val fields = table.fields
+                            val columns = fields.joinToString(",") { "`${it.column}`" }
+                            val placeholders = fields.joinToString(",") { "?" }
+                            snapshot.rows.getValue(table.sqlName).forEach { row ->
+                                val values = fields.map { field ->
+                                    val value = row[field.name]
+                                    when {
+                                        table.sqlName == "remote_connections" && field.name == "id" -> connectionIds.getValue(value as String)
+                                        table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection") && field.name == "connectionId" -> connectionIds.getValue(value as String)
+                                        field.type == Type.IMAGE -> images.getValue(value as String).absolutePath
+                                        field.type == Type.BOOLEAN -> if (value as Boolean) 1L else 0L
+                                        else -> value
+                                    }
+                                }.toTypedArray()
+                                sql.execSQL("INSERT INTO `${table.sqlName}` ($columns) VALUES ($placeholders)", values)
+                            }
+                        }
+                        sql.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
+                    }
+                } finally { db.close() }
+                Result(name, snapshot.preferences, manifest.counts)
+            }
+        } finally { privateArchive.delete() }
+    }
+
+    private fun parse(zip: ZipFile): Snapshot {
+        val budget = Budget()
+        val rows = linkedMapOf<String, List<Map<String, Any?>>>()
+        tables.groupBy { it.section }.forEach { (section, expectedTables) ->
+            val entry = requireNotNull(zip.getEntry("${PREFIX}data/$section.json"))
+            zip.getInputStream(entry).reader(StandardCharsets.UTF_8).use { input ->
+                JsonReader(input).use { reader ->
+                    reader.strictness = Strictness.STRICT
+                    val seen = mutableSetOf<String>()
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        require(seen.add(key)) { "Duplicate section" }
+                        val table = expectedTables.singleOrNull { it.name == key } ?: error("Unknown section")
+                        val list = mutableListOf<Map<String, Any?>>()
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            require(list.size < MAX_ROWS && ++budget.rows <= MAX_ROWS * tables.size) { "Too many records" }
+                            list.add(readRow(reader, table, budget))
+                        }
+                        reader.endArray()
+                        rows[table.sqlName] = list
+                    }
+                    reader.endObject()
+                    require(reader.peek() == JsonToken.END_DOCUMENT && seen == expectedTables.map { it.name }.toSet())
+                }
+            }
+        }
+        val preferences = zip.getInputStream(requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))).reader(StandardCharsets.UTF_8).use { input ->
+            JsonReader(input).use { reader ->
+                reader.strictness = Strictness.STRICT
+                var current: String? = null
+                var hidden: Boolean? = null
+                val seen = mutableSetOf<String>()
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    require(seen.add(name))
+                    when (name) {
+                        "currentProfile" -> current = text(reader, budget)
+                        "hideBalances" -> { require(reader.peek() == JsonToken.BOOLEAN); hidden = reader.nextBoolean() }
+                        else -> error("Unknown preference")
+                    }
+                }
+                reader.endObject()
+                require(reader.peek() == JsonToken.END_DOCUMENT)
+                PortablePreferences(requireNotNull(current), requireNotNull(hidden))
+            }
+        }
+        return Snapshot(rows, preferences)
+    }
+
+    private fun readRow(reader: JsonReader, table: Table, budget: Budget): Map<String, Any?> {
+        val values = linkedMapOf<String, Any?>()
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val name = reader.nextName()
+            require(name !in values) { "Duplicate field" }
+            val field = table.fields.singleOrNull { it.name == name } ?: error("Unknown field")
+            values[name] = if (reader.peek() == JsonToken.NULL) {
+                require(field.nullable); reader.nextNull(); null
+            } else when (field.type) {
+                Type.TEXT, Type.IMAGE, Type.URL -> text(reader, budget)
+                Type.LONG -> {
+                    require(reader.peek() == JsonToken.NUMBER)
+                    reader.nextString().also { require(it.matches(Regex("-?(0|[1-9][0-9]*)"))) }.toLong()
+                }
+                Type.REAL -> { require(reader.peek() == JsonToken.NUMBER); reader.nextDouble().also { require(it.isFinite()) } }
+                Type.BOOLEAN -> { require(reader.peek() == JsonToken.BOOLEAN); reader.nextBoolean() }
+            }
+        }
+        reader.endObject()
+        require(values.keys == table.fields.map { it.name }.toSet()) { "Missing field" }
+        return values
+    }
+
+    private fun text(reader: JsonReader, budget: Budget): String {
+        require(reader.peek() == JsonToken.STRING)
+        val value = reader.nextString()
+        val bytes = value.toByteArray(StandardCharsets.UTF_8).size
+        require(bytes <= MAX_STRING)
+        budget.text += bytes
+        require(budget.text <= MAX_TEXT_TOTAL)
+        return value
+    }
+
+    private fun validateGraph(snapshot: Snapshot, manifest: PortableContainer.Manifest) {
+        val rows = snapshot.rows
+        val expectedCounts = tables.associate { it.sqlName to rows.getValue(it.sqlName).size }.toMutableMap()
+        val imageIds = rows.getValue("faces").map { it.string("image") }.toSet()
+        expectedCounts["images"] = imageIds.size
+        require(manifest.counts == expectedCounts) { "Record counts differ from manifest" }
+        val archiveImages = manifest.files.keys.filter { it.startsWith("${PREFIX}images/") }.map { it.removePrefix("${PREFIX}images/") }.toSet()
+        require(imageIds == archiveImages && imageIds.all(IMAGE_ID::matches)) { "Image references differ from archive" }
+        tables.forEach { table ->
+            val keys = mutableSetOf<List<String>>()
+            rows.getValue(table.sqlName).forEach { row ->
+                val key = table.key.map { field ->
+                    row.string(field).also { require(it.isNotBlank() && it.length <= 128 && it.none(Char::isISOControl)) }
+                }
+                require(keys.add(key)) { "Duplicate record ID" }
+            }
+        }
+        val profiles = rows.getValue("profiles").associateBy { it.string("id") }
+        val faces = rows.getValue("faces").associateBy { it.string("id") }
+        val cards = rows.getValue("entries").associateBy { it.string("id") }
+        val memberships = rows.getValue("profile_entries").associateBy { it.string("profileId") to it.string("entryId") }
+        val accounts = rows.getValue("financial_accounts").associateBy { it.string("id") }
+        val connections = rows.getValue("remote_connections").associateBy { it.string("id") }
+        val remoteAccounts = rows.getValue("remote_accounts").associateBy { it.string("connectionId") to it.string("accountId") }
+        require(snapshot.preferences.currentProfile in profiles) { "Selected profile is missing" }
+        profiles.values.forEach { row ->
+            require(row.string("sourceType") in ProfileSource.entries.map { it.name })
+            require(row.string("layout") in setOf("Stack", "Grid", "Carousel"))
+            require(row.string("name").isNotBlank())
+        }
+        faces.values.forEach { row ->
+            require(row.string("fit") in setOf("Crop", "Fit"))
+            require(row.real("ratio") in 0.1..10.0 && row.real("zoom") in 0.1..20.0)
+            require(row.real("offsetX") in -20.0..20.0 && row.real("offsetY") in -20.0..20.0)
+            require(row.long("corner") in 0..1000)
+        }
+        cards.values.forEach { require(it.string("faceId") in faces) { "Card face is missing" } }
+        memberships.values.forEach { row ->
+            require(row.string("profileId") in profiles && row.string("entryId") in cards)
+            require(row.long("position") in 0..1000000)
+        }
+        accounts.values.forEach { row ->
+            val profile = requireNotNull(profiles[row.string("profileId")])
+            require(profile.string("sourceType") == ProfileSource.MANUAL.name)
+            require(row.string("sourceType") == ProfileSource.MANUAL.name && row.string("name").isNotBlank())
+            require(row.string("category") in AccountCategory.entries.map { it.name })
+            require(row.string("kind") in AccountKind.entries.map { it.name })
+            currency(row.string("currencyCode"))
+        }
+        rows.getValue("account_bindings").forEach { row ->
+            val profile = row.string("profileId")
+            require((profile to row.string("entryId")) in memberships)
+            require(accounts[row.string("accountId")]?.string("profileId") == profile)
+        }
+        for (table in listOf("balance_snapshots", "transactions")) {
+            rows.getValue(table).forEach { row ->
+                val account = requireNotNull(accounts[row.string("accountId")])
+                require(account.string("currencyCode") == row.string("currencyCode"))
+                currency(row.string("currencyCode"))
+                if (table == "transactions") require(row.string("kind") in TransactionKind.entries.map { it.name })
+            }
+        }
+        val externalIds = mutableSetOf<Pair<String, String>>()
+        rows.getValue("transactions").forEach { row ->
+            val external = row["externalId"] as? String
+            if (external != null) require(externalIds.add(row.string("accountId") to external))
+        }
+        connections.values.forEach { row ->
+            require(profiles[row.string("profileId")]?.string("sourceType") == ProfileSource.WEALTHFOLIO.name)
+            require(row.string("authMode") in setOf("MCP", "REST"))
+            PortableSnapshotExporter.checkedRemoteUrl(row.string("url"))
+        }
+        remoteAccounts.values.forEach { row ->
+            require(row.string("connectionId") in connections)
+            currency(row.string("currency"))
+        }
+        rows.getValue("remote_selection").forEach { row ->
+            require(connections[row.string("connectionId")]?.string("profileId") == row.string("profileId"))
+            require(row.long("generation") >= 0)
+        }
+        rows.getValue("remote_bindings").forEach { row ->
+            val profile = row.string("profileId")
+            val connection = row.string("connectionId")
+            require((profile to row.string("entryId")) in memberships)
+            require(connections[connection]?.string("profileId") == profile)
+        }
+    }
+
+    private fun Map<String, Any?>.string(name: String) = getValue(name) as String
+    private fun Map<String, Any?>.long(name: String) = getValue(name) as Long
+    private fun Map<String, Any?>.real(name: String) = getValue(name) as Double
+
+    private fun writeImages(context: Context, zip: ZipFile, snapshot: Snapshot, manifest: PortableContainer.Manifest): Map<String, File> {
+        val staging = File(context.cacheDir, "portable-images-${UUID.randomUUID()}")
+        check(staging.mkdir())
+        try {
+            val staged = linkedMapOf<String, File>()
+            snapshot.rows.getValue("faces").map { it.string("image") }.distinct().forEach { id ->
+                val entryName = "${PREFIX}images/$id"
+                val info = manifest.files.getValue(entryName)
+                val path = File(staging, id)
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                var size = 0L
+                zip.getInputStream(requireNotNull(zip.getEntry(entryName))).use { input ->
+                    FileOutputStream(path).use { output ->
+                        val buffer = ByteArray(32768)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            size += count
+                            require(size <= info.size)
+                            hash.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                val actualHash = hash.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                require(size == info.size && actualHash == info.sha256) { "Image integrity check failed" }
+                validateImage(path)
+                staged[id] = path
+            }
+            val directory = File(context.filesDir, "card-faces")
+            check(directory.isDirectory || directory.mkdirs())
+            require(directory.canonicalFile.parentFile == context.filesDir.canonicalFile)
+            val files = staged.mapValues { (_, source) ->
+                val target = File.createTempFile("restore-", ".image", directory)
+                source.inputStream().use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output); output.fd.sync() }
+                }
+                target
+            }
+            val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
+            try { Os.fsync(fd) } finally { Os.close(fd) }
+            return files
+        } finally { staging.deleteRecursively() }
+    }
+
+    private fun validateImage(file: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth in 1..32768 && bounds.outHeight in 1..32768)
+        require(bounds.outMimeType in setOf("image/png", "image/jpeg", "image/webp"))
+        var sample = 1
+        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 2_000_000L) sample *= 2
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        }) ?: error("Invalid image")
+        decoded.recycle()
+    }
+}

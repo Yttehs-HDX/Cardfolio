@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
+val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
+require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
 android {
     namespace = "com.cardfolio.app"
     compileSdk = 36
@@ -15,7 +17,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "com.cardfolio.app.SandboxTestRunner"
+        testInstrumentationRunner = if (scopedRestoreTest) "com.cardfolio.app.ScopedRestoreTestRunner" else "com.cardfolio.app.SandboxTestRunner"
     }
     buildFeatures { compose = true }
     buildTypes {

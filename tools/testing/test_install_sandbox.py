@@ -7,6 +7,7 @@ import unittest
 SCRIPT = Path(__file__).resolve().parent / "install-sandbox.sh"
 RUNNER = Path(__file__).resolve().parent / "run-sandbox-tests.sh"
 DEVICE_INSTALLER = Path(__file__).resolve().parent / "install-devicecheck.sh"
+SCOPED_RESTORE = Path(__file__).resolve().parent / "scoped-restore-devicecheck.sh"
 
 
 class SandboxInstallerTest(unittest.TestCase):
@@ -31,6 +32,7 @@ case "$*" in
   pull*) touch "$3";;
   'shell pm list instrumentation') echo "${FAKE_INSTRUMENTATION:-instrumentation:com.cardfolio.app.sandbox.test/com.cardfolio.app.SandboxTestRunner (target=com.cardfolio.app.sandbox)}";;
   'shell am instrument -w com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner') echo 'OK (75 tests)';;
+  'shell am instrument -w -e class com.cardfolio.app.backup.PortableRestorePrototypeTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
 esac
 ''')
         self.write(self.bin / "cmp", '''#!/usr/bin/env bash
@@ -43,7 +45,7 @@ if [[ $2 == badging ]]; then
 else
   if [[ $3 == *devicecheck* ]]; then package=com.cardfolio.app.safetycheck; else package=com.cardfolio.app.sandbox; fi
   echo "android:targetPackage(0x01010021)=\\"$package\\""
-  echo 'android:name(0x01010003)="com.cardfolio.app.SandboxTestRunner"'
+  if [[ ${FAKE_SCOPED_RUNNER:-0} == 1 ]]; then echo 'android:name(0x01010003)="com.cardfolio.app.ScopedRestoreTestRunner"'; else echo 'android:name(0x01010003)="com.cardfolio.app.SandboxTestRunner"'; fi
 fi
 ''')
         self.write(build_tools / "apksigner", '''#!/usr/bin/env bash
@@ -145,6 +147,26 @@ if [[ $3 == *installed.apk && ${BAD_CERT:-0} == 1 ]] || [[ $3 == *androidTest* &
         result = subprocess.run([str(DEVICE_INSTALLER), "9a0b93c5"], env=env, capture_output=True)
         self.assertNotEqual(0, result.returncode)
         self.assertFalse(any(" am instrument " in f" {c} " for c in self.commands()))
+
+    def test_scoped_restore_never_updates_with_mismatched_signer(self):
+        env = dict(self.env, FAKE_QEMU="0", FAKE_SCOPED_RUNNER="1", BAD_CERT="1")
+        result = subprocess.run([str(SCOPED_RESTORE), "9a0b93c5"], env=env, capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse(any(" install " in f" {c} " for c in self.commands()))
+
+    def test_scoped_restore_only_updates_test_packages_and_runs_one_class(self):
+        target = "instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)"
+        env = dict(self.env, FAKE_QEMU="0", FAKE_SCOPED_RUNNER="1", FAKE_INSTRUMENTATION=target)
+        result = subprocess.run([str(SCOPED_RESTORE), "9a0b93c5"], env=env, text=True, capture_output=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        commands = self.commands()
+        installs = [c for c in commands if " install " in f" {c} "]
+        self.assertEqual(2, len(installs))
+        self.assertTrue(all(" -r " in f" {c} " and "devicecheck" in c for c in installs))
+        runs = [c for c in commands if " am instrument " in f" {c} "]
+        self.assertEqual(1, len(runs))
+        self.assertIn("com.cardfolio.app.backup.PortableRestorePrototypeTest", runs[0])
+        self.assertFalse(any("uninstall" in c or "pm clear" in c for c in commands))
 
 
 if __name__ == "__main__":

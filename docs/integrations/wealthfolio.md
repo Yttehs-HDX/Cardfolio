@@ -25,6 +25,8 @@
 | 信用卡账户欠款 | Unsupported (MCP v3.12.0) | 信用卡不支持持仓；净值分项没有账户 ID，不得按名称匹配。 |
 | MCP Profile 列表 | Unsupported (MCP v3.12.0) | 需要用户手动提供 Profile ID；服务器根据 Header 选择 Profile 的独立运行环境。 |
 | REST 只读令牌 | Unsupported (v3.12.0) | REST 密码会话具有普通账户权限，MCP 只读令牌不能替代此会话。 |
+| REST Profile 与账户 | Supported (v3.12.0) | 密码会话可列出 Profile 并解锁指定 ID，账户列表不受 MCP 50 条限制。客户端限制单个响应为 2 MB。 |
+| REST 投资市值 | Supported (v3.12.0) | 仅接受 `complete` 且账户币种一致的 `investmentMarketValue`，该字段不含现金。 |
 | 目标服务器当前版本及当前令牌权限 | Unverified | 本轮仅验证 HTTPS 端点可达；未使用此前暴露的临时令牌。 |
 
 - `get_accounts` 只接受显示模式参数，服务端从活动且未归档的账户取前 50 条，返回 `id`、`name`、`accountType`、`currency`、`isActive` 等字段。没有分页或按 ID 查询参数。[源码](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/crates/agent-tools/src/tools/accounts.rs)
@@ -40,7 +42,7 @@
 
 ## 当前进度
 
-已接入 MCP 连接设置、Keystore 加密凭据、Remote Profile、Room v9 缓存、刷新和本地卡面绑定。一个本地 Profile 可以在多个手动配置的服务器和远程 Profile 间切换，每个远程上下文拥有独立连接 ID、缓存和绑定。连接失败时保留上次成功的缓存，并区分认证失败和其他刷新失败。账户缓存显示各自的读取时间，截断刷新保留未返回的账户并标记为旧缓存，不以连接的最近刷新时间冒充账户读取时间。删除对应本地 Profile 会删除其连接、缓存与加密凭据。REST 客户端已实现，但当前 UI 只支持 MCP。MCP 无 Profile 枚举或身份回显，添加远程 Profile 时需要填写并核对远程 Profile ID。尚未实现从 REST 自动选择 Profile、投资市值或信用卡负债。
+已接入 REST 与 MCP 连接设置、Keystore 加密凭据、Remote Profile、Room v10 缓存、刷新和本地卡面绑定。REST 发现服务器返回的 Profile，解锁时检查返回的 Profile ID，并通过独立会话读取完整账户列表及可用估值。REST 密码会话具有普通权限；应用只调用读取及必要的登录、解锁接口。实例密码和可选 Profile 密码或恢复码以 Keystore 加密保存，不保存会话 Cookie。一个本地 Profile 可以在多个服务器和远程 Profile 间切换，每个远程上下文拥有独立连接 ID、缓存和绑定。连接失败时保留上次成功的缓存；MCP 无 Profile 枚举或身份回显，需填写并核对 ID。信用卡欠款仍不可用。
 
 旧 MCP 结果被映射为单页：`nextCursor` 为空，`truncated` 时标为不完整并保留 `originalCount`。截断标记与总数矛盾时拒绝响应并保留缓存。账户绑定页面只搜索本地已加载数据，不提供虚假的下一页按钮。客户端包含独立的游标分页状态机；由于 v3.12.0 没有可用的分页接口，真实多页请求和分页游标的跨进程恢复尚未接入。上游改进建议见 [分页提案](wealthfolio-pagination-proposal.md)。
 
@@ -52,6 +54,8 @@
 
 Phase 3.3 的调试构建通过 61 项单元测试和 66 项模拟器仪器测试，并在独立的模拟器测试之间执行强制停止，验证远程选择、缓存和绑定恢复。最终 APK 已在 PJF110 安装并启动。本轮没有可用的只读令牌，未重新确认目标服务器版本或执行真实账户联调。
 
+REST 接入的模拟器构建通过 73 项单元测试和 70 项仪器测试，并在强制停止后验证合成连接、加密测试凭据与映射恢复。PJF110 的 18 项合成数据测试通过，但 Gradle 测试结束后卸载了应用，导致设备上的本地数据丢失；应用随后已重新安装。Gradle 仪器测试现限制为模拟器。本轮未获取真实服务器凭据，REST 真机联调和目标服务器当前版本仍未验证。
+
 缓存金额不进入 Manual 账本。显示卡面金额时按账户币种精度进行 HALF_EVEN 舍入，原始服务器数值以十进制文本保存在缓存。远程 Profile 与本地 Profile 一对一持有连接；重认证使用新令牌先验证，再替换凭据。
 
-账户页将本次会话的成功刷新与之前保存的缓存区分开，并分别显示认证失败和其他刷新失败。卡面标注缓存及账户最后读取时间。投资账户可展示其原币现金头寸，但会同时提示资产市值暂不支持；信用卡欠款也显示暂不支持。MCP 不返回可独立验证 Profile 身份的回显，客户端明确提示用户核对 ID。
+账户页将本次会话的成功刷新与之前保存的缓存区分开，并分别显示认证失败和其他刷新失败。卡面标注缓存及账户最后读取时间。REST 投资市值取服务端最近完整估值的 `investmentMarketValue`，不含现金；估值计算时间与 Cardfolio 读取时间分开展示。MCP 投资账户仅展示原币现金头寸，信用卡欠款显示暂不支持。MCP 不返回 Profile 身份回显，客户端提示用户核对 ID。

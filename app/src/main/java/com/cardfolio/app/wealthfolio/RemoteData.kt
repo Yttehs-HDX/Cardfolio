@@ -6,7 +6,7 @@ import com.cardfolio.app.ProfileEntry
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "remote_connections", foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE)], indices = [Index("profileId"), Index(value = ["profileId", "id"], unique = true)])
-data class RemoteConnectionEntity(@PrimaryKey val id: String, val profileId: String, val url: String, val remoteProfileId: String, val skipTls: Boolean, val syncedAt: Long?, val truncated: Boolean, val lastFailure: String? = null, val originalCount: Int? = null)
+data class RemoteConnectionEntity(@PrimaryKey val id: String, val profileId: String, val url: String, val remoteProfileId: String, val skipTls: Boolean, val syncedAt: Long?, val truncated: Boolean, val lastFailure: String? = null, val originalCount: Int? = null, @ColumnInfo(defaultValue = "'MCP'") val authMode: String = "MCP", val displayName: String? = null)
 
 @Entity(tableName = "remote_selection", foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = RemoteConnectionEntity::class, parentColumns = ["profileId", "id"], childColumns = ["profileId", "connectionId"], onDelete = ForeignKey.CASCADE)], indices = [Index("connectionId"), Index(value = ["profileId", "connectionId"])])
 data class RemoteSelectionEntity(@PrimaryKey val profileId: String, val connectionId: String, val generation: Long)

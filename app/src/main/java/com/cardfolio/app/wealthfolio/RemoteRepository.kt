@@ -10,13 +10,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 
 class RemoteRepository(private val context: Context, private val db: WalletDatabase,
     private val readAccounts: suspend (String, String, String, Boolean) -> McpAccounts = { url, profile, token, skipTls ->
         WealthfolioMcpClient(url, profile, token, skipTls).accounts()
+    }, private val readRestAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
+        WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
     }) {
     private val dao = db.remoteDao()
     private val secrets = SecretStore(context)
+    private fun restSecret(password: String, proof: String?) = JsonObject().apply {
+        addProperty("password", password); if (!proof.isNullOrEmpty()) addProperty("proof", proof)
+    }.toString()
+    private suspend fun read(connection: RemoteConnectionEntity, credential: String): McpAccounts = when (connection.authMode) {
+        "MCP" -> readAccounts(connection.url, connection.remoteProfileId, credential, connection.skipTls)
+        "REST" -> {
+            val secret = try { JsonParser.parseString(credential).asJsonObject } catch (_: Exception) { throw WealthfolioException(WealthfolioException.Reason.AUTH) }
+            val password = secret.get("password")?.takeUnless { it.isJsonNull }?.asString ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
+            val proof = secret.get("proof")?.takeUnless { it.isJsonNull }?.asString
+            val accounts = readRestAccounts(connection.url, connection.remoteProfileId, password, proof, connection.skipTls)
+            McpAccounts(accounts, false, "REST", accounts.size)
+        }
+        else -> throw WealthfolioException(WealthfolioException.Reason.INCOMPATIBLE)
+    }
+    suspend fun discoverProfiles(url: String, password: String, skipTls: Boolean): List<RemoteProfile> =
+        WealthfolioClient.create(url, skipTls).profiles(password)
     suspend fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean): String = withContext(Dispatchers.IO) {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { "请输入有效的卡包名称" }
@@ -36,12 +56,35 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         } catch (e: Throwable) { secrets.delete(connectionId); throw e }
         localProfileId
     }
+    suspend fun createRest(name: String, url: String, remoteProfile: RemoteProfile, password: String, proof: String?, skipTls: Boolean): String = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { "请输入有效的卡包名称" }
+        require(password.isNotEmpty()) { "请输入服务器密码" }
+        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException("远程 Profile ID 无效") }
+        val localId = UUID.randomUUID().toString(); val connectionId = UUID.randomUUID().toString()
+        val connection = RemoteConnectionEntity(connectionId, localId, url.trim(), remoteId, skipTls, null, false, authMode = "REST", displayName = remoteProfile.name)
+        val credential = restSecret(password, proof)
+        val result = read(connection, credential)
+        secrets.save(connectionId, credential)
+        try {
+            db.withTransaction {
+                db.walletDao().insertProfile(Profile(localId, cleanName, sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+                dao.insertConnection(connection)
+                val page = result.asAccountPage()
+                check(dao.replaceCache(connection, result.entities(connectionId), System.currentTimeMillis(), !page.isComplete, originalCount = page.originalCount))
+            }
+        } catch (e: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable) { if (dao.connectionById(localId, connectionId) == null) secrets.delete(connectionId) }
+            throw e
+        }
+        localId
+    }
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.IO) {
         val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
         val connection = selected.connection
         val result = try {
             val token = secrets.load(connection.id) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
-            readAccounts(connection.url, connection.remoteProfileId, token, connection.skipTls)
+            read(connection, token)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -60,13 +103,28 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
         val connection = selected.connection
         require(token.isNotBlank()) { "请输入令牌" }
-        val result = readAccounts(connection.url, connection.remoteProfileId, token, connection.skipTls)
+        require(connection.authMode == "MCP") { "该连接使用 REST 密码" }
+        val result = read(connection, token)
         db.withTransaction {
             val now = dao.selected(profileId)
             if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
             secrets.save(connection.id, token)
             val page = result.asAccountPage()
             dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount)
+        }
+    }
+    suspend fun reauthenticateRest(profileId: String, password: String, proof: String?) = withContext(Dispatchers.IO) {
+        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val connection = selected.connection
+        require(connection.authMode == "REST" && password.isNotBlank()) { "请输入服务器密码" }
+        val credential = restSecret(password, proof)
+        val result = read(connection, credential)
+        db.withTransaction {
+            val now = dao.selected(profileId)
+            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+            secrets.save(connection.id, credential)
+            val page = result.asAccountPage()
+            check(dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount))
         }
     }
     suspend fun select(profileId: String, connectionId: String) = db.withTransaction {
@@ -97,7 +155,33 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
                 val now = dao.selected(profileId)
                 if (now?.connection?.id != origin.id || now.generation != selected.generation) throw CancellationException("连接已更改")
                 val ids = dao.listConnectionIds(profileId)
-                require(ids.none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId } == true }) { "该远程 Profile 已添加" }
+                require(ids.none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "MCP" } == true }) { "该远程 Profile 已添加" }
+                dao.insertConnection(connection)
+                check(dao.selectConnection(profileId, id))
+                val page = result.asAccountPage()
+                check(dao.replaceCache(connection, result.entities(id), System.currentTimeMillis(), !page.isComplete, originalCount = page.originalCount))
+            }
+        } catch (e: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable) { if (dao.connectionById(profileId, id) == null) secrets.delete(id) }
+            throw e
+        }
+        id
+    }
+    suspend fun addRestProfile(profileId: String, url: String, remoteProfile: RemoteProfile, password: String, proof: String?, skipTls: Boolean): String = withContext(Dispatchers.IO) {
+        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val serverUrl = url.trim()
+        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException("远程 Profile ID 无效") }
+        require(password.isNotEmpty()) { "请输入服务器密码" }
+        val id = UUID.randomUUID().toString()
+        val connection = RemoteConnectionEntity(id, profileId, serverUrl, remoteId, skipTls, null, false, authMode = "REST", displayName = remoteProfile.name)
+        val credential = restSecret(password, proof)
+        val result = read(connection, credential)
+        secrets.save(id, credential)
+        try {
+            db.withTransaction {
+                val now = dao.selected(profileId)
+                if (now?.connection?.id != selected.connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+                require(dao.listConnectionIds(profileId).none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "REST" } == true }) { "该 REST Profile 已添加" }
                 dao.insertConnection(connection)
                 check(dao.selectConnection(profileId, id))
                 val page = result.asAccountPage()

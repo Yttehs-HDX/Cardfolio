@@ -45,7 +45,7 @@ class AccountMigrationV4Test {
         helper.writableDatabase
         helper.close()
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, name)
-            .addMigrations(WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9).build()
+            .addMigrations(WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).build()
         try {
             val cards = db.walletDao().cards("p").first()
             assertEquals(listOf("e"), cards.map { it.entry.id })

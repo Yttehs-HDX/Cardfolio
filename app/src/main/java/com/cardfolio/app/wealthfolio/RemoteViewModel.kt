@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9).enableMultiInstanceInvalidation().build()
+        .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).enableMultiInstanceInvalidation().build()
     private val repo = RemoteRepository(app, db)
     private val _busy = MutableStateFlow(false); val busy = _busy.asStateFlow()
     private val _refreshing = MutableStateFlow(false); val refreshing = _refreshing.asStateFlow()
@@ -22,12 +22,23 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val _refreshedProfile = MutableStateFlow<String?>(null); val refreshedProfile = _refreshedProfile.asStateFlow()
     private val _createdProfile = MutableStateFlow<String?>(null); val createdProfile = _createdProfile.asStateFlow()
     private val _addedConnection = MutableStateFlow<String?>(null); val addedConnection = _addedConnection.asStateFlow()
+    private val _restProfiles = MutableStateFlow<List<RemoteProfile>>(emptyList()); val restProfiles = _restProfiles.asStateFlow()
+    private val _restProfilesLoaded = MutableStateFlow(false); val restProfilesLoaded = _restProfilesLoaded.asStateFlow()
     fun connection(profileId: String) = db.remoteDao().observeConnection(profileId)
     fun connections(profileId: String) = db.remoteDao().observeConnections(profileId)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun accounts(profileId: String) = connection(profileId).flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
     fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) = action {
         _createdProfile.value = repo.create(name, url, remoteProfileId, token, skipTls)
+    }
+    fun discoverRestProfiles(url: String, password: String, skipTls: Boolean) = action {
+        _restProfiles.value = emptyList(); _restProfilesLoaded.value = false
+        _restProfiles.value = repo.discoverProfiles(url, password, skipTls)
+        _restProfilesLoaded.value = true
+    }
+    fun clearRestProfiles() { _restProfiles.value = emptyList(); _restProfilesLoaded.value = false }
+    fun createRest(name: String, url: String, profile: RemoteProfile, password: String, proof: String?, skipTls: Boolean) = action {
+        _createdProfile.value = repo.createRest(name, url, profile, password, proof, skipTls)
     }
     fun refresh(profileId: String) {
         if (_busy.value || _refreshing.value) return
@@ -40,11 +51,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun reauthenticate(profileId: String, token: String) { refreshJob?.cancel(); action { repo.reauthenticate(profileId, token) } }
+    fun reauthenticateRest(profileId: String, password: String, proof: String?) { refreshJob?.cancel(); action { repo.reauthenticateRest(profileId, password, proof) } }
     fun select(profileId: String, connectionId: String) { refreshJob?.cancel(); action { repo.select(profileId, connectionId); _refreshedProfile.value = null } }
     fun deleteConnection(profileId: String, connectionId: String) { refreshJob?.cancel(); action { repo.deleteConnection(profileId, connectionId); _refreshedProfile.value = null } }
     fun addRemoteProfile(profileId: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) {
         refreshJob?.cancel()
         action { val id = repo.addRemoteProfile(profileId, url, remoteProfileId, token, skipTls); _refreshedProfile.value = null; _addedConnection.value = id }
+    }
+    fun addRestProfile(profileId: String, url: String, profile: RemoteProfile, password: String, proof: String?, skipTls: Boolean) {
+        refreshJob?.cancel()
+        action { val id = repo.addRestProfile(profileId, url, profile, password, proof, skipTls); _refreshedProfile.value = null; _addedConnection.value = id }
     }
     fun consumeCreatedProfile() { _createdProfile.value = null }
     fun consumeAddedConnection() { _addedConnection.value = null }

@@ -169,10 +169,10 @@ class RemoteDataTest {
             remote.insertConnection(first); store.save(originalId, "synthetic-first")
             remote.replaceCache(first, listOf(RemoteAccountEntity(originalId, "same", "First", "USD", "CASH", "10", "现金余额", null)), 100, false)
             val remoteId = "11111111-1111-4111-8111-111111111111"
-            val repo = RemoteRepository(context, db) { url, profile, token, skip ->
+            val repo = RemoteRepository(context, db, readAccounts = { url, profile, token, skip ->
                 assertEquals("https://two.invalid", url); assertEquals(remoteId, profile); assertEquals("synthetic-second", token); assertFalse(skip)
                 McpAccounts(listOf(RemoteAccount("same", "Second", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, null)), true, "3.12.0", 51)
-            }
+            })
             repo.bind("p", "e", "same")
             repo.addRemoteProfile("p", "https://two.invalid", remoteId, "synthetic-second", false)
             val selected = remote.connection("p")!!
@@ -198,7 +198,7 @@ class RemoteDataTest {
             remote.insertConnection(a); remote.insertConnection(b); store.save(firstId, "synthetic")
             remote.replaceCache(a, listOf(RemoteAccountEntity(firstId, "same", "A", "USD", "CASH", "10", "现金余额", null)), 100, false)
             val started = CompletableDeferred<Unit>(); val response = CompletableDeferred<McpAccounts>()
-            val repo = RemoteRepository(context, db) { _, _, _, _ -> started.complete(Unit); response.await() }
+            val repo = RemoteRepository(context, db, readAccounts = { _, _, _, _ -> started.complete(Unit); response.await() })
             val oldRequest = async { try { repo.refresh("p"); false } catch (_: CancellationException) { true } }
             started.await()
             repo.select("p", secondId); repo.select("p", firstId)
@@ -207,6 +207,61 @@ class RemoteDataTest {
             assertEquals("10", remote.observeAccounts(firstId).first().single().value)
             assertEquals(100L, remote.connection("p")!!.syncedAt)
         } finally { store.delete(firstId); store.delete(secondId) }
+    }
+
+    @Test fun restProfileKeepsAllAccountsEncryptedCredentialsAndCacheOnAuthFailure() = runBlocking {
+        val remote = db.remoteDao(); val wallet = db.walletDao(); val store = SecretStore(context)
+        val remoteId = "11111111-1111-4111-8111-111111111111"
+        var rejectAuth = false
+        val repo = RemoteRepository(context, db, readRestAccounts = { url, profile, password, proof, skipTls ->
+            assertEquals("https://example.invalid", url); assertEquals(remoteId, profile)
+            assertEquals("synthetic-password", password); assertEquals("synthetic-proof", proof); assertFalse(skipTls)
+            if (rejectAuth) throw WealthfolioException(WealthfolioException.Reason.AUTH)
+            (1..120).map { RemoteAccount("account-$it", "Account $it", "USD", "CASH", java.math.BigDecimal("12.34"), "现金余额", "2026-01-01T00:00:00Z", "complete") }
+        })
+        var localId: String? = null
+        try {
+            localId = repo.createRest("REST test", "https://example.invalid", RemoteProfile(remoteId, "Remote", true), "synthetic-password", "synthetic-proof", false)
+            val connection = remote.connection(localId)!!
+            assertEquals("REST", connection.authMode); assertEquals(remoteId, connection.remoteProfileId)
+            assertEquals(120, remote.observeAccounts(connection.id).first().size)
+            assertFalse(connection.truncated)
+            val ciphertext = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE).getString(connection.id, "")!!
+            assertFalse(ciphertext.contains("synthetic-password")); assertFalse(ciphertext.contains("synthetic-proof"))
+            wallet.save(CardFace("rest-face", "/missing").toEntity(), WalletEntry("rest-entry", "rest-face", "Card", "", "").toEntity(), true, localId)
+            repo.bind(localId, "rest-entry", "account-120")
+            rejectAuth = true
+            try { repo.refresh(localId); fail("expected auth failure") } catch (e: WealthfolioException) { assertEquals(WealthfolioException.Reason.AUTH, e.reason) }
+            assertEquals(120, remote.observeAccounts(connection.id).first().size)
+            assertEquals("account-120", remote.observeBinding(localId, "rest-entry").first()!!.accountId)
+            assertEquals("AUTH", remote.connection(localId)!!.lastFailure)
+        } finally {
+            localId?.let { id -> remote.listConnectionIds(id).forEach(store::delete); wallet.deleteProfile(id); wallet.deleteEntry("rest-entry"); wallet.deleteUnusedFace("rest-face") }
+        }
+    }
+
+    @Test fun addingRestConnectionPreservesExistingMcpMapping() = runBlocking {
+        val remote = db.remoteDao(); val wallet = db.walletDao(); val store = SecretStore(context)
+        val mcpId = "mcp-${System.nanoTime()}"; val profileId = "11111111-1111-4111-8111-111111111111"
+        try {
+            wallet.insertProfile(Profile("p", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            wallet.save(CardFace("f", "/missing").toEntity(), WalletEntry("e", "f", "Card", "", "").toEntity(), true, "p")
+            val mcp = RemoteConnectionEntity(mcpId, "p", "https://example.invalid", profileId, false, null, false)
+            remote.insertConnection(mcp); store.save(mcpId, "synthetic-token")
+            remote.replaceCache(mcp, listOf(RemoteAccountEntity(mcpId, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            repo.bind("p", "e", "same")
+            val restId = repo.addRestProfile("p", "https://example.invalid", RemoteProfile(profileId, "Remote", false), "synthetic-password", null, false)
+            assertEquals("REST", remote.connection("p")!!.authMode)
+            assertNull(remote.observeBinding("p", "e").first())
+            repo.bind("p", "e", "same")
+            assertEquals("20", remote.observeAccounts(restId).first().single().value)
+            repo.select("p", mcpId)
+            assertEquals(mcpId, remote.observeBinding("p", "e").first()!!.connectionId)
+            assertEquals("10", remote.observeAccounts(mcpId).first().single().value)
+        } finally { remote.listConnectionIds("p").forEach(store::delete) }
     }
 
     @Test fun truncatedRefreshRetainsMissingAccountsBindingsAndTheirOriginalReadTime() = runBlocking {

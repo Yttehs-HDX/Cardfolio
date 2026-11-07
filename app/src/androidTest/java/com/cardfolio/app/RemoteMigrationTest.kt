@@ -72,4 +72,28 @@ class RemoteMigrationTest {
             db.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
         }
     }
+
+    @Test fun versionNineKeepsMcpConnectionSelectionBindingAndCache() {
+        val name = "remote-migration-nine"
+        helper.createDatabase(name, 9).apply {
+            execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES ('p','Remote','Stack','WEALTHFOLIO')")
+            execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner) VALUES ('f','/missing','Crop',1.5,16)")
+            execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES ('e','f','Card','','')")
+            execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES ('p','e',0,1,1)")
+            execSQL("INSERT INTO remote_connections(id,profileId,url,remoteProfileId,skipTls,syncedAt,truncated,lastFailure,originalCount) VALUES ('c','p','https://example.invalid','rp',0,123,1,NULL,51)")
+            execSQL("INSERT INTO remote_selection(profileId,connectionId,generation) VALUES ('p','c',2)")
+            execSQL("INSERT INTO remote_accounts(connectionId,accountId,name,currency,type,value,valueType,updatedAt,cachedAt,stale) VALUES ('c','a','Cash','USD','CASH','12.34','现金余额',NULL,123,1)")
+            execSQL("INSERT INTO remote_bindings(profileId,entryId,connectionId,accountId) VALUES ('p','e','c','a')")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 10, true, WalletDatabase.MIGRATION_9_10).use { db ->
+            db.query("SELECT c.authMode,c.displayName,c.remoteProfileId,c.originalCount,s.generation FROM remote_connections c JOIN remote_selection s ON s.connectionId=c.id WHERE s.profileId='p'").use {
+                check(it.moveToFirst()); assertEquals("MCP", it.getString(0)); check(it.isNull(1)); assertEquals("rp", it.getString(2)); assertEquals(51, it.getInt(3)); assertEquals(2L, it.getLong(4))
+            }
+            db.query("SELECT a.value,a.cachedAt,b.accountId FROM remote_accounts a JOIN remote_bindings b ON b.connectionId=a.connectionId AND b.accountId=a.accountId WHERE b.profileId='p' AND b.entryId='e'").use {
+                check(it.moveToFirst()); assertEquals("12.34", it.getString(0)); assertEquals(123L, it.getLong(1)); assertEquals("a", it.getString(2))
+            }
+            db.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
+        }
+    }
 }

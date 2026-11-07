@@ -8,6 +8,7 @@ import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.wealthfolio.RemoteAccountEntity
 import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
 import com.cardfolio.app.wealthfolio.RemoteRepository
+import com.cardfolio.app.wealthfolio.SecretStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -37,19 +38,30 @@ class RemoteSelectionProcessTest {
             db.remoteDao().selectConnection("p", "b")
             db.remoteDao().replaceCache(b, listOf(RemoteAccountEntity("b", "same", "Second", "USD", "CASH", "20", "现金余额", null)), 200, true, originalCount = 51)
             RemoteRepository(context, db).bind("p", "e", "same")
+            val rest = RemoteConnectionEntity("process-rest", "p", "https://example.invalid", "remote-rest", false, null, false, authMode = "REST", displayName = "REST test")
+            db.remoteDao().insertConnection(rest)
+            db.remoteDao().selectConnection("p", rest.id)
+            db.remoteDao().replaceCache(rest, listOf(RemoteAccountEntity(rest.id, "same", "REST account", "USD", "CASH", "30", "现金余额", null)), 300, false)
+            RemoteRepository(context, db).bind("p", "e", "same")
+            SecretStore(context).save(rest.id, "synthetic-rest-credential")
         } finally { db.close() }
     }
 
     @Test fun test02Restore() = runBlocking {
         val db = open()
         try {
-            assertEquals("b", db.remoteDao().connection("p")!!.id)
+            assertEquals("process-rest", db.remoteDao().connection("p")!!.id)
+            assertEquals("REST", db.remoteDao().connection("p")!!.authMode)
+            assertEquals("process-rest", db.remoteDao().observeBinding("p", "e").first()!!.connectionId)
+            assertEquals("30", db.remoteDao().observeAccounts("process-rest").first().single().value)
+            assertEquals("synthetic-rest-credential", SecretStore(context).load("process-rest"))
+            db.remoteDao().selectConnection("p", "b")
             assertEquals(51, db.remoteDao().connection("p")!!.originalCount)
             assertEquals("b", db.remoteDao().observeBinding("p", "e").first()!!.connectionId)
             assertEquals("20", db.remoteDao().observeAccounts("b").first().single().value)
             db.remoteDao().selectConnection("p", "a")
             assertEquals("a", db.remoteDao().observeBinding("p", "e").first()!!.connectionId)
             assertEquals("10", db.remoteDao().observeAccounts("a").first().single().value)
-        } finally { db.close(); context.deleteDatabase(name) }
+        } finally { db.close(); context.deleteDatabase(name); SecretStore(context).delete("process-rest") }
     }
 }

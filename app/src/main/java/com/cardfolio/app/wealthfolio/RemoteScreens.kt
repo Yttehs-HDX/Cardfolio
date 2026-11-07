@@ -22,22 +22,42 @@ import com.cardfolio.app.WalletViewModel
     var url by rememberSaveable { mutableStateOf("") }
     var remoteProfileId by rememberSaveable { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
+    var restMode by rememberSaveable { mutableStateOf(true) }
+    var password by remember { mutableStateOf("") }
+    var proof by remember { mutableStateOf("") }
+    var selectedProfileId by rememberSaveable { mutableStateOf("") }
     var skipTls by rememberSaveable { mutableStateOf(false) }
     val busy by vm.busy.collectAsStateWithLifecycle(); val error by vm.error.collectAsStateWithLifecycle()
+    val restProfiles by vm.restProfiles.collectAsStateWithLifecycle()
+    val restProfilesLoaded by vm.restProfilesLoaded.collectAsStateWithLifecycle()
+    val selectedRestProfile = restProfiles.firstOrNull { it.id == selectedProfileId }
     val createdProfile by vm.createdProfile.collectAsStateWithLifecycle()
-    LaunchedEffect(createdProfile) { createdProfile?.let { id -> token = ""; complete(id); vm.consumeCreatedProfile() } }
+    LaunchedEffect(createdProfile) { createdProfile?.let { id -> token = ""; password = ""; proof = ""; vm.clearRestProfiles(); complete(id); vm.consumeCreatedProfile() } }
     BackHandler { if (!busy) back() }
     Scaffold(topBar = { TopAppBar(title = { Text("添加 Wealthfolio") }, navigationIcon = { TextButton(onClick = back, enabled = !busy) { Text("返回") } }) }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("使用官方 MCP 的只读令牌。Profile ID 可从服务器管理界面获取；账户由服务端列出。")
-            Text("远程 Profile 身份未验证：MCP 响应不回显身份，请核对所填 ID。")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(restMode, onClick = { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" })
+                RadioButton(!restMode, onClick = { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" })
+            }
+            Text(if (restMode) "REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。" else "使用官方 MCP 的只读令牌。MCP 不回显 Profile 身份，请核对所填 ID。")
             OutlinedTextField(name, { name = it }, label = { Text("卡包名称") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(url, { url = it }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(remoteProfileId, { remoteProfileId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(token, { token = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skipTls, { skipTls = it }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
+            OutlinedTextField(url, { url = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
+            if (restMode) {
+                OutlinedTextField(password, { password = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text("服务器密码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                Button(enabled = !busy && url.isNotBlank() && password.isNotEmpty(), onClick = { vm.discoverRestProfiles(url, password, skipTls) }) { Text("获取远程 Profile") }
+                if (restProfilesLoaded && restProfiles.isEmpty()) Text("没有可访问的远程 Profile。")
+                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { selectedProfileId = item.id; proof = "" }) { Text(item.name + (if (item.locked) " · 已锁定" else "") + (if (item.id == selectedProfileId) " ✓" else "")) } }
+                if (selectedRestProfile?.locked == true) OutlinedTextField(proof, { proof = it }, label = { Text("Profile 密码或恢复码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            } else {
+                OutlinedTextField(remoteProfileId, { remoteProfileId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
+                OutlinedTextField(token, { token = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skipTls, { skipTls = it; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
             if (skipTls) Text("服务器身份不会被验证，请仅在可信网络使用。", color = MaterialTheme.colorScheme.error)
-            Button(enabled = !busy && name.isNotBlank() && url.isNotBlank() && remoteProfileId.isNotBlank() && token.isNotBlank(), onClick = { vm.create(name, url, remoteProfileId, token, skipTls) }) { Text(if (busy) "正在连接…" else "测试连接并保存") }
+            Button(enabled = !busy && name.isNotBlank() && url.isNotBlank() && if (restMode) selectedRestProfile != null && password.isNotEmpty() && (selectedRestProfile.locked.not() || proof.isNotEmpty()) else remoteProfileId.isNotBlank() && token.isNotBlank(), onClick = {
+                if (restMode) selectedRestProfile?.let { vm.createRest(name, url, it, password, proof.ifEmpty { null }, skipTls) } else vm.create(name, url, remoteProfileId, token, skipTls)
+            }) { Text(if (busy) "正在连接…" else "测试连接并保存") }
         }
     }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("连接失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
@@ -61,8 +81,16 @@ import com.cardfolio.app.WalletViewModel
     var newUrl by rememberSaveable { mutableStateOf("") }
     var newSkipTls by rememberSaveable { mutableStateOf(false) }
     var newToken by remember { mutableStateOf("") }
+    var newRestMode by rememberSaveable { mutableStateOf(true) }
+    var newPassword by remember { mutableStateOf("") }
+    var newProof by remember { mutableStateOf("") }
+    var newSelectedProfile by rememberSaveable { mutableStateOf("") }
+    var reauthProof by remember { mutableStateOf("") }
+    val restProfiles by vm.restProfiles.collectAsStateWithLifecycle()
+    val restProfilesLoaded by vm.restProfilesLoaded.collectAsStateWithLifecycle()
+    val selectedRestProfile = restProfiles.firstOrNull { it.id == newSelectedProfile }
     LaunchedEffect(addedConnection) {
-        addedConnection?.let { id -> pendingSelection = id; newToken = ""; addProfile = false; vm.consumeAddedConnection() }
+        addedConnection?.let { id -> pendingSelection = id; newToken = ""; newPassword = ""; newProof = ""; vm.clearRestProfiles(); addProfile = false; vm.consumeAddedConnection() }
     }
     LaunchedEffect(connection?.id, busy, error) {
         if (pendingSelection != null && (connection?.id == pendingSelection || (!busy && error != null))) pendingSelection = null
@@ -73,7 +101,8 @@ import com.cardfolio.app.WalletViewModel
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (pendingSelection != null) "正在切换远程 Profile…" else connection?.url.orEmpty())
             if (pendingSelection == null) Text(connection?.remoteProfileId?.let { "远程 Profile ID：$it" }.orEmpty())
-            Text("远程 Profile 身份未验证：服务器没有返回身份确认，请核对 ID。")
+            if (pendingSelection == null && connection?.authMode == "REST") connection?.displayName?.let { Text("远程 Profile：$it") }
+            Text(if (connection?.authMode == "REST" && connection?.skipTls == true) "REST 解锁响应的 Profile ID 已匹配；TLS 未验证服务器身份。" else if (connection?.authMode == "REST") "REST Profile 身份已通过服务器解锁响应验证。" else "远程 Profile 身份未验证：服务器没有返回身份确认，请核对 ID。")
             Text(connection?.syncedAt?.let { "上次同步：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "尚未同步")
             connection?.lastFailure?.let { Text(if (it == "AUTH") "认证失败，显示上次缓存" else "刷新失败，显示上次缓存", color = MaterialTheme.colorScheme.error) }
             if (connection != null && connection?.lastFailure == null) Text(if (refreshedProfile == profileId) "本次读取成功" else "显示上次缓存")
@@ -86,44 +115,59 @@ import com.cardfolio.app.WalletViewModel
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                     Text(account.name, style = MaterialTheme.typography.titleMedium)
                     Text("${account.type} · ${account.currency}")
-                    Text(if (hideBalances) "余额已隐藏" else if (account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY", "CREDIT_CARD")) "${account.valueType ?: "账户价值"}暂不支持" else if (account.value == null) "${account.valueType ?: "余额"}不可用" else "${account.valueType}: ${account.value} ${account.currency}")
-                    if (account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account.value != null) Text("资产市值暂不支持")
+                    Text(if (hideBalances) "余额已隐藏" else if (account.value == null && account.type == "CREDIT_CARD") "当前欠款暂不支持" else if (account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST") "资产市值暂不支持" else if (account.value == null) "${account.valueType ?: "余额"}不可用" else "${account.valueType}: ${account.value} ${account.currency}")
+                    if (connection?.authMode != "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account.value != null) Text("资产市值暂不支持")
                     if (account.stale) Text("未在本次结果中，显示缓存")
                     account.cachedAt?.let { Text("账户读取：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))) }
-                    account.updatedAt?.let { Text("数据时间：$it") }
+                    account.updatedAt?.let { Text("估值计算时间：$it") }
                 } }
             }
         }
     }
     if (chooseProfile) AlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text("选择远程 Profile") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Profile 身份未由 MCP 响应验证。切换后使用各自的缓存和卡面绑定。")
+            Text("REST Profile 在解锁时验证身份；MCP 不回显身份。切换后使用各自的缓存和卡面绑定。")
             connections.forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(modifier = Modifier.weight(1f), enabled = !busy && item.id != connection?.id, onClick = { pendingSelection = item.id; vm.select(profileId, item.id); chooseProfile = false }) {
-                        Text(item.url + "\n" + item.remoteProfileId + if (item.id == connection?.id) " ✓" else "")
+                        Text(item.url + "\n" + item.remoteProfileId + (if (item.authMode == "REST") " · REST · ${item.displayName.orEmpty()}" else "") + if (item.id == connection?.id) " ✓" else "")
                     }
                     if (connections.size > 1) TextButton(enabled = !busy, onClick = { deletingConnection = item }) { Text("删除") }
                 }
             }
         }
-    }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newToken = ""; newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; addProfile = true }) { Text("添加远程 Profile") } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text("关闭") } })
+    }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newToken = ""; newPassword = ""; newProof = ""; newSelectedProfile = ""; vm.clearRestProfiles(); newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; newRestMode = true; addProfile = true }) { Text("添加远程 Profile") } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text("关闭") } })
     deletingConnection?.let { item -> AlertDialog(onDismissRequest = { deletingConnection = null }, title = { Text("删除远程连接？") }, text = { Text("将删除此连接的本地凭据、缓存和卡面绑定，不会修改远程账户。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (item.id == connection?.id) pendingSelection = connections.firstOrNull { it.id != item.id }?.id; vm.deleteConnection(profileId, item.id); deletingConnection = null; chooseProfile = false }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deletingConnection = null }) { Text("取消") } }) }
     if (addProfile) AlertDialog(onDismissRequest = { if (!busy) { addProfile = false; newToken = "" } }, title = { Text("添加远程 Profile") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("填写服务器、Profile ID 和对应只读令牌；MCP 不回显身份，请自行核对。")
-            OutlinedTextField(newUrl, { newUrl = it }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(remoteId, { remoteId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(newToken, { newToken = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(newSkipTls, { newSkipTls = it }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(newRestMode, onClick = { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
+                RadioButton(!newRestMode, onClick = { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
+            }
+            Text(if (newRestMode) "REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。" else "MCP 不回显 Profile 身份，请核对 ID。")
+            OutlinedTextField(newUrl, { newUrl = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
+            if (newRestMode) {
+                OutlinedTextField(newPassword, { newPassword = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text("服务器密码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                TextButton(enabled = !busy && newUrl.isNotBlank() && newPassword.isNotEmpty(), onClick = { vm.discoverRestProfiles(newUrl, newPassword, newSkipTls) }) { Text("获取远程 Profile") }
+                if (restProfilesLoaded && restProfiles.isEmpty()) Text("没有可访问的远程 Profile。")
+                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { newSelectedProfile = item.id; newProof = "" }) { Text(item.name + (if (item.locked) " · 已锁定" else "") + (if (item.id == newSelectedProfile) " ✓" else "")) } }
+                if (selectedRestProfile?.locked == true) OutlinedTextField(newProof, { newProof = it }, label = { Text("Profile 密码或恢复码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            } else {
+                OutlinedTextField(remoteId, { remoteId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
+                OutlinedTextField(newToken, { newToken = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(newSkipTls, { newSkipTls = it; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
             if (newSkipTls) Text("服务器身份不会被验证，请仅在可信网络使用。", color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-    }, confirmButton = { TextButton(enabled = !busy && newUrl.isNotBlank() && remoteId.isNotBlank() && newToken.isNotBlank(), onClick = {
+    }, confirmButton = { TextButton(enabled = !busy && newUrl.isNotBlank() && if (newRestMode) selectedRestProfile != null && newPassword.isNotEmpty() && (!selectedRestProfile.locked || newProof.isNotEmpty()) else remoteId.isNotBlank() && newToken.isNotBlank(), onClick = {
         pendingSelection = ""
-        vm.addRemoteProfile(profileId, newUrl, remoteId, newToken, newSkipTls)
-    }) { Text("测试并选择") } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; addProfile = false }) { Text("取消") } })
-    if (reauth) AlertDialog(onDismissRequest = { reauth = false; token = "" }, title = { Text("重新认证") }, text = { OutlinedTextField(token, { token = it }, label = { Text("只读令牌") }, visualTransformation = PasswordVisualTransformation()) }, confirmButton = { TextButton(onClick = { vm.reauthenticate(profileId, token); token = ""; reauth = false }, enabled = token.isNotBlank()) { Text("验证并保存") } }, dismissButton = { TextButton(onClick = { token = ""; reauth = false }) { Text("取消") } })
+        if (newRestMode) selectedRestProfile?.let { vm.addRestProfile(profileId, newUrl, it, newPassword, newProof.ifEmpty { null }, newSkipTls) } else vm.addRemoteProfile(profileId, newUrl, remoteId, newToken, newSkipTls)
+    }) { Text("测试并选择") } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; newPassword = ""; newProof = ""; addProfile = false }) { Text("取消") } })
+    if (reauth) AlertDialog(onDismissRequest = { reauth = false; token = ""; reauthProof = "" }, title = { Text("重新认证") }, text = { Column {
+        OutlinedTextField(token, { token = it }, label = { Text(if (connection?.authMode == "REST") "服务器密码" else "只读令牌") }, visualTransformation = PasswordVisualTransformation())
+        if (connection?.authMode == "REST") OutlinedTextField(reauthProof, { reauthProof = it }, label = { Text("Profile 密码或恢复码（如需要）") }, visualTransformation = PasswordVisualTransformation())
+    } }, confirmButton = { TextButton(onClick = { if (connection?.authMode == "REST") vm.reauthenticateRest(profileId, token, reauthProof.ifEmpty { null }) else vm.reauthenticate(profileId, token); token = ""; reauthProof = ""; reauth = false }, enabled = token.isNotBlank()) { Text("验证并保存") } }, dismissButton = { TextButton(onClick = { token = ""; reauthProof = ""; reauth = false }) { Text("取消") } })
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败，保留已有缓存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
@@ -137,7 +181,7 @@ import com.cardfolio.app.WalletViewModel
     AlertDialog(onDismissRequest = dismiss, title = { Text("绑定远程账户") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(connection?.url.orEmpty())
-            Text(connection?.remoteProfileId?.let { "远程 Profile：$it（身份未验证）" } ?: "正在加载远程 Profile")
+            Text(connection?.remoteProfileId?.let { "远程 Profile：$it（${if (connection?.authMode == "REST" && connection?.skipTls != true) "身份已验证" else if (connection?.authMode == "REST") "ID 已匹配，服务器身份未验证" else "身份未验证"}）" } ?: "正在加载远程 Profile")
             if (connection?.truncated == true) Text("结果不完整；仅搜索已加载的账户，服务器不支持继续加载。", color = MaterialTheme.colorScheme.error)
             else Text("仅搜索本地已加载账户。")
             OutlinedTextField(query, { query = it }, label = { Text("搜索账户名称") }, singleLine = true)

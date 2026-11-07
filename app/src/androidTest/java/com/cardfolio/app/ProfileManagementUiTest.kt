@@ -14,10 +14,23 @@ import org.junit.Test
 
 class ProfileManagementUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun wealthfolioSetupOffersRestAndMcpWithoutSavingCredentials() {
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("切换卡包").performClick()
+        compose.onNodeWithText("添加 Wealthfolio").performClick()
+        compose.onNodeWithText("服务器密码").assertIsDisplayed()
+        compose.onNodeWithText("REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。").assertIsDisplayed()
+        compose.onNodeWithText("MCP").performClick()
+        compose.onNodeWithText("远程 Profile ID").assertIsDisplayed()
+        compose.onNodeWithText("只读令牌").assertIsDisplayed()
+        compose.onNodeWithText("REST").performClick()
+        compose.onNodeWithText("服务器密码").assertIsDisplayed()
+        compose.onNodeWithText("返回").performClick()
+    }
     @Test fun createRenameAndDeleteManualProfile() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9)
+            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
             .enableMultiInstanceInvalidation().build()
         val key = stringPreferencesKey("current_profile")
         val original = runBlocking { app.settings.data.first()[key] }

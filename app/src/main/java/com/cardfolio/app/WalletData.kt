@@ -104,7 +104,7 @@ abstract class WalletDao {
         RemoteBindingEntity::class,
         RemoteSelectionEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class WalletDatabase : RoomDatabase() {
@@ -112,6 +112,12 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun remoteDao(): RemoteDao
     companion object {
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE remote_connections ADD COLUMN authMode TEXT NOT NULL DEFAULT 'MCP'")
+                db.execSQL("ALTER TABLE remote_connections ADD COLUMN displayName TEXT")
+            }
+        }
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN originalCount INTEGER")

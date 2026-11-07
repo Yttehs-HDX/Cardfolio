@@ -1,0 +1,4 @@
+ts	phase	decision	why	evidence	result
+2026-11-07T18:04:10Z	investigation	Recorded the evidence and uncertainty	The uninstall command is not present in the checked records	docs/incidents/cardfolio-data-loss.md	Direct cause unconfirmed
+2026-11-07T18:04:10Z	isolation	Built a separate sandbox target and disabled connected tests	The previous test target shared the user application identity	app/build.gradle.kts	APK metadata verified; device isolation unverified
+2026-11-07T18:04:10Z	device	Stopped the pending sandbox installation	The installation did not finish and the device state must remain explicit	docs/incidents/cardfolio-data-loss.md	No sandbox package observed after interruption

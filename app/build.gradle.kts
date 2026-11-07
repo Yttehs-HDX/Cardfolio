@@ -13,20 +13,25 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.cardfolio.app.SandboxTestRunner"
     }
     buildFeatures { compose = true }
+    buildTypes {
+        create("sandbox") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".sandbox"
+            matchingFallbacks += listOf("debug")
+        }
+    }
+    testBuildType = "sandbox"
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
-tasks.matching { it.name.startsWith("connected") && it.name.endsWith("AndroidTest") }.configureEach {
-    doFirst {
-        val serial = System.getenv("ANDROID_SERIAL")
-        if (serial == null || !serial.startsWith("emulator-")) {
-            throw GradleException("connected Android tests can uninstall app data; set ANDROID_SERIAL to an emulator, not a personal device")
-        }
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.name.startsWith("connected") && it.name.endsWith("AndroidTest") }) {
+        throw GradleException("Connected tests are disabled. Use the isolated sandbox test procedure.")
     }
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }

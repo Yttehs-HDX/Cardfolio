@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+echo 'Disabled: this legacy harness targets the production application and can modify user data.' >&2
+exit 1
 # Measures Stack scroll and single-card drag frames on a connected debug build.
 # Prerequisites: PJF110 connected, com.cardfolio.app installed, and 20 cards
 # seeded by tools/performance/PerfFixture.kt. Each sample starts from a fresh

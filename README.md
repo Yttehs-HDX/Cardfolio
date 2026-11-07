@@ -1,3 +1,5 @@
+> 数据保护：卸载应用可能删除本地卡片与财务数据。目前尚无完整验证的导出或恢复功能。不要对正式安装运行仪器测试。
+
 # Cardfolio
 
 Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。Phase 2.2.2 增加 Manual 账户快照、交易和余额历史界面；Phase 2.2.3 支持 Manual Profile、共享卡面、账户卡、卡面余额和隐私开关；部分场景仍需进一步验收。
@@ -9,16 +11,15 @@ Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行�
 ```sh
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
-./gradlew :app:connectedDebugAndroidTest
+# Connected tests are disabled pending sandbox verification
 ```
 
-完整的验证命令如下，`ANDROID_SERIAL` 用于选择目标设备或模拟器：
+本机构建和单元测试命令如下。仪器测试和设备隔离尚未完成验证。
 
 ```sh
 JAVA_HOME=/path/to/jdk17 \
 ANDROID_HOME=/path/to/android-sdk \
-ANDROID_SERIAL=emulator-5554 \
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:connectedDebugAndroidTest --no-daemon
+./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
 ```
 
 测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/10.json`。

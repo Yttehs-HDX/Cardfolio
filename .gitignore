@@ -7,3 +7,8 @@ local.properties
 decisions.tsv
 todo.md
 .kotlin/
+
+*.jks
+*.keystore
+keystore.properties
+*.hprof

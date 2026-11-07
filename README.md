@@ -1,6 +1,6 @@
 # Cardfolio
 
-Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 正在开发，当前版本用于验证核心交互。
+Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行卡认证功能。Phase 1 已完成质量收尾，当前版本 v0.1.0 是本地 release candidate。
 
 ## 构建
 
@@ -13,6 +13,8 @@ Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行�
 ```
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
+
+Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出 unsigned APK。分发前需要在本地提供 keystore 和签名配置。
 
 仓库的 Nix flake 提供最小空开发环境，运行 `nix develop` 进入。它不安装 JDK 或 Android SDK，构建前仍需自行提供这些工具。
 
@@ -30,19 +32,23 @@ Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行�
 
 Compose 界面通过 ViewModel 操作 Repository，Room 存储卡面、钱包条目、Profile 和 Profile 与条目的关联。卡面与账户无关，排序与可见性保存在关联表。DataStore 用于未来的显示偏好。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
-此阶段没有账户、余额计算或网络连接器。后续账户映射应独立于卡面和 Profile 展示关系，汇总时按账户去重。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。
+此阶段没有账户、余额计算或网络连接器。后续账户映射应独立于卡面和 Profile 展示关系，汇总时按账户去重。Wealthfolio 集成必须先验证目标服务版本的官方 API、认证和响应模型，不能依靠推测实现。Phase 2 的账户与余额设计见 [设计文档](docs/architecture/phase2.md)，本轮只有设计，没有功能代码。
 
 ## 已知限制
 
 - 图片按视口尺寸解码，较高倍数放大时可能模糊。
-- Stack 的边缘滚动和取消在模拟器有自动化覆盖，仍需要实机检查不同屏幕尺寸、刷新率和复杂连续操作。
+- Stack 的边缘滚动和取消在模拟器和 PJF110 有自动化覆盖，仍需要检查其他屏幕尺寸、刷新率和复杂连续操作。
+- 拖动已翻转的卡片时，拖动浮层显示正面图像，松手后恢复列表中的翻转状态。
+- 保存进行中旋转设备，或退出后立即重新进入编辑页，保存按钮状态可能不同步；当前没有完整的保存状态恢复。
+- 多列 Grid 的操作行在窄单元格上可能溢出；PJF110 的单列布局未出现该问题。
 - 暂无 Profile 创建与切换界面，数据库只初始化默认 Profile。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
+- Release 构建尚未配置签名。
 - Phase 2 的本地账户、余额事件和余额隐藏，以及 Phase 3 的 Wealthfolio 集成尚未实现。
 
 ## 真机验收清单
 
-PJF110 上使用 20 张大尺寸照片的单次调试构建采样见 [性能记录](docs/performance/2026-11-07-pjf110.md)。它不是发布构建的性能结论。
+Phase 1 RC 的独立审查、PJF110 验收和性能记录见 [验收报告](docs/quality/2026-11-07-phase1-acceptance.md)。性能原始记录在 `docs/performance/2026-11-07-rc/`，复现脚本是 `tools/performance/measure-pjf110.sh`。它是 Debug 构建的单设备采样，不是发布构建的性能结论。
 
 - 从系统图片选择器导入不同宽高比的 PNG、JPEG、WebP 和大尺寸图片。缩放、平移、保存、退出并重新编辑，确认预览和卡面一致。
 - 在 Stack 中点击展开、收起并切换卡片。长按拖动到前后位置后重启应用，确认顺序。检查拖动中断、快速连续操作和卡片数量较多时的滚动。

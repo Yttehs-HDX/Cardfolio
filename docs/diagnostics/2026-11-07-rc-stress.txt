@@ -1,0 +1,58 @@
+# Key stack stress test, final build
+# PJF110 (density 560), 2026-11-07T11:39:49Z
+Run 1
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.64
+
+OK (1 test)
+
+
+Run 2
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.63
+
+OK (1 test)
+
+
+Run 3
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.598
+
+OK (1 test)
+
+
+
+# emulator-5554 (density 420), 2026-11-07T11:40:08Z
+Run 1
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.376
+
+OK (1 test)
+
+
+Run 2
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 3.192
+
+OK (1 test)
+
+
+Run 3
+
+com.cardfolio.app.WalletGestureTest:.
+
+Time: 4.239
+
+OK (1 test)
+
+

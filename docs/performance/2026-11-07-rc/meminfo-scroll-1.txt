@@ -1,0 +1,71 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 9642566 Realtime: 145237945
+
+** MEMINFO in pid 8657 [com.cardfolio.app] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    16586    16540        0        0    21364    28672    23543     5128
+  Dalvik Heap     8136     8056        0        0    16692    23736     5934    17802
+ Dalvik Other    14274     4668        0        0    24576                           
+        Stack     1628     1628        0        0     1636                           
+       Ashmem       16        0        0        0      816                           
+      Gfx dev     3124     3124        0        0     3128                           
+    Other dev       24        0       24        0      636                           
+     .so mmap     1463      224        0        0    51976                           
+    .jar mmap     1288        0        0        0    55904                           
+    .apk mmap      115        0        0        0     1588                           
+    .ttf mmap      839        0      232        0     4024                           
+    .dex mmap        6        0        0        0     1052                           
+    .oat mmap       17        0        0        0     2200                           
+    .art mmap    12500    12216        0        0    43456                           
+   Other mmap      176        4       52        0     2624                           
+      Unknown    60837    60692      140        0    62504                           
+        TOTAL   121029   107152      448        0   294176    52408    29477    22930
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    20272                          60148
+         Native Heap:    16540                          21364
+                Code:      672                         136168
+               Stack:     1628                           1636
+            Graphics:     3124                           3128
+       Private Other:    65364
+              System:    13429
+             Unknown:                                   71732
+ 
+           TOTAL PSS:   121029            TOTAL RSS:   294176      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:        9         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       32        AssetManagers:        0
+       Local Binders:       21        Proxy Binders:       76
+       Parcel memory:       10         Parcel count:       35
+    Death Recipients:        0             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+    Other (malloced):      562                             52
+ Other (nonmalloced):      104                            287
+   Bitmap (malloced):        4                            127
+Bitmap (nonmalloced):       20                          67680
+ 
+ SQL
+         MEMORY_USED:      236
+  PAGECACHE_OVERFLOW:       92          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       56             70    10    65     9  /data/user/0/com.cardfolio.app/databases/wallet.db
+         4        8                    0     0     0    (attached) temp
+         4       56             71     6    23     5  /data/user/0/com.cardfolio.app/databases/wallet.db (1)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+             16            92           108  /data/user/0/com.cardfolio.app/databases/wallet.db
+
+
+

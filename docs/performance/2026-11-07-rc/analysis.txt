@@ -1,0 +1,13 @@
+GfxInfo derived metrics. Histogram buckets are the system's own 1ms labels;
+>16ms, >33ms and >50ms are approximations from those buckets, not exact frame counts.
+file,total_frames,janky_pct,hist_frames,pct_gt_16,pct_gt_33,pct_gt_50,slow_ui,slow_draw,slow_upload,missed_vsync,deadline_missed
+stack-drag-1.txt,168,4.17,168,23.21,3.57,2.38,6,7,0,0,7
+stack-drag-2.txt,165,6.06,165,25.45,4.24,2.42,9,10,0,0,10
+stack-drag-3.txt,170,4.12,170,26.47,3.53,1.76,6,7,0,0,7
+stack-scroll-1.txt,545,9.91,545,31.74,3.12,0.37,50,54,0,12,54
+stack-scroll-2.txt,532,11.65,532,33.65,3.57,0.38,59,62,0,10,62
+stack-scroll-3.txt,514,10.12,514,33.46,4.09,0.39,48,52,0,7,52
+
+MemInfo App Summary fields are in the raw meminfo-*.txt files; TOTAL PSS is the process total,
+not just the app's Java heap. Graphics is GPU memory. Decoded bitmap attribution needs a
+native heap trace; gfxinfo does not separate image decode from UI or RenderThread work.

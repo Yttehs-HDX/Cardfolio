@@ -1,0 +1,72 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 9722242 Realtime: 145317622
+
+** MEMINFO in pid 9938 [com.cardfolio.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    14680    14616       12       12    19476    26624    21991     4632
+  Dalvik Heap    10056     9924        0       76    18664    23912     5978    17934
+ Dalvik Other    14998     5712        0        2    24980                           
+        Stack     1828     1828        0        0     1836                           
+       Ashmem       16        0        0        0      816                           
+      Gfx dev     2800     2800        0        0     2804                           
+    Other dev       24        0       24        0      636                           
+     .so mmap     1472      224        0        0    51892                           
+    .jar mmap     1274        0        0        0    55776                           
+    .apk mmap      115        0        0        0     1588                           
+    .ttf mmap      826        0      232        0     4024                           
+    .dex mmap        6        0        0        0     1052                           
+    .oat mmap       17        0        0        0     2200                           
+    .art mmap    12498    12216        0        0    43188                           
+   Other mmap      175       36       20        0     2564                           
+      Unknown    60813    60680      128        2    62476                           
+        TOTAL   121690   108036      416       92   293972    50536    27969    22566
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    22140                          61852
+         Native Heap:    14616                          19476
+                Code:      628                         135272
+               Stack:     1828                           1836
+            Graphics:     2800                           2804
+       Private Other:    66440
+              System:    13238
+             Unknown:                                   72732
+ 
+           TOTAL PSS:   121690            TOTAL RSS:   293972       TOTAL SWAP PSS:       92
+ 
+ Objects
+               Views:       10         ViewRootImpl:        1
+         AppContexts:        6           Activities:        1
+              Assets:       32        AssetManagers:        0
+       Local Binders:       22        Proxy Binders:       82
+       Parcel memory:       10         Parcel count:       35
+    Death Recipients:        0             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+   Bitmap (malloced):        4                            127
+Bitmap (nonmalloced):       11                          37224
+    Other (malloced):      776                             72
+ Other (nonmalloced):      120                            327
+ 
+ SQL
+         MEMORY_USED:      311
+  PAGECACHE_OVERFLOW:      105          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       56             85    53    72    10  /data/user/0/com.cardfolio.app/databases/wallet.db
+         4        8                    0     0     0    (attached) temp
+         4       56             29     5    15     2  /data/user/0/com.cardfolio.app/databases/wallet.db (2)
+         4       56             61     8    24     4  /data/user/0/com.cardfolio.app/databases/wallet.db (1)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+             61           113           174  /data/user/0/com.cardfolio.app/databases/wallet.db
+
+
+

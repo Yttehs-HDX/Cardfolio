@@ -96,6 +96,14 @@ class CardDetailNavigationTest {
                 compose.mainClock.advanceTimeBy(48)
                 androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 compose.mainClock.advanceTimeBy(1200)
+                // Re-open and leave while the shared-element transition is still running.
+                repeat(5) {
+                    compose.onAllNodesWithContentDescription("Synthetic detail card", substring = true).onFirst().performClick()
+                    compose.mainClock.advanceTimeBy(16)
+                    compose.onNodeWithContentDescription("返回卡包").performClick()
+                    compose.mainClock.advanceTimeBy(16)
+                }
+                compose.mainClock.advanceTimeBy(1200)
             } finally { compose.mainClock.autoAdvance = true }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed()
         } finally {

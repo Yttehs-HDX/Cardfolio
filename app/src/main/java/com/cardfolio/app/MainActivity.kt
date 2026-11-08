@@ -31,8 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.io.File
 import java.io.DataOutputStream
 import java.io.OutputStream
@@ -123,25 +121,18 @@ internal fun editFingerprint(card: DisplayCard): String {
     val memoryDigest = remember(editCard) { editCard?.let(::editFingerprint) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val walletState = rememberSaveableStateHolder()
-    val detailTransition = remember { SeekableTransitionState<String?>(selected) }
-    LaunchedEffect(selected) {
-        if (detailTransition.targetState != selected) detailTransition.animateTo(selected)
-    }
-    val pageTransition = rememberTransition(detailTransition, label = "card page")
-    val backScope = rememberCoroutineScope()
     val editorActive = editorMode != 0
     val overlayOpen = editorActive || backupPage || accountPage || settingsPage
     val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive
     val accountActive = accountPage && !backupPage && !editorActive
     val backupActive = backupPage && !editorActive
+    // Consume predictive progress without driving the page transition. Seeking a
+    // SeekableTransitionState here races the enter animation and shared-element
+    // transition and can leave the card detail page stuck; the normal exit
+    // animation starts once the back gesture commits.
     PredictiveBackHandler(enabled = selected != null && !overlayOpen) { events ->
-        try {
-            events.collect { detailTransition.seekTo(it.progress, targetState = null) }
-            selected = null
-        } catch (cancellation: CancellationException) {
-            backScope.launch { detailTransition.animateTo(selected) }
-            throw cancellation
-        }
+        events.collect { }
+        selected = null
     }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
@@ -151,7 +142,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
             SharedTransitionLayout {
-                pageTransition.AnimatedContent(
+                AnimatedContent(
+                    targetState = selected,
                     transitionSpec = { fadeIn(tween(durationMillis = 90, delayMillis = 50)) togetherWith fadeOut(tween(70)) },
                     contentKey = { it == null }
                 ) { pageId ->

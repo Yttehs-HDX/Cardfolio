@@ -9,7 +9,7 @@ class LedgerUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun snapshotAndIncomeAreSavedAndListed() {
         val name = "Ledger ${System.nanoTime()}"
-        compose.onNodeWithContentDescription("更多操作").performClick()
+        compose.onNodeWithContentDescription("设置").performClick()
             compose.onNodeWithText("账户管理").performClick()
         compose.onNodeWithContentDescription("新建账户").performClick()
         compose.onNodeWithText("账户名称").performTextInput(name)

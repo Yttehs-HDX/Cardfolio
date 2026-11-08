@@ -12,6 +12,7 @@ import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -20,9 +21,9 @@ import java.time.Instant
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cardBindsAndUnbindsAccount() {
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
-        val wasHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
             .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
             .enableMultiInstanceInvalidation().build()

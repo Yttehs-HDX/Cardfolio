@@ -67,7 +67,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("Sample credit · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithContentDescription("设置").performClick()
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote-other").performClick()
@@ -76,19 +76,21 @@ class RemoteWalletUiTest {
             compose.activityRule.scenario.recreate()
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("返回").performClick()
+            compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Other account · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithContentDescription("设置").performClick()
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-connection" } }
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("返回").performClick()
+            compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("切换卡包").performClick()
             compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()

@@ -22,6 +22,7 @@ case "$2" in
   pending-reorder) test_class=com.cardfolio.app.WalletPendingReorderTest ;;
   detail) test_class=com.cardfolio.app.CardDetailNavigationTest ;;
   detail-no-motion) test_class=com.cardfolio.app.CardDetailNoMotionTest ;;
+  settings) test_class=com.cardfolio.app.WalletSettingsNavigationTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
   *) echo 'Unknown isolated test.' >&2; exit 1 ;;
 esac

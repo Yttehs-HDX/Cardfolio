@@ -62,13 +62,21 @@ class ProfileSwitchUiTest {
             switch(nameA)
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardA, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
-            if (compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription("余额已隐藏").performClick()
+            fun setPrivacy(hidden: Boolean) {
+                compose.onNodeWithContentDescription("设置").performClick()
+                val toggle = compose.onNodeWithText("隐藏所有余额")
+                if (hidden) toggle.performClick() else {
+                    if (compose.onAllNodesWithText("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) toggle.performClick()
+                }
+                compose.onNodeWithContentDescription("返回卡包").performClick()
+            }
+            setPrivacy(false)
             val amountA = Money.parse("123.45", "USD").format()
             val amountB = Money.parse("543.21", "USD").format()
             compose.waitUntil(10000) { compose.onAllNodesWithText(amountA).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("隐藏所有余额").performClick()
+            setPrivacy(true)
             compose.waitUntil(10000) { compose.onAllNodesWithText(amountA).fetchSemanticsNodes().isEmpty() }
-            compose.onNodeWithContentDescription("余额已隐藏").performClick()
+            setPrivacy(false)
             compose.waitUntil(10000) { compose.onAllNodesWithText(amountA).fetchSemanticsNodes().isNotEmpty() }
             listOf("Grid", "Carousel", "Stack").forEach { layout ->
                 compose.onNodeWithText(layout).performClick()
@@ -87,11 +95,12 @@ class ProfileSwitchUiTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardA, substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
             }
-            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithContentDescription("设置").performClick()
             compose.onNodeWithText("账户管理").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("AccountA$tag").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithText("AccountB$tag").assertCountEquals(0)
             compose.onNodeWithContentDescription("返回").performClick()
+            compose.onNodeWithContentDescription("返回卡包").performClick()
             switch(nameB)
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardB, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription(cardA, substring = true).assertCountEquals(0)

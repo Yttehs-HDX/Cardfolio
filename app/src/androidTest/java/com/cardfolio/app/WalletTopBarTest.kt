@@ -25,20 +25,20 @@ class WalletTopBarTest {
     @Test fun titleAndActionsRemainSeparateAtLargeFontSizes() {
         var fontScale by mutableFloatStateOf(1f)
         var barWidth by mutableStateOf(320.dp)
-        var accountsOpened = false
+        var settingsOpened = false
         compose.setContent {
             val current = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale)) {
                 MaterialTheme {
                     Box(Modifier.width(barWidth)) {
-                        WalletTopBar("我的卡包", false, false, {}, {}, {}, { accountsOpened = true }, {}, {}, {})
+                        WalletTopBar("我的卡包", {}, {}, { settingsOpened = true })
                     }
                 }
             }
         }
         for (scale in listOf(1f, 1.15f, 1.3f, 1.5f, 2f)) {
             for (width in listOf(320.dp, 400.dp)) {
-                compose.runOnIdle { fontScale = scale; barWidth = width; accountsOpened = false }
+                compose.runOnIdle { fontScale = scale; barWidth = width; settingsOpened = false }
                 if (width == 320.dp) {
                     val file = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "topbar-${UUID.randomUUID()}-$scale.png")
                     file.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -47,9 +47,8 @@ class WalletTopBarTest {
                 val title = compose.onNodeWithText("我的卡包").fetchSemanticsNode().boundsInRoot
                 val profiles = compose.onNodeWithContentDescription("切换卡包").fetchSemanticsNode().boundsInRoot
                 assertTrue("title and actions overlap at $scale and $width", !title.overlaps(profiles))
-                compose.onNodeWithContentDescription("更多操作").performClick()
-                compose.onNodeWithText("账户管理").performClick()
-                compose.runOnIdle { assertTrue(accountsOpened) }
+                compose.onNodeWithContentDescription("设置").performClick()
+                compose.runOnIdle { assertTrue(settingsOpened) }
             }
         }
     }

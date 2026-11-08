@@ -75,7 +75,7 @@ internal object PortableRestorePrototype {
         ZipFile(archive).use { zip ->
             val snapshot = parse(zip)
             validateGraph(snapshot, manifest)
-            snapshot.rows.getValue("faces").map { it.string("image") }.distinct().forEach { id ->
+            snapshot.rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.distinct().forEach { id ->
                 val temporary = File.createTempFile("portable-preview-", ".image", context.cacheDir)
                 try {
                     val info = manifest.files.getValue("${PREFIX}images/$id")
@@ -159,7 +159,9 @@ internal object PortableRestorePrototype {
                                     when {
                                         table.sqlName == "remote_connections" && field.name == "id" -> connectionIds.getValue(value as String)
                                         table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection") && field.name == "connectionId" -> connectionIds.getValue(value as String)
-                                        field.type == Type.IMAGE -> images.getValue(value as String).absolutePath
+                                        field.type == Type.IMAGE -> (value as String).let { id ->
+                                            if (id.isEmpty()) "" else images.getValue(id).absolutePath
+                                        }
                                         field.type == Type.BOOLEAN -> if (value as Boolean) 1L else 0L
                                         else -> value
                                     }
@@ -298,7 +300,7 @@ internal object PortableRestorePrototype {
     private fun validateGraph(snapshot: Snapshot, manifest: PortableContainer.Manifest) {
         val rows = snapshot.rows
         val expectedCounts = tables.associate { it.sqlName to rows.getValue(it.sqlName).size }.toMutableMap()
-        val imageIds = rows.getValue("faces").map { it.string("image") }.toSet()
+        val imageIds = rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.toSet()
         expectedCounts["images"] = imageIds.size
         require(manifest.counts == expectedCounts) { "Record counts differ from manifest" }
         val archiveImages = manifest.files.keys.filter { it.startsWith("${PREFIX}images/") }.map { it.removePrefix("${PREFIX}images/") }.toSet()
@@ -391,7 +393,7 @@ internal object PortableRestorePrototype {
         check(staging.mkdir())
         try {
             val staged = linkedMapOf<String, File>()
-            snapshot.rows.getValue("faces").map { it.string("image") }.distinct().forEach { id ->
+            snapshot.rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.distinct().forEach { id ->
                 val entryName = "${PREFIX}images/$id"
                 val info = manifest.files.getValue(entryName)
                 val path = File(staging, id)

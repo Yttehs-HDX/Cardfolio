@@ -109,6 +109,30 @@ class PortableRestorePrototypeTest {
         assertTrue(image.isFile)
     }
 
+    @Test fun cardWithoutImageExportsAnEmptyReferenceAndRestores() = runBlocking {
+        source.openHelper.writableDatabase.execSQL(
+            "INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('preset-face','','Crop',1.586,20,1,0,0)")
+        source.openHelper.writableDatabase.execSQL(
+            "INSERT INTO entries(id,faceId,name,description,category) VALUES('preset-card','preset-face','Preset','','')")
+        source.openHelper.writableDatabase.execSQL(
+            "INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
+        val input = archive()
+        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["images"])
+        ZipFile(input).use { zip ->
+            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
+            val faces = cards.getAsJsonArray("faces").map { it.asJsonObject }
+            assertEquals("", faces.single { it["id"].asString == "preset-face" }["image"].asString)
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE id='preset-face'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("", it.getString(0))
+            }
+        } finally { restored.close() }
+    }
+
     @Test fun truncatedImageIsRejectedDuringPreviewWithoutWritingData() = runBlocking {
         val bad = rewrite(archive(), "truncated-image.cardfolio") { name, bytes ->
             if (name.contains("/images/")) bytes.copyOf(bytes.size / 2) else bytes

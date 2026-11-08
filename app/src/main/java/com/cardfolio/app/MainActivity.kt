@@ -214,7 +214,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                 WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
                                 Spacer(Modifier.height(16.dp))
                                 if (cards.isEmpty()) {
-                                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("从相册添加图片，离线保存到设备") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
+                                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("添加图片，或直接使用预设卡面") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
                                 } else {
                                     val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                                     val content: @Composable (DisplayCard) -> Unit = { card ->
@@ -274,12 +274,14 @@ internal fun editFingerprint(card: DisplayCard): String {
 @Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false) {
     var flipped by remember(card.entry.id) { mutableStateOf(false) }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
+    val presetOnContainer = if (card.face.imagePath.isBlank()) presetFaceColors(card.entry.name).onContainer else MaterialTheme.colorScheme.onPrimaryContainer
     Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = LocalCardElevation.current, color = MaterialTheme.colorScheme.primaryContainer) {
         if (angle <= 90f) {
             Box {
-                FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
+                if (card.face.imagePath.isBlank()) PresetCardFace(card.entry.name, card.entry.category, Modifier.fillMaxSize(), if (decorativeFace) null else card.entry.name)
+                else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
                 if (balance != null) BalanceOverlay(balance, Modifier.align(Alignment.TopEnd))
-                if (expanded) TextButton(onClick = { flipped = true }, modifier = Modifier.align(Alignment.BottomEnd)) { Text("翻转", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                if (expanded) TextButton(onClick = { flipped = true }, modifier = Modifier.align(Alignment.BottomEnd)) { Text("翻转", color = presetOnContainer) }
             }
         } else {
             Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clickable { flipped = false }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -313,7 +315,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     fun requestCancel() { if (!isSaving) { if (dirty) confirmDiscard = true else cancel() } }
     BackHandler { requestCancel() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && (image != null || existing != null) && !isSaving, onClick = {
+    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
         if (isSaving) return@TextButton
         isSaving = true
         save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) { isSaving = false }
@@ -322,16 +324,20 @@ internal fun editFingerprint(card: DisplayCard): String {
             if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
             val model = image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
             Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-                if (model != null) FaceImage(model, "卡面预览", fit, crop) { updateCrop(it) } else Text("选择卡面图片")
+                if (model != null) FaceImage(model, "卡面预览", fit, crop) { updateCrop(it) }
+                else PresetCardFace(name, category, Modifier.fillMaxSize(), "卡面预览")
             }
+            if (model == null) Text("未选择图片，将使用预设卡面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true)
             OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("描述") })
             OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("分类") }, singleLine = true)
-            Text("双指缩放，拖动调整位置")
-            TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
-            Text("图片适配")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
+            if (model != null) {
+                Text("双指缩放，拖动调整位置")
+                TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
+                Text("图片适配")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
+            }
             Text("卡片比例")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to "标准", 1f to "方形", 1.8f to "宽版").forEach { (value, label) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(label) }) } }
             Text("圆角 ${corner.toInt()} dp")

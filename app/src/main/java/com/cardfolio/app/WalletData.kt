@@ -75,7 +75,8 @@ abstract class WalletDao {
         deleteAccountBindings(id)
         deleteMemberships(id)
         deleteEntry(id)
-        return if (deleteUnusedFace(face.id) == 1 && imageReferences(face.imagePath) == 0) face.imagePath else null
+        val unused = deleteUnusedFace(face.id) == 1
+        return if (unused && face.imagePath.isNotBlank() && imageReferences(face.imagePath) == 0) face.imagePath else null
     }
     @Transaction open suspend fun save(face: FaceEntity, entry: EntryEntity, isNew: Boolean, profileId: String) {
         putFace(face); putEntry(entry)
@@ -269,14 +270,14 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         if (path != null) withContext(Dispatchers.IO) { File(path).delete() }
     }
     suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f) = DataSafetyCoordinator.locked {
-        val path = if (image != null) importImage(image) else requireNotNull(existing).face.imagePath
+        val path = if (image != null) importImage(image) else existing?.face?.imagePath.orEmpty()
         val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner, zoom, offsetX, offsetY)
         val entry = WalletEntry(existing?.entry?.id ?: UUID.randomUUID().toString(), face.id, name, description, category)
         val previous = if (existing == null) {
             dao.save(face.toEntity(), entry.toEntity(), true, profileId)
             null
         } else dao.saveExisting(face.toEntity(), entry.toEntity(), existing.face.toEntity(), existing.entry.toEntity())
-        if (previous != null && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) { File(previous).delete() }
+        if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) { File(previous).delete() }
     }
     private suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "card-faces").apply { mkdirs() }

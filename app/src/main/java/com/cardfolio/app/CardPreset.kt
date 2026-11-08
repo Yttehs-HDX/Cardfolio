@@ -1,0 +1,80 @@
+package com.cardfolio.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal data class PresetFaceColors(val container: Color, val onContainer: Color)
+
+/** Stable tonal role for a card name, following the active (dynamic) color scheme. */
+@Composable
+internal fun presetFaceColors(seed: String): PresetFaceColors {
+    val scheme = MaterialTheme.colorScheme
+    return when ((seed.hashCode() and Int.MAX_VALUE) % 4) {
+        0 -> PresetFaceColors(scheme.primaryContainer, scheme.onPrimaryContainer)
+        1 -> PresetFaceColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
+        2 -> PresetFaceColors(scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        else -> PresetFaceColors(scheme.surfaceContainerHighest, scheme.onSurface)
+    }
+}
+
+/** Material 3 tonal card face used when a card has no image. */
+@Composable
+internal fun PresetCardFace(name: String, category: String, modifier: Modifier = Modifier, description: String? = null) {
+    val colors = presetFaceColors(name)
+    val container = colors.container
+    val onContainer = colors.onContainer
+    Box(modifier.background(container).clearAndSetSemantics {
+        if (description != null) contentDescription = description
+    }) {
+        Icon(
+            Icons.Default.CreditCard, null, tint = onContainer,
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = 28.dp, y = (-20).dp).size(168.dp).rotate(-14f).alpha(0.1f)
+        )
+        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(width = 38.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(onContainer.copy(alpha = 0.24f)))
+            Column {
+                Text(
+                    category.ifBlank { "CARD" }.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.5.sp,
+                    color = onContainer.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    name.ifBlank { "未命名卡片" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

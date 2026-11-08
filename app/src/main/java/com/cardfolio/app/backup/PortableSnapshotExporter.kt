@@ -96,8 +96,9 @@ internal object PortableSnapshotExporter {
                         val paths = mutableListOf<String>()
                         sql.query("SELECT imagePath FROM faces").use { cursor ->
                             while (cursor.moveToNext()) {
-                                require(paths.size < MAX_ROWS)
                                 val path = cursor.getString(0) ?: error("Missing image path")
+                                if (path.isBlank()) continue
+                                require(paths.size < MAX_ROWS)
                                 paths.add(path)
                             }
                         }
@@ -194,7 +195,10 @@ internal object PortableSnapshotExporter {
                             Kind.LONG -> writer.value(active.getLong(index))
                             Kind.FLOAT -> writer.value(active.getDouble(index).also { require(it.isFinite()) })
                             Kind.BOOLEAN -> writer.value(when (active.getLong(index)) { 0L -> false; 1L -> true; else -> error("Invalid boolean") })
-                            Kind.IMAGE -> writer.value(requireNotNull(images[active.getString(index)]).first)
+                            Kind.IMAGE -> {
+                                val path = requireNotNull(active.getString(index))
+                                writer.value(if (path.isBlank()) "" else requireNotNull(images[path]).first)
+                            }
                             Kind.URL -> writer.value(checkedRemoteUrl(active.getString(index)))
                             Kind.FAILURE -> writer.value(active.getString(index).also { value ->
                                 require(value == "ERROR" || com.cardfolio.app.wealthfolio.WealthfolioException.Reason.entries.any { it.name == value })

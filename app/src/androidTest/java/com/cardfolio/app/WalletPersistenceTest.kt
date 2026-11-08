@@ -38,6 +38,18 @@ class WalletPersistenceTest {
         assertEquals(.3f, restored.first().face.offsetX, 0f)
         assertEquals(-.2f, restored.first().face.offsetY, 0f)
     }
+    @Test fun cardWithoutImagePersistsAsPresetFace() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(null, "Preset", "", "", null, "Crop", 1.586f, 20)
+        val card = dao.cards("p").first().single()
+        assertEquals("", card.face.imagePath)
+        repository.permanentlyDelete(card.entry.id)
+        org.junit.Assert.assertTrue(dao.library().first().isEmpty())
+    }
+
     @Test fun importedImageRemainsAfterOriginalIsDeleted() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val original = java.io.File(context.cacheDir, "original.png")

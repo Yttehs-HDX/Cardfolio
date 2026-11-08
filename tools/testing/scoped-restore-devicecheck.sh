@@ -14,6 +14,12 @@ case "$2" in
   storage) test_class=com.cardfolio.app.AppStorageTest ;;
   touch) test_class=com.cardfolio.app.WalletTouchRefinementTest ;;
   gestures) test_class=com.cardfolio.app.WalletGestureTest ;;
+  topbar) test_class=com.cardfolio.app.WalletTopBarTest ;;
+  editor-back) test_class=com.cardfolio.app.CardEditorBackTest ;;
+  accessibility) test_class=com.cardfolio.app.CardAccessibilityTest ;;
+  carousel) test_class=com.cardfolio.app.WalletCarouselInteractionTest ;;
+  reduced-motion) test_class=com.cardfolio.app.ReducedMotionInteractionTest ;;
+  pending-reorder) test_class=com.cardfolio.app.WalletPendingReorderTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
   *) echo 'Unknown isolated test.' >&2; exit 1 ;;
 esac

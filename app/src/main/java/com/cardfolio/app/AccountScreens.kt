@@ -32,7 +32,12 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
     val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
     if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }, hideBalances = hideBalances, profileId = profileId); return }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
-    fun back() { if (!vm.back()) onBack() }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    fun back() {
+        if (state.saving) return
+        if (state.page is AccountPage.Edit && state.draft != state.initialDraft) confirmDiscard = true
+        else if (!vm.back()) onBack()
+    }
     BackHandler { back() }
     val page = state.page
     val selected = (page as? AccountPage.Detail)?.let { detail -> state.items.firstOrNull { it.account.id == detail.id } }
@@ -56,6 +61,12 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
             if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
         }
     }
+    if (confirmDiscard) AlertDialog(
+        onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未保存的更改？") },
+        text = { Text("返回将丢失当前账户编辑内容。") },
+        confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.back() }) { Text("放弃更改") } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } }
+    )
     if (confirmation != null && selected != null) {
         val choice = confirmation
         AlertDialog(

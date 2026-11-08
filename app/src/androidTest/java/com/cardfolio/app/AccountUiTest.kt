@@ -19,7 +19,8 @@ class AccountUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun createEditArchiveAndRestoreAccount() {
         val name = "Test ${System.nanoTime()}"
-        compose.onNodeWithContentDescription("账户管理").performClick()
+        compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("账户管理").performClick()
         compose.onNodeWithContentDescription("新建账户").performClick()
         compose.onNodeWithText("账户名称").performTextInput(name)
         val currency = compose.onNodeWithText("货币代码（ISO 4217）")
@@ -58,7 +59,8 @@ class AccountUiTest {
             .enableMultiInstanceInvalidation().build()
         val profileId = runBlocking { app.settings.data.first()[stringPreferencesKey("current_profile")] ?: "default" }
         try {
-            compose.onNodeWithContentDescription("账户管理").performClick()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithContentDescription("新建账户").performClick()
             compose.onNodeWithText("账户名称").performTextInput(name)
             compose.onNodeWithText("货币代码（ISO 4217）").performTextClearance()

@@ -22,7 +22,13 @@ class ScopedRestoreTestRunner : AndroidJUnitRunner() {
             "com.cardfolio.app.AppStorageTest",
             "com.cardfolio.app.ImageEditorConcurrencyTest",
             "com.cardfolio.app.WalletTouchRefinementTest",
-            "com.cardfolio.app.WalletGestureTest"
+            "com.cardfolio.app.WalletGestureTest",
+            "com.cardfolio.app.WalletTopBarTest",
+            "com.cardfolio.app.CardEditorBackTest",
+            "com.cardfolio.app.CardAccessibilityTest",
+            "com.cardfolio.app.WalletCarouselInteractionTest",
+            "com.cardfolio.app.ReducedMotionInteractionTest",
+            "com.cardfolio.app.WalletPendingReorderTest"
         )) {
             "Only the designated isolated test classes are allowed"
         }

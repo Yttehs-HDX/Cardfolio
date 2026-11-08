@@ -1,0 +1,5 @@
+# Touch performance status
+
+No performance acceptance result is available. The existing device tests use Debug APKs and synthetic cards; a 200-card test checks that a distant item can be reached, but does not measure frame time, jank, memory, image decode or release performance. The 20-, 50-, 100- and 200-card workloads with photographs and 3600×2400 JPEGs have not been benchmarked. There is no recorded baseline or agreed pass threshold for p50, p95, p99, jank, PSS, Java heap, native heap, image cache or decode time. Do not interpret test duration as a performance measurement.
+
+A future benchmark should use a new isolated test identity and synthetic images, preserve installed data, and record device model, OS, build type, refresh rate, workloads, sampling method and warmup. Capture FrameTimingMetric or equivalent frame distributions, memory and decode measurements separately for Debug and a release-like build. Report the raw measurements and thresholds before deciding whether an optimization is needed. Manual scrolling and thermal or background load must be recorded separately from automated workloads.

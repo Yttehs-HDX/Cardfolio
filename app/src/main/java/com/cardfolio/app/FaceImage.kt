@@ -68,7 +68,7 @@ internal fun cropAxisPlacement(offset: Float, zoom: Float, baseSize: Float): Cro
 }
 
 @Composable
-fun FaceImage(model: Any, description: String, fit: String, transform: CropTransform, onTransform: ((CropTransform) -> Unit)? = null) {
+fun FaceImage(model: Any, description: String?, fit: String, transform: CropTransform, onTransform: ((CropTransform) -> Unit)? = null) {
     var viewportWidth by remember { mutableIntStateOf(0) }
     var viewportHeight by remember { mutableIntStateOf(0) }
     var imageRatio by remember(model) { mutableFloatStateOf(0f) }

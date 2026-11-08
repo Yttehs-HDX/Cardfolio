@@ -65,7 +65,6 @@ fun WalletStack(
 
     LaunchedEffect(cards) {
         val ids = cards.map { it.entry.id }
-        if (pending == ids) pending = null
         if (dragging == null && pending == null && order != ids) { order.clear(); order.addAll(ids) }
     }
     fun moveToPointer() {
@@ -108,6 +107,7 @@ fun WalletStack(
                 val hit = listState.layoutInfo.visibleItemsInfo.lastOrNull { press.position.y >= it.offset && press.position.y < it.offset + it.size }
                 val id = hit?.key as? String
                 if (id != null && id in order) {
+                    val initialOrder = order.toList()
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     dragging = id; pointerY = press.position.y; grabOffset = press.position.y - hit.offset
                     var released = false
@@ -133,10 +133,12 @@ fun WalletStack(
                         val current = latestCards.map { it.entry.id }
                         if (desired.toSet() != current.toSet()) {
                             order.clear(); order.addAll(current)
-                        } else if (desired != current) {
+                        } else if (desired != initialOrder) {
                             pending = desired
                             latestReorder(desired) { success ->
-                                if (!success) { pending = null; order.clear(); order.addAll(latestCards.map { it.entry.id }) }
+                                pending = null
+                                val latest = latestCards.map { it.entry.id }
+                                if (!success || latest != current) { order.clear(); order.addAll(latest) }
                             }
                         }
                         val from = pointerY - grabOffset

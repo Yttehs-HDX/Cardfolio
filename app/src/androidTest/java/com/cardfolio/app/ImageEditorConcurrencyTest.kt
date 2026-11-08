@@ -87,8 +87,8 @@ class ImageEditorConcurrencyTest {
         val restored = StateRestorationTester(compose)
         try {
             restored.setContent { MaterialTheme { WalletScreen(vm, {}) } }
-            compose.waitUntil(15000) { compose.onAllNodesWithContentDescription(originalName).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription(originalName).performClick()
+            compose.waitUntil(15000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription(originalName, substring = true).performClick()
             compose.onNodeWithContentDescription("编辑").performClick()
             compose.onNodeWithText("名称").performTextReplacement("My draft $tag")
             if (delayedSave) {
@@ -104,18 +104,9 @@ class ImageEditorConcurrencyTest {
                 try {
                     check(locked.await(10, TimeUnit.SECONDS))
                     compose.onNodeWithText("保存").performClick()
-                    compose.onNodeWithContentDescription("返回").performClick()
-                    if (compose.onAllNodesWithContentDescription("编辑").fetchSemanticsNodes().isEmpty())
-                        compose.onNodeWithContentDescription(originalName).performClick()
-                    compose.onNodeWithContentDescription("编辑").performClick()
-                    compose.onNodeWithText("名称").performTextReplacement("Second draft $tag")
-                    compose.onNodeWithText("保存").performClick()
-                    compose.onNodeWithText("上一项保存仍在进行，请稍后重试").assertIsDisplayed()
-                    compose.onNodeWithText("确定").performClick()
-                    compose.onNodeWithText("保存").assertIsEnabled()
+                    compose.onNodeWithContentDescription("返回").assertIsNotEnabled()
                     release.countDown()
                     compose.waitUntil(15000) { runBlocking { other.walletDao().entryById(entry.id)?.name == "My draft $tag" } }
-                    compose.onNodeWithText("Second draft $tag").assertIsDisplayed()
                 } finally {
                     release.countDown()
                     locker.join(10000)
@@ -146,8 +137,9 @@ class ImageEditorConcurrencyTest {
             assertTrue(File(current.face.imagePath).isFile)
             if (restoreAfterChange) {
                 compose.onNodeWithContentDescription("返回").performClick()
+                compose.onNodeWithText("放弃更改").performClick()
                 if (compose.onAllNodesWithContentDescription("编辑").fetchSemanticsNodes().isEmpty())
-                    compose.onNodeWithContentDescription(updatedEntry.name).performClick()
+                    compose.onNodeWithContentDescription(updatedEntry.name, substring = true).performClick()
                 compose.onNodeWithContentDescription("编辑").performClick()
                 compose.onNodeWithText(updatedEntry.name).assertIsDisplayed()
                 compose.onNodeWithText("My draft $tag").assertDoesNotExist()

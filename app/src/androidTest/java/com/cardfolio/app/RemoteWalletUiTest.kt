@@ -41,8 +41,8 @@ class RemoteWalletUiTest {
                 db.walletDao().save(CardFace(face, "/missing").toEntity(), WalletEntry(entry, face, "Remote test card", "", "").toEntity(), true, id)
                 app.settings.edit { it[stringPreferencesKey("current_profile")] = id; it[booleanPreferencesKey("hide_balances")] = false }
             }
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("Remote test card").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("搜索账户名称").performTextInput("Sample acc")
@@ -66,7 +66,8 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Sample credit · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("账户管理").performClick()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote-other").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-other" } }
@@ -75,11 +76,12 @@ class RemoteWalletUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("返回").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isEmpty() }
-            compose.onNodeWithContentDescription("Remote test card").performClick()
+            compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Other account · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("账户管理").performClick()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-connection" } }

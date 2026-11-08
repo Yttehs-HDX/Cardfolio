@@ -117,7 +117,6 @@ internal fun editFingerprint(card: DisplayCard): String {
     var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
     fun closeEditor() { editorMode = 0; editCardId = null; editDigest = null; editorSessionId = null; editCard = null }
     if (editorMode != 0) {
-        BackHandler { closeEditor() }
         val current = cards.firstOrNull { it.entry.id == editCardId }
         val currentDigest = remember(current) { current?.let(::editFingerprint) }
         val validDigest = editDigest?.matches(Regex("[0-9a-f]{64}")) == true
@@ -154,15 +153,20 @@ internal fun editFingerprint(card: DisplayCard): String {
         error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
         return
     }
-    Scaffold(topBar = { TopAppBar(title = { Column { Text(profile?.name ?: "我的卡包", fontWeight = FontWeight.Bold); Text("${cards.size} 张卡片", style = MaterialTheme.typography.labelMedium) } }, actions = {
-        IconButton(onClick = openProfiles) { Icon(Icons.Default.People, "切换卡包") }
-        IconButton(onClick = { vm.setHideBalances(!hideBalances) }) { Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hideBalances) "余额已隐藏" else "隐藏所有余额") }
-        if (balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null }) IconButton(onClick = vm::retryBalances) { Icon(Icons.Default.Refresh, "重试余额查询") }
-        IconButton(onClick = { accountPage = true }) { Icon(Icons.Default.AccountBalance, "账户管理") }
-        IconButton(onClick = { showLibrary = true }) { Icon(Icons.Default.Collections, "卡片素材库") }
-        IconButton(onClick = { rename = true }) { Icon(Icons.Default.Edit, "重命名卡包") }
-        IconButton(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Icon(Icons.Default.Add, "添加卡片") }
-    }) }) { padding ->
+    Scaffold(topBar = {
+        WalletTopBar(
+            title = profile?.name ?: "我的卡包",
+            hideBalances = hideBalances,
+            canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
+            openProfiles = openProfiles,
+            toggleBalances = { vm.setHideBalances(!hideBalances) },
+            addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
+            openAccounts = { accountPage = true },
+            openLibrary = { showLibrary = true },
+            rename = { rename = true },
+            retry = vm::retryBalances
+        )
+    }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Stack", "Grid", "Carousel").forEachIndexed { i, value ->
@@ -173,9 +177,16 @@ internal fun editFingerprint(card: DisplayCard): String {
             if (cards.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("从相册添加图片，离线保存到设备") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
             } else {
+                val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                 val content: @Composable (DisplayCard) -> Unit = { card ->
+                    val index = cards.indexOfFirst { it.entry.id == card.entry.id }
+                    val toggle = { selected = if (selected == card.entry.id) null else card.entry.id }
                     Column(Modifier.animateContentSize()) {
-                        CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) { BalanceUiState.Hidden, BalanceUiState.Unbound -> null; BalanceUiState.Loading -> CardBalance("", null, false, loading = true); BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false); is BalanceUiState.Available -> state.balance })
+                        CardFaceView(card, Modifier.fillMaxWidth().clickable(onClick = toggle).cardAccessibility(
+                            card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
+                            hideBalances, selected == card.entry.id, index > 0, index >= 0 && index < cards.lastIndex,
+                            toggle, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }
+                        ), selected == card.entry.id, when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) { BalanceUiState.Hidden, BalanceUiState.Unbound -> null; BalanceUiState.Loading -> CardBalance("", null, false, loading = true); BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false); is BalanceUiState.Available -> state.balance }, decorativeFace = true)
                         AnimatedVisibility(selected == card.entry.id) {
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }
@@ -219,13 +230,13 @@ internal fun editFingerprint(card: DisplayCard): String {
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false) {
     var flipped by remember(card.entry.id) { mutableStateOf(false) }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
     Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = 8.dp, color = MaterialTheme.colorScheme.primaryContainer) {
         if (angle <= 90f) {
             Box {
-                FaceImage(File(card.face.imagePath), card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
+                FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
                 if (balance != null) BalanceOverlay(balance, Modifier.align(Alignment.TopEnd))
                 if (expanded) TextButton(onClick = { flipped = true }, modifier = Modifier.align(Alignment.BottomEnd)) { Text("翻转", color = MaterialTheme.colorScheme.onPrimaryContainer) }
             }
@@ -253,8 +264,15 @@ internal fun editFingerprint(card: DisplayCard): String {
     val crop = CropTransform(zoom, cropX, cropY)
     fun updateCrop(value: CropTransform) { zoom = value.zoom; cropX = value.x; cropY = value.y }
     var isSaving by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val dirty = name != existing?.entry?.name.orEmpty() || description != existing?.entry?.description.orEmpty() ||
+        category != existing?.entry?.category.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
+        ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
+        zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f)
+    fun requestCancel() { if (!isSaving) { if (dirty) confirmDiscard = true else cancel() } }
+    BackHandler { requestCancel() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = cancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && (image != null || existing != null) && !isSaving, onClick = {
+    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && (image != null || existing != null) && !isSaving, onClick = {
         if (isSaving) return@TextButton
         isSaving = true
         save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) { isSaving = false }
@@ -279,4 +297,10 @@ internal fun editFingerprint(card: DisplayCard): String {
             Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
         }
     }
+    if (confirmDiscard) AlertDialog(
+        onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未保存的更改？") },
+        text = { Text("返回将丢失当前卡面编辑内容。") },
+        confirmButton = { TextButton(onClick = { confirmDiscard = false; cancel() }) { Text("放弃更改") } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } }
+    )
 }

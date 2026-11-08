@@ -40,7 +40,7 @@ case "$*" in
   'shell am instrument -w -e class com.cardfolio.app.ImageSafetyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.AppStorageTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (3 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.ImageEditorConcurrencyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
-  'shell am instrument -w -e class com.cardfolio.app.WalletTouchRefinementTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletGestureTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.WalletTouchRefinementTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletGestureTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletTopBarTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.CardEditorBackTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.CardAccessibilityTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletCarouselInteractionTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.ReducedMotionInteractionTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletPendingReorderTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.PortableSnapshotExporterTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupScreenUiTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupTransferDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
@@ -202,6 +202,12 @@ if [[ $3 == *installed.apk && ${BAD_CERT:-0} == 1 ]] || [[ $3 == *androidTest* &
             "credential-deletion": "com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest",
             "touch": "com.cardfolio.app.WalletTouchRefinementTest",
             "gestures": "com.cardfolio.app.WalletGestureTest",
+            "topbar": "com.cardfolio.app.WalletTopBarTest",
+            "editor-back": "com.cardfolio.app.CardEditorBackTest",
+            "accessibility": "com.cardfolio.app.CardAccessibilityTest",
+            "carousel": "com.cardfolio.app.WalletCarouselInteractionTest",
+            "reduced-motion": "com.cardfolio.app.ReducedMotionInteractionTest",
+            "pending-reorder": "com.cardfolio.app.WalletPendingReorderTest",
         }
         for mode, expected in cases.items():
             with self.subTest(mode=mode):

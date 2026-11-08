@@ -53,7 +53,6 @@ fun WalletGrid(
 
     LaunchedEffect(cards) {
         val ids = cards.map { it.entry.id }
-        if (pending == ids) pending = null
         if (dragging == null && pending == null && order != ids) { order.clear(); order.addAll(ids) }
     }
     fun moveToPointer() {
@@ -101,6 +100,7 @@ fun WalletGrid(
                 }
                 val id = hit?.key as? String
                 if (id != null && id in order) {
+                    val initialOrder = order.toList()
                     dragging = id
                     draggedWidth = hit.size.width
                     pointer = press.position
@@ -121,10 +121,12 @@ fun WalletGrid(
                         dragging = null
                         val current = latestCards.map { it.entry.id }
                         val desired = order.toList()
-                        if (released && desired != current && desired.toSet() == current.toSet()) {
+                        if (released && desired != initialOrder && desired.toSet() == current.toSet()) {
                             pending = desired
                             latestReorder(desired) { success ->
-                                if (!success) { pending = null; order.clear(); order.addAll(latestCards.map { it.entry.id }) }
+                                pending = null
+                                val latest = latestCards.map { it.entry.id }
+                                if (!success || latest != current) { order.clear(); order.addAll(latest) }
                             }
                         } else if (!released || desired.toSet() != current.toSet()) {
                             order.clear(); order.addAll(current)

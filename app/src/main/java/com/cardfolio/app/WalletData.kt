@@ -93,6 +93,13 @@ abstract class WalletDao {
     @Transaction open suspend fun move(profileId: String, id: String, delta: Int) {
         reorder(profileId, moveCard(orderedIds(profileId), id, delta))
     }
+    @Transaction open suspend fun moveToEdge(profileId: String, id: String, first: Boolean) {
+        val ids = orderedIds(profileId)
+        val index = ids.indexOf(id)
+        if (index < 0) return
+        val delta = if (first) -index else ids.lastIndex - index
+        reorder(profileId, moveCard(ids, id, delta))
+    }
     @Transaction open suspend fun reorder(profileId: String, ids: List<String>) {
         ids.forEachIndexed { index, id -> updatePosition(profileId, id, index) }
     }
@@ -255,6 +262,7 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun move(id: String, delta: Int) = dao.move(profileId, id, delta)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
+    suspend fun moveToEdge(id: String, first: Boolean) = dao.moveToEdge(profileId, id, first)
     suspend fun delete(id: String) = dao.removeFromProfile(profileId, id)
     suspend fun permanentlyDelete(id: String) = DataSafetyCoordinator.locked {
         val path = dao.permanentlyRemove(id)

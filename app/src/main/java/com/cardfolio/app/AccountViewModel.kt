@@ -39,6 +39,7 @@ data class AccountUiState(
     val boundNames: Map<String, List<String>> = emptyMap(),
     val page: AccountPage = AccountPage.ListPage,
     val draft: AccountDraft = AccountDraft(),
+    val initialDraft: AccountDraft = draft,
     val showArchived: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null
@@ -81,10 +82,11 @@ class AccountViewModel(application: Application, private val profileId: String) 
     fun clearError() { _state.update { it.copy(error = null) } }
     fun toggleArchived(value: Boolean) { _state.update { it.copy(showArchived = value) } }
     fun detail(id: String) { _state.update { it.copy(page = AccountPage.Detail(id)) } }
-    fun create() { _state.update { it.copy(page = AccountPage.Edit(null), draft = AccountDraft(), error = null) } }
+    fun create() { val draft = AccountDraft(); _state.update { it.copy(page = AccountPage.Edit(null), draft = draft, initialDraft = draft, error = null) } }
     fun edit(id: String) {
         val account = _state.value.items.firstOrNull { it.account.id == id }?.account ?: return
-        _state.update { it.copy(page = AccountPage.Edit(id), draft = AccountDraft(account.name, account.category, account.kind, account.currencyCode, account.note), error = null) }
+        val draft = AccountDraft(account.name, account.category, account.kind, account.currencyCode, account.note)
+        _state.update { it.copy(page = AccountPage.Edit(id), draft = draft, initialDraft = draft, error = null) }
     }
     fun changeDraft(draft: AccountDraft) { if (!_state.value.saving) _state.update { it.copy(draft = draft) } }
     fun back(): Boolean {

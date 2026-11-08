@@ -44,6 +44,12 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun bind(entryId: String, accountId: String?) = launch {
         if (accountId == null) bindings.unbind(profileId, entryId) else bindings.bind(profileId, entryId, accountId)
     }
+    val bindingCounts: StateFlow<Map<String, Int>?> = (if (isRemote) {
+        db.remoteDao().observeBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
+    } else {
+        db.financeDao().observeProfileBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
+    }).map<Map<String, Int>, Map<String, Int>?> { it }
+        .catch { emit(null) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val cards = repo.cards.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val library = db.walletDao().library().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val libraryReferences = db.walletDao().libraryReferences().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -134,6 +140,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     }
     fun delete(id: String) = launch { repo.delete(id) }
     fun move(id: String, delta: Int) = launch { repo.move(id, delta) }
+    fun moveToEdge(id: String, first: Boolean) = launch { repo.moveToEdge(id, first) }
     fun reorder(ids: List<String>, done: (Boolean) -> Unit) {
         activeOperations++
         viewModelScope.launch {

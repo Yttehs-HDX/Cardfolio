@@ -23,7 +23,8 @@ internal data class BackupScreenState(
     val exportCreatedAt: Long? = null,
     val suggestedFileName: String? = null,
     val preview: PortableRestorePrototype.Preview? = null,
-    val message: String? = null
+    val message: String? = null,
+    val restored: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,20 +34,12 @@ internal fun BackupScreen(
     prepareExport: () -> Unit,
     publishExport: (Uri) -> Unit,
     openImport: (Uri) -> Unit,
-    close: () -> Unit
-) = BackupScreen(state, prepareExport, publishExport, openImport, handleBack = true, close = close)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun BackupScreen(
-    state: BackupScreenState,
-    prepareExport: () -> Unit,
-    publishExport: (Uri) -> Unit,
-    openImport: (Uri) -> Unit,
-    handleBack: Boolean,
+    restore: () -> Unit = {},
+    handleBack: Boolean = true,
     close: () -> Unit
 ) {
     var confirmExport by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     val suggestedFileName = remember { state.suggestedFileName ?: "Cardfolio-${UUID.randomUUID().toString().take(8)}.cardfolio" }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.cardfolio")) { uri ->
         if (uri != null) publishExport(uri)
@@ -61,7 +54,7 @@ internal fun BackupScreen(
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("实验功能：恢复仍在验证，暂不能作为唯一备份或迁移方式。")
+            Text("恢复会用备份替换当前设备上的全部数据。")
             Text("卸载应用可能删除本地卡片与财务数据，请先导出备份。")
             Text("备份未加密，包含敏感财务信息。请选择可信位置保存。")
             Button(enabled = !state.busy, onClick = { confirmExport = true }) { Text("准备导出备份") }
@@ -74,8 +67,8 @@ internal fun BackupScreen(
                 Text("备份时间：${DateFormat.getDateTimeInstance().format(Date(preview.createdAt))}")
                 Text("卡片 ${counts["entries"] ?: 0} · 卡包 ${counts["profiles"] ?: 0} · 账户 ${counts["financial_accounts"] ?: 0}")
                 Text("交易 ${counts["transactions"] ?: 0} · 快照 ${counts["balance_snapshots"] ?: 0} · 图片 ${counts["images"] ?: 0}")
-                Text("恢复仅限隔离测试空间；远程连接需要重新认证。")
-                Text("恢复功能仍在验证，暂不可用。")
+                Text("恢复会删除当前所有卡包、卡片、账户、账本和远程缓存；远程连接需要重新认证。")
+                Button(enabled = !state.busy, onClick = { confirmRestore = true }) { Text("恢复此备份") }
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.message?.let { Text(it) }
@@ -87,5 +80,18 @@ internal fun BackupScreen(
         text = { Text("文件包含卡片、账户和交易等敏感信息。任何获得文件的人都可能读取这些内容。") },
         confirmButton = { TextButton(onClick = { confirmExport = false; prepareExport() }) { Text("确认导出") } },
         dismissButton = { TextButton(onClick = { confirmExport = false }) { Text("取消") } }
+    )
+    if (confirmRestore) AlertDialog(
+        onDismissRequest = { confirmRestore = false },
+        title = { Text("用备份替换当前数据？") },
+        text = { Text("将删除当前设备上的所有卡包、卡片、账户、账本和远程缓存，并写入备份内容。远程连接凭据不在备份中，恢复后需要重新登录。此操作无法撤销。") },
+        confirmButton = { TextButton(enabled = !state.busy, onClick = { confirmRestore = false; restore() }) { Text("恢复并替换") } },
+        dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("取消") } }
+    )
+    if (state.restored) AlertDialog(
+        onDismissRequest = close,
+        title = { Text("恢复完成") },
+        text = { Text(state.message ?: "数据已恢复。") },
+        confirmButton = { TextButton(onClick = close) { Text("完成") } }
     )
 }

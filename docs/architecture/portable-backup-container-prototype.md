@@ -1,6 +1,6 @@
 # Portable backup container prototype
 
-This document describes the container prototype underlying the experimental export. The app can create and preview an archive, but cannot restore it into a usable workspace. A container passing these checks is not proof that it is a safe recovery copy.
+This document describes the container prototype underlying the export and restore. The app can create, preview, and restore an archive into the current workspace. A container passing these checks is not proof that it is a safe recovery copy.
 
 The ZIP contains `cardfolio-backup/manifest.json`, seven data entries under `cardfolio-backup/data/` named `cards.json`, `profiles.json`, `accounts.json`, `ledger.json`, `bindings.json`, `remote.json`, and `preferences.json`, and optional images under `cardfolio-backup/images/` with lower-case UUID filenames. The record format inside the data entries is not specified yet. The manifest records format identifier, version 1, app version, creation time in milliseconds, database schema version, record counts, and uncompressed length and SHA-256 for each entry. The manifest is not included in its own file list.
 

@@ -66,6 +66,7 @@ abstract class WalletDao {
     @Query("SELECT faces.* FROM faces JOIN entries ON faces.id = entries.faceId WHERE entries.id = :id") abstract suspend fun faceForEntry(id: String): FaceEntity?
     @Query("DELETE FROM faces WHERE id = :id AND NOT EXISTS (SELECT 1 FROM entries WHERE faceId = :id)") abstract suspend fun deleteUnusedFace(id: String): Int
     @Query("SELECT COUNT(*) FROM faces WHERE imagePath = :path") abstract suspend fun imageReferences(path: String): Int
+    @Query("SELECT DISTINCT imagePath FROM faces") abstract suspend fun imagePaths(): List<String>
     @Query("DELETE FROM account_bindings WHERE entryId = :entryId") abstract suspend fun deleteAccountBindings(entryId: String)
     @Query("DELETE FROM profile_entries WHERE entryId = :entryId") abstract suspend fun deleteMemberships(entryId: String)
     @Query("DELETE FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId")

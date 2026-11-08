@@ -30,7 +30,7 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     if (backupOpen) {
         val backup: BackupViewModel = viewModel()
         val backupState by backup.state.collectAsStateWithLifecycle()
-        BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport) { backup.closeScreen(); backupOpen = false }
+        BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore) { backup.closeScreen(); backupOpen = false }
     } else if (remoteSetup) {
         com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) })
     } else if (current == null || busy) {

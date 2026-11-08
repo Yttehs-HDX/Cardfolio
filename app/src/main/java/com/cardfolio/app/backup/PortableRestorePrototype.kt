@@ -1,12 +1,21 @@
 package com.cardfolio.app.backup
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.system.Os
 import android.system.OsConstants
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cardfolio.app.AppStorage
+import com.cardfolio.app.CURRENT_PROFILE
+import com.cardfolio.app.DataSafetyCoordinator
+import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
@@ -16,6 +25,7 @@ import com.cardfolio.app.finance.currency
 import com.google.gson.Strictness
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,7 +41,7 @@ import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.CRC32
 
-/** Isolated prototype. It does not update DataStore or open a restored workspace in the UI. */
+/** Builds restored data in a new database for tests and replaces the current workspace for restore. */
 internal object PortableRestorePrototype {
     private const val PREFIX = "cardfolio-backup/"
     private const val MAX_ARCHIVE = 600L * 1024 * 1024
@@ -43,6 +53,7 @@ internal object PortableRestorePrototype {
 
     internal data class Result(val databaseName: String, val preferences: PortablePreferences, val counts: Map<String, Int>)
     internal data class Preview(val createdAt: Long, val counts: Map<String, Int>)
+    internal data class WorkspaceRestoreResult(val preferences: PortablePreferences, val counts: Map<String, Int>, val warning: String?)
     private enum class Type { TEXT, LONG, REAL, BOOLEAN, IMAGE, URL }
     private data class Field(val name: String, val type: Type, val nullable: Boolean = false, val column: String = name)
     private data class Table(val section: String, val name: String, val sqlName: String, val key: List<String>, val fields: List<Field>)
@@ -101,6 +112,105 @@ internal object PortableRestorePrototype {
         Preview(manifest.createdAt, manifest.counts)
     }
 
+    /**
+     * Replaces every row in [database] with the archive. Images are copied first; the row
+     * replacement is one transaction, so a failure leaves the previous rows intact. Old
+     * images and remote credentials are removed only after the commit. Preferences are
+     * applied after the commit and a failure there is reported as a warning.
+     *
+     * The archive must be a private immutable copy.
+     */
+    suspend fun restoreIntoCurrentWorkspace(
+        context: Context,
+        database: WalletDatabase,
+        archive: File,
+        settings: DataStore<Preferences>
+    ): WorkspaceRestoreResult = DataSafetyCoordinator.locked {
+        withContext(Dispatchers.IO) {
+            val manifest = PortableContainer.validate(archive)
+            require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+            ZipFile(archive).use { zip ->
+                val snapshot = parse(zip)
+                validateGraph(snapshot, manifest)
+                val oldImages = database.walletDao().imagePaths().filter { it.isNotBlank() }
+                val oldConnections = database.remoteDao().allConnectionIds()
+                val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
+                val connectionIds = remapConnectionIds(snapshot.rows.getValue("remote_connections"), secrets)
+                val images = writeImages(context, zip, snapshot, manifest)
+                val created = images.values.toList()
+                try {
+                    database.withTransaction {
+                        val sql = database.openHelper.writableDatabase
+                        tables.asReversed().forEach { sql.execSQL("DELETE FROM `${it.sqlName}`") }
+                        insertRows(sql, snapshot.rows, connectionIds, images)
+                    }
+                } catch (failure: Throwable) {
+                    created.forEach { it.delete() }
+                    throw failure
+                }
+                runCatching {
+                    val directory = File(context.filesDir, "card-faces").canonicalFile
+                    val newPaths = images.values.mapTo(mutableSetOf()) { it.canonicalPath }
+                    oldImages.forEach { path ->
+                        runCatching {
+                            val file = File(path).canonicalFile
+                            if (file.parentFile == directory && file.canonicalPath !in newPaths) file.delete()
+                        }
+                    }
+                    val credentials = AppStorage.secrets(context)
+                    oldConnections.forEach { id -> runCatching { credentials.delete(id) } }
+                }
+                val warning = try {
+                    settings.edit { values ->
+                        values[CURRENT_PROFILE] = snapshot.preferences.currentProfile
+                        values[HIDE_BALANCES] = snapshot.preferences.hideBalances
+                    }
+                    null
+                } catch (failure: CancellationException) { throw failure }
+                catch (failure: Exception) { "数据已恢复，但当前卡包或余额隐藏偏好未能应用。" }
+                WorkspaceRestoreResult(snapshot.preferences, manifest.counts, warning)
+            }
+        }
+    }
+
+    private fun remapConnectionIds(rows: List<Map<String, Any?>>, secrets: SharedPreferences): Map<String, String> {
+        val ids = linkedMapOf<String, String>()
+        rows.forEach { row ->
+            val old = row.string("id")
+            var newId: String
+            do { newId = UUID.randomUUID().toString() } while (newId == old || secrets.contains(newId) || newId in ids.values)
+            ids[old] = newId
+        }
+        return ids
+    }
+
+    private fun insertRows(
+        sql: SupportSQLiteDatabase,
+        rows: Map<String, List<Map<String, Any?>>>,
+        connectionIds: Map<String, String>,
+        images: Map<String, File>
+    ) {
+        tables.forEach { table ->
+            val fields = table.fields
+            val columns = fields.joinToString(",") { "`${it.column}`" }
+            val placeholders = fields.joinToString(",") { "?" }
+            rows.getValue(table.sqlName).forEach { row ->
+                val values = fields.map { field ->
+                    val value = row[field.name]
+                    when {
+                        table.sqlName == "remote_connections" && field.name == "id" -> connectionIds.getValue(value as String)
+                        table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection") && field.name == "connectionId" -> connectionIds.getValue(value as String)
+                        field.type == Type.IMAGE -> (value as String).let { id -> if (id.isEmpty()) "" else images.getValue(id).absolutePath }
+                        field.type == Type.BOOLEAN -> if (value as Boolean) 1L else 0L
+                        else -> value
+                    }
+                }.toTypedArray()
+                sql.execSQL("INSERT INTO `${table.sqlName}` ($columns) VALUES ($placeholders)", values)
+            }
+        }
+        sql.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
+    }
+
     /** Creates a new test database and image files. It never opens or replaces wallet.db. */
     suspend fun restoreToNewTestSpace(context: Context, archive: File): Result = withContext(Dispatchers.IO) {
         require(context.packageName in setOf("com.cardfolio.app.sandbox", "com.cardfolio.app.safetycheck")) { "Sandbox required" }
@@ -127,13 +237,7 @@ internal object PortableRestorePrototype {
                 val snapshot = parse(zip)
                 validateGraph(snapshot, manifest)
                 val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
-                val connectionIds = linkedMapOf<String, String>()
-                snapshot.rows.getValue("remote_connections").forEach { row ->
-                    val old = row.string("id")
-                    var newId: String
-                    do { newId = UUID.randomUUID().toString() } while (newId == old || secrets.contains(newId) || newId in connectionIds.values)
-                    connectionIds[old] = newId
-                }
+                val connectionIds = remapConnectionIds(snapshot.rows.getValue("remote_connections"), secrets)
                 val images = writeImages(context, zip, snapshot, manifest)
                 val name = "portable-restore-${UUID.randomUUID()}.db"
                 val databaseFile = context.getDatabasePath(name)
@@ -149,27 +253,7 @@ internal object PortableRestorePrototype {
                                 check(cursor.moveToFirst() && cursor.getLong(0) == 0L) { "Destination is not empty" }
                             }
                         }
-                        tables.forEach { table ->
-                            val fields = table.fields
-                            val columns = fields.joinToString(",") { "`${it.column}`" }
-                            val placeholders = fields.joinToString(",") { "?" }
-                            snapshot.rows.getValue(table.sqlName).forEach { row ->
-                                val values = fields.map { field ->
-                                    val value = row[field.name]
-                                    when {
-                                        table.sqlName == "remote_connections" && field.name == "id" -> connectionIds.getValue(value as String)
-                                        table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection") && field.name == "connectionId" -> connectionIds.getValue(value as String)
-                                        field.type == Type.IMAGE -> (value as String).let { id ->
-                                            if (id.isEmpty()) "" else images.getValue(id).absolutePath
-                                        }
-                                        field.type == Type.BOOLEAN -> if (value as Boolean) 1L else 0L
-                                        else -> value
-                                    }
-                                }.toTypedArray()
-                                sql.execSQL("INSERT INTO `${table.sqlName}` ($columns) VALUES ($placeholders)", values)
-                            }
-                        }
-                        sql.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
+                        insertRows(sql, snapshot.rows, connectionIds, images)
                     }
                 } finally { db.close() }
                 Result(name, snapshot.preferences, manifest.counts)
@@ -422,12 +506,18 @@ internal object PortableRestorePrototype {
             val directory = File(context.filesDir, "card-faces")
             check(directory.isDirectory || directory.mkdirs())
             require(directory.canonicalFile.parentFile == context.filesDir.canonicalFile)
-            val files = staged.mapValues { (_, source) ->
-                val target = File.createTempFile("restore-", ".image", directory)
-                source.inputStream().use { input ->
-                    FileOutputStream(target).use { output -> input.copyTo(output); output.fd.sync() }
+            val files = linkedMapOf<String, File>()
+            try {
+                staged.forEach { (id, source) ->
+                    val target = File.createTempFile("restore-", ".image", directory)
+                    files[id] = target
+                    source.inputStream().use { input ->
+                        FileOutputStream(target).use { output -> input.copyTo(output); output.fd.sync() }
+                    }
                 }
-                target
+            } catch (failure: Throwable) {
+                files.values.forEach { it.delete() }
+                throw failure
             }
             val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
             try { Os.fsync(fd) } finally { Os.close(fd) }

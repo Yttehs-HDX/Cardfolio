@@ -64,7 +64,7 @@ class BackupPickerDeviceTest {
                             try { PortableArchiveTransfer.publish(context, uri, archive); completed.complete(uri) }
                             catch (failure: Throwable) { completed.completeExceptionally(failure) }
                         }
-                    }, { uri -> opened.complete(uri) }, {})
+                    }, { uri -> opened.complete(uri) }, restore = {}, close = {})
                 }
             }
             compose.onNodeWithText("选择保存位置").performClick()

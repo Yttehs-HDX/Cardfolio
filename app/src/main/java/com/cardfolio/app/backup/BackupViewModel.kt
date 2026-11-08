@@ -82,6 +82,28 @@ internal class BackupViewModel @JvmOverloads constructor(
         }
     }
 
+    fun restore() {
+        val staged = stagedImport ?: run {
+            mutableState.update { it.copy(message = "请先选择并验证备份。") }
+            return
+        }
+        if (mutableState.value.busy) return
+        mutableState.update { it.copy(busy = true, message = null, restored = false) }
+        viewModelScope.launch {
+            try {
+                val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(app, db, staged.file, settings)
+                staged.file.delete()
+                stagedImport = null
+                mutableState.update {
+                    it.copy(busy = false, preview = null, restored = true, message = result.warning ?: "恢复完成。")
+                }
+            } catch (failure: CancellationException) { throw failure }
+            catch (failure: Exception) {
+                mutableState.update { it.copy(busy = false, message = "恢复失败，现有数据未修改。请确认备份完整且版本兼容。") }
+            }
+        }
+    }
+
     fun openImport(uri: Uri) {
         if (mutableState.value.busy) return
         stagedImport?.file?.delete()

@@ -4,14 +4,23 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.cardfolio.app.CURRENT_PROFILE
+import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.BalanceCalculator
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.data.toModel
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -500,6 +509,66 @@ class PortableRestorePrototypeTest {
                 assertTrue(it.moveToFirst()); assertEquals("USDT", it.getString(0))
             }
         } finally { restored.close() }
+    }
+
+    @Test fun restoreReplacesWorkspaceRowsImagesAndPreferences() = runBlocking {
+        val targetName = "restore-target-${UUID.randomUUID()}.db"
+        val targetFile = context.getDatabasePath(targetName)
+        check(targetFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(!targetFile.exists())
+        check(targetFile.createNewFile())
+        val target = Room.databaseBuilder(context, WalletDatabase::class.java, targetName).build()
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "restore-settings.preferences_pb") }
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val oldImage = File.createTempFile("old-restore-test-", ".image", directory)
+        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).let { bitmap ->
+            oldImage.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+        }
+        try {
+            target.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('old','Old','Stack','MANUAL')")
+                execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('old-face',?,'Crop',1.586,20,1,0,0)", arrayOf(oldImage.absolutePath))
+                execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('old-entry','old-face','Old card','','')")
+                execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('old','old-entry',0,1,0)")
+            }
+            source.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('preset-face','','Crop',1.586,20,1,0,0)")
+                execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('preset-card','preset-face','Preset','','')")
+                execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
+            }
+            settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
+            val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(context, target, archive(), settings)
+            assertEquals(PortablePreferences("p2", true), result.preferences)
+            assertNull(result.warning)
+            val sql = target.openHelper.readableDatabase
+            sql.query("SELECT COUNT(*) FROM profiles WHERE id='old'").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+            sql.query("SELECT COUNT(*) FROM entries WHERE id='old-entry'").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+            sql.query("SELECT COUNT(*) FROM entries").use { assertTrue(it.moveToFirst()); assertEquals(3, it.getInt(0)) }
+            sql.query("SELECT imagePath FROM faces WHERE id='preset-face'").use { assertTrue(it.moveToFirst()); assertEquals("", it.getString(0)) }
+            sql.query("SELECT COUNT(*) FROM financial_accounts").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            sql.query("SELECT COUNT(*) FROM balance_snapshots").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            sql.query("SELECT id FROM remote_connections WHERE profileId='p2'").use {
+                assertTrue(it.moveToFirst())
+                assertNotEquals(remoteId, it.getString(0))
+            }
+            sql.query("SELECT imagePath FROM faces WHERE id='face'").use {
+                assertTrue(it.moveToFirst())
+                val restored = File(it.getString(0)).canonicalFile
+                assertTrue(restored.isFile)
+                assertEquals(directory, restored.parentFile)
+                assertArrayEquals(image.readBytes(), restored.readBytes())
+            }
+            assertFalse("The replaced workspace image must be deleted", oldImage.exists())
+            val values = settings.data.first()
+            assertEquals("p2", values[CURRENT_PROFILE])
+            assertEquals(true, values[HIDE_BALANCES])
+        } finally {
+            storeScope.cancel()
+            target.close()
+            context.deleteDatabase(targetName)
+        }
     }
 
     private fun rewrite(sourceArchive: File, name: String, transform: (String, ByteArray) -> ByteArray): File {

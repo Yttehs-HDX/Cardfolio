@@ -27,6 +27,7 @@ abstract class RemoteDao {
     @Query("SELECT * FROM remote_connections WHERE profileId = :profileId ORDER BY url, remoteProfileId, id") abstract fun observeConnections(profileId: String): Flow<List<RemoteConnectionEntity>>
     @Query("SELECT * FROM remote_connections WHERE profileId = :profileId AND id = :connectionId") abstract suspend fun connectionById(profileId: String, connectionId: String): RemoteConnectionEntity?
     @Query("SELECT id FROM remote_connections WHERE profileId = :profileId ORDER BY url, remoteProfileId, id") abstract suspend fun listConnectionIds(profileId: String): List<String>
+    @Query("SELECT id FROM remote_connections") abstract suspend fun allConnectionIds(): List<String>
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertConnectionRow(connection: RemoteConnectionEntity)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertSelection(selection: RemoteSelectionEntity): Long
     @Query("UPDATE remote_selection SET connectionId = :connectionId, generation = generation + 1 WHERE profileId = :profileId") abstract suspend fun updateSelection(profileId: String, connectionId: String): Int

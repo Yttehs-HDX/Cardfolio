@@ -1,7 +1,23 @@
-# Sandbox restore: unresolved activation design
+# Restore activation and residual risks
 
-The app does not yet activate restored data. A proposed switch between workspace directories was reviewed but not integrated: validating a path and later passing the stable path to Room, DataStore or an image reader leaves a directory-replacement race. The same concern applies if a missing active database can be recreated silently. Failure and recovery across the switch also need Android process-death and power-loss evidence.
+Restore now activates data by replacing rows in the current `wallet.db` inside one Room transaction. This avoids replacing the database file while Room instances are open and avoids directory-switch races.
 
-An alternative under evaluation keeps the existing sandbox database and permits import only after proving its data space empty. It would commit the validated domain rows and a durable restore receipt in the same Room transaction. Referenced images would be copied and synced first to a request-owned, uniquely named location; retry would verify existing staged bytes and never replace unknown files. Startup would block all data access until a pending receipt's preferences are applied idempotently to DataStore and completion is recorded. The original space must remain untouched if validation or the transaction fails.
+Order:
 
-This is not implemented. Before enabling it, tests must prove the same database is checked and written, no UI, worker or provider can bypass startup recovery, concurrent writers cannot invalidate the empty-space check, and retries preserve image ownership. They must cover interruptions before and after each database, preference and file durability boundary, including a real process restart. The restore receipt must be compatible with Room migrations and must never contain credentials. Existing sandbox data must cause a fail-closed refusal rather than a merge or overwrite.
+1. Stage and fully validate the archive, records, references, currencies, and images.
+2. Copy referenced images to new app-private files and sync them.
+3. In one transaction, delete every table, insert the archive rows, and check foreign keys.
+4. After the commit, delete replaced images that are no longer referenced, remove credentials for replaced remote connections, and apply preferences.
+
+The previous rows remain intact if validation, image copying, or the transaction fails. Images created for a failed attempt are deleted best-effort.
+
+Residual evidence gaps:
+
+- Process death at each boundary is not fault-injected. A death after the commit can leave old images or credentials; a death during image copying can leave unreferenced files.
+- The preference write is not part of the Room transaction. A failure or death after the commit can leave the previous current-profile selection; the UI falls back to the default profile.
+- Concurrent writers are serialized by `DataSafetyCoordinator`, but the restore screen is the only guarded entry point; other future writers must use the same lock.
+- Out-of-space behavior is not fault-injected. The database transaction is expected to roll back, but image staging and cleanup behavior under a full disk remains unverified.
+- The parser limits and URL, currency, and remote-reference checks can reject otherwise valid archives.
+- Restored remote connections carry no credentials and must be re-authenticated.
+
+Restore is destructive by design and requires explicit confirmation. It replaces rather than merges.

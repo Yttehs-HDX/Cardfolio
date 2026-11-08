@@ -214,11 +214,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                             )
                         }) { padding ->
                             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                    listOf("Stack", "Grid", "Carousel").forEachIndexed { i, value ->
-                                        SegmentedButton(selected = (profile?.layout ?: "Stack") == value, onClick = { vm.setLayout(value) }, shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(value) }
-                                    }
-                                }
+                                WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout)
                                 Spacer(Modifier.height(16.dp))
                                 if (cards.isEmpty()) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("从相册添加图片，离线保存到设备") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }

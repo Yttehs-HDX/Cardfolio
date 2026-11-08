@@ -1,0 +1,96 @@
+package com.cardfolio.app
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+
+private enum class WalletLayout(val value: String) {
+    Stack("Stack"), Grid("Grid"), Carousel("Carousel");
+    fun step(delta: Int): WalletLayout = entries[(ordinal + delta + entries.size) % entries.size]
+    companion object { fun from(value: String) = entries.firstOrNull { it.value == value } ?: Stack }
+}
+
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+fun WalletLayoutSwitcher(layout: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val current = WalletLayout.from(layout)
+    val latestCurrent by rememberUpdatedState(current)
+    val latestChange by rememberUpdatedState(onChange)
+    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+    val maximumOffset = with(LocalDensity.current) { 18.dp.toPx() }
+    var menuOpen by remember { mutableStateOf(false) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    var direction by remember { mutableIntStateOf(1) }
+    fun step(delta: Int) { direction = delta; latestChange(latestCurrent.step(delta).value) }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("卡片样式", style = MaterialTheme.typography.labelLarge)
+        Box {
+            OutlinedButton(
+                modifier = Modifier.testTag("layout-switcher").semantics {
+                    stateDescription = "当前样式 ${current.value}；上下滑动切换，点击选择"
+                    customActions = listOf(
+                        CustomAccessibilityAction("下一个样式") { step(1); true },
+                        CustomAccessibilityAction("上一个样式") { step(-1); true }
+                    )
+                }.pointerInput(threshold) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragCancel = { total = 0f; drag = 0f },
+                        onDragEnd = {
+                            if (abs(total) >= threshold) step(if (total < 0f) 1 else -1)
+                            total = 0f; drag = 0f
+                        },
+                        onVerticalDrag = { change, amount ->
+                            total += amount
+                            drag = total.coerceIn(-maximumOffset, maximumOffset)
+                            change.consume()
+                        }
+                    )
+                },
+                onClick = { menuOpen = true },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Icon(Icons.Default.SwapVert, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.clipToBounds()) {
+                    AnimatedContent(current, transitionSpec = {
+                        (slideInVertically(tween(160)) { it * direction } + fadeIn(tween(160))) togetherWith
+                            (slideOutVertically(tween(160)) { -it * direction } + fadeOut(tween(160)))
+                    }, label = "layout style") { target ->
+                        Text(target.value, Modifier.graphicsLayer { translationY = drag })
+                    }
+                }
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                WalletLayout.entries.forEach { item ->
+                    DropdownMenuItem(text = { Text(item.value) }, modifier = Modifier.testTag("layout-option-${item.value}"),
+                        onClick = { menuOpen = false; direction = if (item.ordinal >= current.ordinal) 1 else -1; if (item != current) onChange(item.value) })
+                }
+            }
+        }
+    }
+}

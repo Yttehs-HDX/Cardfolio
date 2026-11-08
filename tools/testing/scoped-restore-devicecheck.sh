@@ -23,6 +23,7 @@ case "$2" in
   detail) test_class=com.cardfolio.app.CardDetailNavigationTest ;;
   detail-no-motion) test_class=com.cardfolio.app.CardDetailNoMotionTest ;;
   settings) test_class=com.cardfolio.app.WalletSettingsNavigationTest ;;
+  layout-switcher) test_class=com.cardfolio.app.WalletLayoutSwitcherTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
   *) echo 'Unknown isolated test.' >&2; exit 1 ;;
 esac

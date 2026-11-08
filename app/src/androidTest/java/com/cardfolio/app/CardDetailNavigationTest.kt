@@ -84,7 +84,8 @@ class CardDetailNavigationTest {
                 down(center); advanceEventTime(700); moveBy(androidx.compose.ui.geometry.Offset(60f, 20f)); cancel()
             }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed()
-            compose.onNodeWithText("Carousel").performClick()
+            compose.onNodeWithTag("layout-switcher").performClick()
+            compose.onNodeWithTag("layout-option-Carousel").performClick()
             compose.waitUntil(10000) { vm.profile.value?.layout == "Carousel" }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { swipeLeft() }
             compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performClick()
@@ -94,7 +95,8 @@ class CardDetailNavigationTest {
             val cardCenter = compose.onNodeWithContentDescription("Synthetic other 0", substring = true).fetchSemanticsNode().boundsInRoot.center.x
             val screenCenter = compose.onRoot().fetchSemanticsNode().boundsInRoot.center.x
             org.junit.Assert.assertTrue("carousel page is retained when returning", kotlin.math.abs(cardCenter - screenCenter) < 30f)
-            compose.onNodeWithText("Stack").performClick()
+            compose.onNodeWithTag("layout-switcher").performClick()
+            compose.onNodeWithTag("layout-option-Stack").performClick()
             compose.waitUntil(10000) { vm.profile.value?.layout == "Stack" }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput {
                 down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(androidx.compose.ui.geometry.Offset(0f, 160f)); cancel()

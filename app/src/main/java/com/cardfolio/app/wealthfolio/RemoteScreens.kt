@@ -17,6 +17,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardfolio.app.PredictiveBackLayer
 import com.cardfolio.app.WalletViewModel
 
+private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun RemoteSetupScreen(back: () -> Unit, complete: (String) -> Unit, vm: RemoteViewModel = viewModel()) {
     var name by rememberSaveable { mutableStateOf("") }
@@ -179,13 +181,24 @@ import com.cardfolio.app.WalletViewModel
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败，保留已有缓存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
-@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, dismiss: () -> Unit) {
+@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, dismiss: () -> Unit) {
     val accounts by vm.remoteAccounts.collectAsStateWithLifecycle()
     val connection by vm.remoteConnection.collectAsStateWithLifecycle()
-    val current by remember(entryId) { vm.remoteBinding(entryId) }.collectAsState(initial = null)
+    val initial by remember(entryId, connection?.id) { vm.remoteBindingIds(entryId) }.collectAsState(initial = null)
+    var selected by remember(entryId, connection?.id) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(initial) { if (selected == null && initial != null) selected = initial }
+    val checked = selected ?: initial.orEmpty()
     var query by rememberSaveable(entryId, connection?.id) { mutableStateOf("") }
+    var currency by remember(entryId, connection?.id, displayCurrency) { mutableStateOf(displayCurrency) }
+    var choosingCurrency by remember { mutableStateOf(false) }
     val available = accounts.filter { it.connectionId == connection?.id }
+    val byId = available.associateBy { it.accountId }
+    val missing = checked.filter { it !in byId }
     val filtered = available.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val currencies = (checked.mapNotNull { byId[it]?.currency } + COMMON_CURRENCIES + listOfNotNull(currency))
+        .distinct()
+        .sorted()
+    val mixed = checked.mapNotNull { byId[it]?.currency }.distinct().size > 1
     AlertDialog(onDismissRequest = dismiss, title = { Text("绑定远程账户") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(connection?.url.orEmpty())
@@ -193,17 +206,49 @@ import com.cardfolio.app.WalletViewModel
             if (connection?.truncated == true) Text("结果不完整；仅搜索已加载的账户，服务器不支持继续加载。", color = MaterialTheme.colorScheme.error)
             else Text("仅搜索本地已加载账户。")
             OutlinedTextField(query, { query = it }, label = { Text("搜索账户名称") }, singleLine = true)
-            if (current != null && current?.connectionId == connection?.id && available.none { it.accountId == current?.accountId }) Text("已绑定账户不可用，请重新选择。")
             TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(if (showBalance) "关闭卡面余额" else "显示卡面余额") }
-            connection?.let { selected ->
-                Text("不绑定", Modifier.fillMaxWidth().clickable { vm.bindRemote(entryId, null, selected.id); dismiss() }.padding(12.dp))
+            connection?.let { selectedConnection ->
+                TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) { Text("不绑定") }
                 filtered.forEach { account ->
-                    val selectedAccount = current?.connectionId == selected.id && current?.accountId == account.accountId
-                    Text(account.name + " · " + account.currency + if (selectedAccount) " ✓" else "", Modifier.fillMaxWidth().clickable { vm.bindRemote(entryId, account.accountId, selected.id); dismiss() }.padding(start = 12.dp, top = 12.dp, end = 12.dp))
-                    Text(account.type, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                    val isChecked = account.accountId in checked
+                    Row(Modifier.fillMaxWidth().clickable {
+                        selected = if (isChecked) checked - account.accountId else checked + account.accountId
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = isChecked, onCheckedChange = null)
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(account.name + " · " + account.currency)
+                            Text(account.type, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                missing.forEach { accountId ->
+                    Row(Modifier.fillMaxWidth().clickable { selected = checked - accountId }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = true, onCheckedChange = null)
+                        Text("已绑定账户不可用 · $accountId", Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (available.isEmpty()) Text("没有缓存账户，请先刷新连接。") else if (filtered.isEmpty()) Text("本地结果中没有匹配账户。")
+                if (checked.isNotEmpty()) {
+                    TextButton(onClick = { choosingCurrency = true }) { Text("合计币种：" + (currency ?: "自动")) }
+                    if (mixed && currency == null) Text("不同币种需要选择合计币种后才能相加。")
+                    Text("汇率来自 Frankfurter/ECB，仅供参考。", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (available.isEmpty()) Text("没有缓存账户，请先刷新连接。") else if (filtered.isEmpty()) Text("本地结果中没有匹配账户。")
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("关闭") } })
+    }, confirmButton = {
+        TextButton(enabled = initial != null, onClick = {
+            connection?.let { vm.setRemoteBindings(entryId, checked, currency, it.id) }
+            dismiss()
+        }) { Text("完成") }
+    }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+    if (choosingCurrency) {
+        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text("合计币种") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text("自动（同币种直接相加）") }
+                currencies.forEach { code ->
+                    TextButton(onClick = { currency = code; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text("关闭") } })
+    }
 }

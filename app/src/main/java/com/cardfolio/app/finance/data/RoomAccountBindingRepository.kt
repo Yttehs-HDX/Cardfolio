@@ -4,9 +4,9 @@ import androidx.room.withTransaction
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.AccountBinding
 import com.cardfolio.app.finance.AccountBindingRepository
+import com.cardfolio.app.finance.EntryNotInProfileException
 import com.cardfolio.app.finance.AccountNotFoundException
 import com.cardfolio.app.finance.BalanceEventRepository
-import com.cardfolio.app.finance.EntryNotInProfileException
 import com.cardfolio.app.finance.FinancialAccount
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.ProfileBalanceSummary
@@ -34,33 +34,55 @@ class RoomAccountBindingRepository(
         return dao.binding(profileId, entryId)?.toModel()
     }
 
-    override suspend fun bind(
+    override fun observeBindings(profileId: String, entryId: String): Flow<List<AccountBinding>> = flow {
+        dao.requireManualProfile(profileId)
+        emitAll(dao.observeBindings(profileId, entryId).map { rows -> rows.map { it.toModel() } })
+    }
+
+    override suspend fun bindingsForEntry(profileId: String, entryId: String): List<AccountBinding> {
+        dao.requireManualProfile(profileId)
+        return dao.bindingsForEntry(profileId, entryId).map { it.toModel() }
+    }
+
+    override suspend fun setBindings(
         profileId: String,
         entryId: String,
-        accountId: String
-    ): AccountBinding = db.withTransaction {
+        accountIds: Set<String>,
+        displayCurrency: String?
+    ): List<AccountBinding> = db.withTransaction {
         dao.requireManualProfile(profileId)
         if (dao.entryMembership(profileId, entryId) == 0) {
             throw EntryNotInProfileException(profileId, entryId)
         }
-        val account = dao.account(profileId, accountId)
-            ?: throw AccountNotFoundException(profileId, accountId)
-        account.requireActive()
-        val binding = AccountBinding(
-            profileId = profileId,
-            entryId = entryId,
-            accountId = account.id,
-            createdAt = now()
-        )
-        dao.putBinding(binding.toEntity())
-        binding
+        val existing = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.toSet()
+        val selected = accountIds.toSortedSet()
+        val accounts = dao.accounts(profileId).associateBy { it.id }
+        selected.forEach { accountId ->
+            val account = accounts[accountId] ?: throw AccountNotFoundException(profileId, accountId)
+            if (accountId !in existing) account.requireActive()
+        }
+        dao.deleteBinding(profileId, entryId)
+        val createdAt = now()
+        val bindings = selected.map { accountId ->
+            AccountBinding(profileId = profileId, entryId = entryId, accountId = accountId, createdAt = createdAt)
+        }
+        if (bindings.isNotEmpty()) dao.putBindings(bindings.map { it.toEntity() })
+        db.walletDao().setDisplayCurrency(profileId, entryId, displayCurrency)
+        bindings
+    }
+
+    override suspend fun bind(
+        profileId: String,
+        entryId: String,
+        accountId: String
+    ): AccountBinding {
+        val currency = db.walletDao().displayCurrency(profileId, entryId)
+        return setBindings(profileId, entryId, setOf(accountId), currency).single()
     }
 
     override suspend fun unbind(profileId: String, entryId: String) {
-        db.withTransaction {
-            dao.requireManualProfile(profileId)
-            dao.deleteBinding(profileId, entryId)
-        }
+        val currency = db.walletDao().displayCurrency(profileId, entryId)
+        setBindings(profileId, entryId, emptySet(), currency)
     }
 
     override suspend fun bindings(profileId: String, accountId: String): List<AccountBinding> {

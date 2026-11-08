@@ -24,7 +24,7 @@ ANDROID_HOME=/path/to/android-sdk \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
 ```
 
-测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/11.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/12.json`。
 
 Gradle connected 仪器测试入口已禁用。`tools/testing/install-sandbox.sh` 只接受显式指定的模拟器，且只安装独立的 sandbox 包。现有仪器测试会修改 sandbox 数据，只能在专用空白模拟器上运行。
 
@@ -45,6 +45,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 - 系统图片选择器导入卡面，并复制到应用私有目录；新增卡片也可以不选择图片，改用 Material 风格预设卡面。
 - 新建、编辑和删除条目，设置名称、描述、分类、裁剪或适配、比例和圆角。预览支持双指缩放、拖动与重置，裁剪参数会保存，原图不被修改。
 - 绑定账户的卡面可显示无底色账户名称和金额，默认名称在左下角、金额在右下角。编辑卡面时可分别关闭名称或金额，直接在预览中拖动两段文字调整位置，并可恢复默认位置。
+- 一张卡片可以同时绑定多个 Manual 或 Wealthfolio 账户并合计余额；每张卡可选择合计币种。同币种直接精确相加，多币种通过 Frankfurter 的欧洲央行参考汇率折算；无汇率时按币种分开展示，不伪造总额。
 - 每个 Profile 独立保存名称、卡片顺序、余额显示设置及 Stack、Grid、Carousel 布局。
 - 点击卡片展开操作，翻转查看描述。Stack 支持紧密层叠、长按跟手拖动、边缘自动滚动和松手回弹，也可以通过上下按钮调整。
 - 支持 Android 预测性返回手势：卡片详情、设置、账户列表、备份与编辑器随手指回退；账户详情/编辑与账本二级页使用普通返回。
@@ -58,7 +59,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository。Room v11 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序与可见性保存在关联表；账户信息的显隐和归一化位置保存在 `faces` 表。DataStore 保存全局余额隐藏状态及当前 Profile。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v12 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序、可见性和合计币种保存在关联表；账户信息的显隐和归一化位置保存在 `faces` 表。DataStore 保存全局余额隐藏状态、当前 Profile 和汇率缓存。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
 金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
@@ -76,6 +77,7 @@ Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保�
 - 多 Profile 的编辑与切换交错场景尚需更广泛的并发压力测试；余额查询失败后的重试尚未进行故障注入端到端测试。
 - 账户卡模板中的名称写入生成的图片；账户改名后需要编辑卡面才能同步模板文字。
 - 卡面账户信息的显隐和位置属于卡面本身，同一卡面被多个条目或 Profile 复用时共享同一布局。Stack 层叠时非当前卡片只露出顶部，底部账户信息可能被遮挡，这是预期行为。图片卡面使用白色文字和阴影，极亮的卡面图片上对比度可能不足。
+- 多账户合计的汇率来自 Frankfurter 的欧洲央行参考汇率，仅供展示参考；请求只包含币种代码，不包含账户或金额。汇率缓存 24 小时，离线时使用上次缓存并标注；没有缓存时显示各币种小计。不同币种的卡片需要先选择合计币种。远程卡片只使用当前选中的远程连接，其他连接的绑定会保留但不会参与显示。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
 - 恢复是整体替换而不是合并；事务失败时原数据保持不变。恢复会在修改前写入恢复日志，先写入偏好再替换数据：偏好写入失败会在替换前中止，事务失败会回滚偏好。中断后下次启动会清理未引用的图片、被替换连接的凭据，并根据是否已提交恢复或回滚偏好。日志损坏或磁盘持续写入失败时无法自动完成，需要重新恢复。
 - Release 构建尚未配置签名。

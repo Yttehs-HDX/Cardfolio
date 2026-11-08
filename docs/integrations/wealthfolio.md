@@ -42,7 +42,7 @@
 
 ## 当前进度
 
-已接入 REST 与 MCP 连接设置、Keystore 加密凭据、Remote Profile、Room v11 缓存、刷新和本地卡面绑定。REST 发现服务器返回的 Profile，解锁时检查返回的 Profile ID，并通过独立会话读取完整账户列表及可用估值。REST 密码会话具有普通权限；应用只调用读取及必要的登录、解锁接口。实例密码和可选 Profile 密码或恢复码以 Keystore 加密保存，不保存会话 Cookie。一个本地 Profile 可以在多个服务器和远程 Profile 间切换，每个远程上下文拥有独立连接 ID、缓存和绑定。连接失败时保留上次成功的缓存；MCP 无 Profile 枚举或身份回显，需填写并核对 ID。信用卡欠款仍不可用。
+已接入 REST 与 MCP 连接设置、Keystore 加密凭据、Remote Profile、Room v12 缓存、刷新和本地卡面绑定。一张卡可以绑定当前远程连接下的多个账户并合计余额；同币种直接相加，跨币种使用卡面选择的合计币种和 Frankfurter 的欧洲央行参考汇率。REST 发现服务器返回的 Profile，解锁时检查返回的 Profile ID，并通过独立会话读取完整账户列表及可用估值。REST 密码会话具有普通权限；应用只调用读取及必要的登录、解锁接口。实例密码和可选 Profile 密码或恢复码以 Keystore 加密保存，不保存会话 Cookie。一个本地 Profile 可以在多个服务器和远程 Profile 间切换，每个远程上下文拥有独立连接 ID、缓存和绑定。连接失败时保留上次成功的缓存；MCP 无 Profile 枚举或身份回显，需填写并核对 ID。信用卡欠款仍不可用。
 
 旧 MCP 结果被映射为单页：`nextCursor` 为空，`truncated` 时标为不完整并保留 `originalCount`。截断标记与总数矛盾时拒绝响应并保留缓存。账户绑定页面只搜索本地已加载数据，不提供虚假的下一页按钮。客户端包含独立的游标分页状态机；由于 v3.12.0 没有可用的分页接口，真实多页请求和分页游标的跨进程恢复尚未接入。上游改进建议见 [分页提案](wealthfolio-pagination-proposal.md)。
 

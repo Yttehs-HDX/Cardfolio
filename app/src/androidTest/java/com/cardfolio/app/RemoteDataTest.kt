@@ -48,6 +48,27 @@ class RemoteDataTest {
         assertNull(remote.connection("a"))
         assertEquals("56", remote.observeAccounts("cb").first().single().value)
     }
+    @Test fun setBindingsStoresSeveralRemoteAccountsForOneCard() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p", "P", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        wallet.save(CardFace("f", "/missing").toEntity(), WalletEntry("e", "f", "Card", "", "").toEntity(), true, "p")
+        val connection = RemoteConnectionEntity("c", "p", "https://example.test", "remote", false, null, false)
+        remote.insertConnection(connection)
+        remote.replaceCache(connection, listOf(
+            RemoteAccountEntity("c", "a1", "One", "CNY", "CASH", "10", "现金余额", null),
+            RemoteAccountEntity("c", "a2", "Two", "USD", "CASH", "20", "现金余额", null),
+        ), 100, false)
+        val repository = RemoteRepository(context, db)
+        repository.setBindings("p", "e", setOf("a1", "a2"), "CNY", "c")
+        assertEquals(setOf("a1", "a2"), remote.observeBindingsForEntry("p", "e").first().map { it.accountId }.toSet())
+        assertEquals(setOf("a1", "a2"), remote.bindingsForEntry("p", "e").map { it.accountId }.toSet())
+        assertEquals("CNY", wallet.displayCurrency("p", "e"))
+
+        repository.setBindings("p", "e", setOf("a2"), null, "c")
+        assertEquals(listOf("a2"), remote.bindingsForEntry("p", "e").map { it.accountId })
+        assertNull(wallet.displayCurrency("p", "e"))
+    }
+
     @Test fun credentialsUseKeystoreAndCanBeRemoved() {
         val id = "test-${System.nanoTime()}"; val store = SecretStore(context)
         try {

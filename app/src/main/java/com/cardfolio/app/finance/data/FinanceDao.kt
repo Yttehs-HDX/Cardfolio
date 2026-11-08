@@ -62,14 +62,23 @@ abstract class FinanceDao {
     @Query("DELETE FROM transactions WHERE accountId = :accountId")
     abstract suspend fun deleteTransactionsForAccount(accountId: String)
 
-    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId")
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId ORDER BY accountId LIMIT 1")
     abstract fun observeBinding(profileId: String, entryId: String): Flow<AccountBindingEntity?>
 
-    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId")
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId ORDER BY accountId LIMIT 1")
     abstract suspend fun binding(profileId: String, entryId: String): AccountBindingEntity?
+
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId ORDER BY accountId")
+    abstract fun observeBindings(profileId: String, entryId: String): Flow<List<AccountBindingEntity>>
+
+    @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId ORDER BY accountId")
+    abstract suspend fun bindingsForEntry(profileId: String, entryId: String): List<AccountBindingEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun putBinding(binding: AccountBindingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putBindings(bindings: List<AccountBindingEntity>)
 
     @Query("DELETE FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId")
     abstract suspend fun deleteBinding(profileId: String, entryId: String)

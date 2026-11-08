@@ -96,6 +96,22 @@ class FinanceRepositoryTest {
         assertEquals(Money.parse("7.00", "USD"), events.balance("p", account.id, day(9)))
     }
 
+    @Test fun setBindingsStoresSeveralAccountsAndDisplayCurrency() = runBlocking {
+        createProfile("p")
+        createEntry("p", "e")
+        val first = createAccount("p", "first", "CNY")
+        val second = createAccount("p", "second", "USD")
+        val result = bindings.setBindings("p", "e", setOf(first.id, second.id), "CNY")
+        assertEquals(setOf(first.id, second.id), result.map { it.accountId }.toSet())
+        assertEquals(setOf(first.id, second.id), bindings.bindingsForEntry("p", "e").map { it.accountId }.toSet())
+        assertEquals(setOf(first.id, second.id), bindings.observeBindings("p", "e").first().map { it.accountId }.toSet())
+        assertEquals("CNY", db.walletDao().displayCurrency("p", "e"))
+
+        bindings.setBindings("p", "e", setOf(second.id), null)
+        assertEquals(listOf(second.id), bindings.bindingsForEntry("p", "e").map { it.accountId })
+        assertNull(db.walletDao().displayCurrency("p", "e"))
+    }
+
     @Test fun crossProfileBindingIsRejected() = runBlocking {
         createProfile("a")
         createProfile("b")

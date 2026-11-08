@@ -36,7 +36,7 @@ data class FinancialAccountEntity(
 
 @Entity(
     tableName = "account_bindings",
-    primaryKeys = ["profileId", "entryId"],
+    primaryKeys = ["profileId", "entryId", "accountId"],
     foreignKeys = [
         ForeignKey(
             entity = ProfileEntry::class,

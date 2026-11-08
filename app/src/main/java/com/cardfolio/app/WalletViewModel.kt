@@ -7,6 +7,8 @@ import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import com.cardfolio.app.finance.data.toModel
 import com.cardfolio.app.finance.BalanceCalculator
 import com.cardfolio.app.finance.Money
+import com.cardfolio.app.fx.FxRateRepository
+import com.cardfolio.app.fx.FxRates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -24,25 +26,35 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null)
+data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false)
 sealed interface WalletBalanceState {
     data object Loading : WalletBalanceState
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
     data object Error : WalletBalanceState
 }
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false,
-    database: WalletDatabase? = null, settingsStore: DataStore<Preferences>? = null, remoteContext: Context? = null) : AndroidViewModel(app) {
+    database: WalletDatabase? = null, settingsStore: DataStore<Preferences>? = null, remoteContext: Context? = null,
+    fxRepository: FxRateRepository? = null) : AndroidViewModel(app) {
     private val db = database ?: AppStorage.openDatabase(app)
     private val settings = settingsStore ?: app.settings
+    private val fxRates = fxRepository ?: FxRateRepository(settings)
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
     private val bindings = RoomAccountBindingRepository(db, db.financeDao(), financeEvents)
-    val bindableAccounts = (if (isRemote) flowOf(emptyList()) else financeAccounts.observeAccounts(profileId).map { list -> list.filterNot { it.archived } })
+    val allAccounts = (if (isRemote) flowOf(emptyList()) else financeAccounts.observeAccounts(profileId))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val bindableAccounts = allAccounts.map { list -> list.filterNot { it.archived } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     fun binding(entryId: String) = bindings.observeBinding(profileId, entryId)
+    fun bindingIds(entryId: String): Flow<Set<String>> =
+        if (isRemote) db.remoteDao().observeBindingsForEntry(profileId, entryId).map { rows -> rows.map { it.accountId }.toSet() }
+        else bindings.observeBindings(profileId, entryId).map { rows -> rows.map { it.accountId }.toSet() }
     fun bind(entryId: String, accountId: String?) = launch {
         if (accountId == null) bindings.unbind(profileId, entryId) else bindings.bind(profileId, entryId, accountId)
+    }
+    fun setBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?) = launch {
+        bindings.setBindings(profileId, entryId, accountIds, displayCurrency)
     }
     val bindingCounts: StateFlow<Map<String, Int>?> = (if (isRemote) {
         db.remoteDao().observeBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
@@ -81,47 +93,96 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     val remoteAccounts = remoteConnection.flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     fun remoteBinding(entryId: String) = db.remoteDao().observeBinding(profileId, entryId)
+    fun remoteBindingIds(entryId: String) = db.remoteDao().observeBindingsForEntry(profileId, entryId).map { rows -> rows.map { it.accountId }.toSet() }
     fun bindRemote(entryId: String, accountId: String?, expectedConnectionId: String? = null) = launch { remoteRepo.bind(profileId, entryId, accountId, expectedConnectionId) }
+    fun setRemoteBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?, expectedConnectionId: String?) = launch {
+        remoteRepo.setBindings(profileId, entryId, accountIds, displayCurrency, expectedConnectionId)
+    }
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val balanceState = balanceReloads.flatMapLatest {
+    private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {
         if (isRemote) {
             combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { connection, accounts, links ->
                 val byId = accounts.associateBy { it.accountId }
-                WalletBalanceState.Ready(links.associate { link ->
-                    val account = byId[link.accountId]?.takeIf { connection != null && link.connectionId == connection.id && it.connectionId == connection.id }
-                    val amount = runCatching {
-                        val value = requireNotNull(account?.value).toBigDecimal()
-                        val digits = java.util.Currency.getInstance(account.currency).defaultFractionDigits
-                        require(digits >= 0)
-                        Money.fromMinorUnits(value.setScale(digits, java.math.RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact(), account.currency)
-                    }.getOrNull()
-                    val stale = account?.stale == true
-                    val cacheStatus = when { connection?.lastFailure == "AUTH" -> "缓存（认证失败）"; connection?.lastFailure != null -> "缓存（刷新失败）"; stale -> "未在本次结果中，显示缓存"; account != null -> "缓存"; else -> null }
-                    val label = listOfNotNull(account?.valueType, cacheStatus).joinToString(" · ").ifEmpty { null }
-                    val note = if (connection?.authMode != "REST" && account?.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account?.value != null) "资产市值暂不支持" else null
-                    val unavailable = if (connection?.authMode == "REST" && account?.type in setOf("SECURITIES", "CRYPTOCURRENCY")) "估值不可用" else null
-                    link.entryId to CardBalance(account?.name ?: "远程账户不存在", amount, false, label = label, syncedAt = account?.cachedAt, note = note, unavailable = unavailable, dataTime = account?.updatedAt)
-                }) as WalletBalanceState
-            }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
+                links.groupBy { it.entryId }.mapValues { (_, rows) ->
+                    rows.sortedBy { it.accountId }.map { link ->
+                        val account = byId[link.accountId]?.takeIf { connection != null && link.connectionId == connection.id && it.connectionId == connection.id }
+                        val amount = runCatching {
+                            val value = requireNotNull(account?.value).toBigDecimal()
+                            val digits = java.util.Currency.getInstance(account.currency).defaultFractionDigits
+                            require(digits >= 0)
+                            Money.fromMinorUnits(value.setScale(digits, java.math.RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact(), account.currency)
+                        }.getOrNull()
+                        val stale = account?.stale == true
+                        val cacheStatus = when { connection?.lastFailure == "AUTH" -> "缓存（认证失败）"; connection?.lastFailure != null -> "缓存（刷新失败）"; stale -> "未在本次结果中，显示缓存"; account != null -> "缓存"; else -> null }
+                        val label = listOfNotNull(account?.valueType, cacheStatus).joinToString(" · ").ifEmpty { null }
+                        val note = if (connection?.authMode != "REST" && account?.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account?.value != null) "资产市值暂不支持" else null
+                        val unavailable = when {
+                            account == null -> "远程账户不存在"
+                            connection?.authMode == "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") -> "估值不可用"
+                            else -> null
+                        }
+                        CardBalancePart(
+                            accountId = link.accountId,
+                            accountName = account?.name ?: "远程账户不存在",
+                            amount = amount,
+                            label = label,
+                            note = note,
+                            unavailable = unavailable,
+                            syncedAt = account?.cachedAt,
+                            dataTime = account?.updatedAt,
+                        )
+                    }
+                }
+            }
         } else combine(db.financeDao().observeProfileBindings(profileId), db.financeDao().observeAccounts(profileId), db.financeDao().observeProfileSnapshots(profileId), db.financeDao().observeProfileTransactions(profileId)) { links, accounts, snapshots, transactions ->
             withContext(Dispatchers.Default) {
                 val byAccount = accounts.associate { row ->
                     val account = row.toModel()
                     val balance = runCatching { BalanceCalculator.calculate(account, snapshots.filter { it.accountId == row.id }.map { it.toModel() }, transactions.filter { it.accountId == row.id }.map { it.toModel() }, Instant.now()) }.getOrNull()
-                    row.id to CardBalance(account.name, balance, account.archived)
+                    row.id to Triple(account.name, account.archived, balance)
                 }
-                WalletBalanceState.Ready(links.associate { link -> link.entryId to (byAccount[link.accountId] ?: CardBalance("账户", null, false)) }) as WalletBalanceState
+                links.groupBy { it.entryId }.mapValues { (_, rows) ->
+                    rows.sortedBy { it.accountId }.map { link ->
+                        val account = byAccount[link.accountId]
+                        CardBalancePart(
+                            accountId = link.accountId,
+                            accountName = account?.first ?: "账户",
+                            amount = account?.third,
+                            archived = account?.second == true,
+                            unavailable = if (account == null) "账户不存在" else null,
+                        )
+                    }
+                }
             }
-        }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WalletBalanceState.Loading)
+        }
+    }
+    val balanceState = combine(rawBalances, repo.cards, fxRates.rates) { raw, cards, rates ->
+        val currencyByEntry = cards.associate { it.entry.id to it.displayCurrency }
+        WalletBalanceState.Ready(raw.mapNotNull { (entryId, parts) ->
+            aggregateCardBalance(parts, currencyByEntry[entryId], rates)?.let { entryId to it }
+        }.toMap()) as WalletBalanceState
+    }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WalletBalanceState.Loading)
     fun retryBalances() { balanceReloads.update { it + 1 } }
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private var saveJob: Job? = null
     private var activeOperations = 0
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
-    init { launch { repo.initialize() } }
+    init {
+        launch { repo.initialize() }
+        viewModelScope.launch {
+            combine(rawBalances, repo.cards) { raw, cards ->
+                cards.any { card ->
+                    val target = card.displayCurrency
+                    target != null && raw[card.entry.id].orEmpty().any { part ->
+                        part.amount?.currencyCode?.let { it != target } == true
+                    }
+                }
+            }.distinctUntilChanged().collect { needed -> if (needed) fxRates.refreshIfNeeded() }
+        }
+    }
     private fun launch(block: suspend () -> Unit) {
         activeOperations++
         viewModelScope.launch {

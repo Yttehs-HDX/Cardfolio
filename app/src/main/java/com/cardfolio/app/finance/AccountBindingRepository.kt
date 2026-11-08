@@ -7,6 +7,13 @@ interface AccountBindingRepository {
     fun observeBinding(profileId: String, entryId: String): Flow<AccountBinding?>
     suspend fun binding(profileId: String, entryId: String): AccountBinding?
 
+    /** All accounts bound to the entry, ordered by account id. */
+    fun observeBindings(profileId: String, entryId: String): Flow<List<AccountBinding>>
+    suspend fun bindingsForEntry(profileId: String, entryId: String): List<AccountBinding>
+
+    /** Replaces the entry's bindings with [accountIds] and stores the optional display currency. */
+    suspend fun setBindings(profileId: String, entryId: String, accountIds: Set<String>, displayCurrency: String? = null): List<AccountBinding>
+
     /** Binds the entry to the account, replacing any previous binding for that profile entry. */
     suspend fun bind(profileId: String, entryId: String, accountId: String): AccountBinding
 

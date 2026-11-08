@@ -204,14 +204,31 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         }
         id
     }
-    suspend fun bind(profileId: String, entryId: String, accountId: String?, expectedConnectionId: String? = null) = db.withTransaction {
+    suspend fun setBindings(
+        profileId: String,
+        entryId: String,
+        accountIds: Set<String>,
+        displayCurrency: String?,
+        expectedConnectionId: String? = null
+    ) = db.withTransaction {
         val connection = dao.connection(profileId) ?: throw IllegalStateException("连接不存在")
         require(expectedConnectionId == null || expectedConnectionId == connection.id) { "远程 Profile 已更改，请重新选择账户" }
-        if (accountId == null) dao.unbind(profileId, entryId) else {
-            require(db.financeDao().entryMembership(profileId, entryId) != 0) { "卡片不属于当前卡包" }
-            require(dao.hasAccount(connection.id, accountId) != 0) { "远程账户不存在" }
-            dao.putBinding(RemoteBindingEntity(profileId, entryId, connection.id, accountId))
+        require(db.financeDao().entryMembership(profileId, entryId) != 0) { "卡片不属于当前卡包" }
+        val selected = accountIds.toSortedSet()
+        val existing = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.toSet()
+        selected.forEach { accountId ->
+            require(accountId in existing || dao.hasAccount(connection.id, accountId) != 0) { "远程账户不存在" }
         }
+        dao.deleteBindingsForEntry(profileId, entryId, connection.id)
+        if (selected.isNotEmpty()) {
+            dao.putBindings(selected.map { RemoteBindingEntity(profileId, entryId, connection.id, it) })
+        }
+        db.walletDao().setDisplayCurrency(profileId, entryId, displayCurrency)
+    }
+
+    suspend fun bind(profileId: String, entryId: String, accountId: String?, expectedConnectionId: String? = null) {
+        val currency = db.walletDao().displayCurrency(profileId, entryId)
+        setBindings(profileId, entryId, accountId?.let(::setOf).orEmpty(), currency, expectedConnectionId)
     }
     private fun McpAccounts.entities(connectionId: String) = accounts.map {
         RemoteAccountEntity(connectionId, it.id, it.name, it.currency, it.type, it.value?.toPlainString(), it.valueType, it.updatedAt)

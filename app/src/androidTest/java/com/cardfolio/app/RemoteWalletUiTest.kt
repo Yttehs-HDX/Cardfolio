@@ -48,6 +48,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("搜索账户名称").performTextInput("Sample acc")
             compose.onNodeWithText("Sample investment · EUR").assertDoesNotExist()
             compose.onNodeWithText("Sample account · USD").performClick()
+            compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!
@@ -61,10 +62,14 @@ class RemoteWalletUiTest {
             runBlocking { db.remoteDao().recordFailure("$id-connection", "AUTH", 2000) }
             compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存（认证失败）").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("绑定账户").performClick()
+            compose.onNodeWithText("Sample account · USD").performClick()
             compose.onNodeWithText("Sample investment · EUR").performClick()
+            compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("资产市值暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("绑定账户").performClick()
+            compose.onNodeWithText("Sample investment · EUR").performClick()
             compose.onNodeWithText("Sample credit · USD").performClick()
+            compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("设置").performClick()
@@ -81,6 +86,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Other account · USD").performClick()
+            compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("设置").performClick()

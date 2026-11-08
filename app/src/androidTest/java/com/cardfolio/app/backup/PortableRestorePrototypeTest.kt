@@ -181,15 +181,23 @@ class PortableRestorePrototypeTest {
 
     @Test fun versionTenArchiveRestoresWithOverlayDefaults() = runBlocking {
         val legacy = rewrite(archive(), "version-ten.cardfolio", schemaVersion = 10) { name, bytes ->
-            if (name.endsWith("cards.json")) {
-                val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                cards.getAsJsonArray("faces").forEach { element ->
-                    val face = element.asJsonObject
-                    listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY")
-                        .forEach(face::remove)
+            when {
+                name.endsWith("cards.json") -> {
+                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                    cards.getAsJsonArray("faces").forEach { element ->
+                        val face = element.asJsonObject
+                        listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY")
+                            .forEach(face::remove)
+                    }
+                    cards.toString().toByteArray()
                 }
-                cards.toString().toByteArray()
-            } else bytes
+                name.endsWith("profiles.json") -> {
+                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
+                    profiles.toString().toByteArray()
+                }
+                else -> bytes
+            }
         }
         assertEquals(2, PortableRestorePrototype.preview(isolatedContext, legacy).counts["entries"])
         val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
@@ -205,6 +213,57 @@ class PortableRestorePrototypeTest {
                 assertEquals(1.0, it.getDouble(3), 0.0)
                 assertEquals(1.0, it.getDouble(4), 0.0)
                 assertEquals(1.0, it.getDouble(5), 0.0)
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionElevenArchiveGetsANullDisplayCurrency() = runBlocking {
+        val legacy = rewrite(archive(), "version-eleven.cardfolio", schemaVersion = 11) { name, bytes ->
+            if (name.endsWith("profiles.json")) {
+                val profiles = JsonParser.parseString(String(bytes)).asJsonObject
+                profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
+                profiles.toString().toByteArray()
+            } else bytes
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query(
+                "SELECT displayCurrency FROM profile_entries WHERE profileId='p1' AND entryId='card1'"
+            ).use { assertTrue(it.moveToFirst()); assertNull(it.getString(0)) }
+            restored.openHelper.readableDatabase.query("SELECT COUNT(*) FROM account_bindings").use {
+                assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionTwelveRoundTripsSeveralBindingsAndDisplayCurrency() = runBlocking {
+        source.openHelper.writableDatabase.apply {
+            execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('a2','p1','Second','BANK','ASSET','USD','MANUAL',0,1,2,'')")
+            execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p1','card1','a2',3)")
+            execSQL("UPDATE profile_entries SET displayCurrency='CNY' WHERE profileId='p1' AND entryId='card1'")
+        }
+        val input = archive()
+        ZipFile(input).use { zip ->
+            val profiles = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/profiles.json")).bufferedReader().readText()).asJsonObject
+            val member = profiles.getAsJsonArray("memberships").map { it.asJsonObject }.single { it["profileId"].asString == "p1" && it["entryId"].asString == "card1" }
+            assertEquals("CNY", member["displayCurrency"].asString)
+            val bindings = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/bindings.json")).bufferedReader().readText()).asJsonObject
+            assertEquals(2, bindings.getAsJsonArray("bindings").map { it.asJsonObject }.count {
+                it["profileId"].asString == "p1" && it["entryId"].asString == "card1"
+            })
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query(
+                "SELECT displayCurrency FROM profile_entries WHERE profileId='p1' AND entryId='card1'"
+            ).use { assertTrue(it.moveToFirst()); assertEquals("CNY", it.getString(0)) }
+            restored.openHelper.readableDatabase.query(
+                "SELECT accountId FROM account_bindings WHERE profileId='p1' AND entryId='card1' ORDER BY accountId"
+            ).use {
+                assertTrue(it.moveToFirst()); assertEquals("a", it.getString(0))
+                assertTrue(it.moveToNext()); assertEquals("a2", it.getString(0))
             }
         } finally { restored.close() }
     }

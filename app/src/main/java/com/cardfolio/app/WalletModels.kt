@@ -29,4 +29,4 @@ data class CardFace(
 )
 data class WalletEntry(val id: String, val faceId: String, val name: String, val description: String, val category: String)
 data class Profile(val id: String, val name: String, val layout: String = "Stack", val sourceType: ProfileSource = ProfileSource.MANUAL)
-data class DisplayCard(val entry: WalletEntry, val face: CardFace, val showBalance: Boolean = false)
+data class DisplayCard(val entry: WalletEntry, val face: CardFace, val showBalance: Boolean = false, val displayCurrency: String? = null)

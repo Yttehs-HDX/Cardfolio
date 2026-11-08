@@ -294,7 +294,11 @@ internal fun editFingerprint(card: DisplayCard): String {
             error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
         }
     }
-    bindingEntry?.let { id -> if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } else AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
+    bindingEntry?.let { id ->
+        val card = cards.firstOrNull { it.entry.id == id }
+        if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency) { bindingEntry = null }
+        else AccountBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency) { bindingEntry = null }
+    }
     if (showLibrary) AlertDialog(onDismissRequest = { showLibrary = false }, title = { Text("卡片素材库") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (library.isEmpty()) Text("素材库为空")

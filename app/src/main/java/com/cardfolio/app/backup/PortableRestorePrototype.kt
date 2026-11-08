@@ -76,15 +76,15 @@ internal object PortableRestorePrototype {
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
         Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"))),
         Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"))),
-        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"))),
+        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
-        Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
+        Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
         Table("ledger", "snapshots", "balance_snapshots", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
         Table("ledger", "transactions", "transactions", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("kind"), s("category"), s("description"), s("externalId", true), s("transferGroupId", true), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
         Table("remote", "connections", "remote_connections", listOf("id"), listOf(s("id"), s("profileId"), Field("url", Type.URL), s("remoteProfileId"), b("skipTls"), n("syncedAt", true), b("truncated"), s("lastFailure", true), n("originalCount", true), s("authMode"), s("displayName", true))),
         Table("remote", "accounts", "remote_accounts", listOf("connectionId", "accountId"), listOf(s("connectionId"), s("accountId"), s("name"), s("currency"), s("type"), s("value", true), s("valueType", true), s("updatedAt", true), n("cachedAt", true), b("stale"))),
         Table("remote", "selection", "remote_selection", listOf("profileId"), listOf(s("profileId"), s("connectionId"), n("generation"))),
-        Table("remote", "bindings", "remote_bindings", listOf("profileId", "entryId", "connectionId"), listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId")))
+        Table("remote", "bindings", "remote_bindings", listOf("profileId", "entryId", "connectionId", "accountId"), listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId")))
     )
 
     private data class Snapshot(val rows: Map<String, List<Map<String, Any?>>>, val preferences: PortablePreferences)
@@ -419,9 +419,13 @@ internal object PortableRestorePrototype {
     private fun parse(zip: ZipFile, schemaVersion: Int): Snapshot {
         val budget = Budget()
         val rows = linkedMapOf<String, List<Map<String, Any?>>>()
-        val parseTables = if (schemaVersion == 10) tables.map { table ->
-            if (table.sqlName == "faces") table.copy(fields = table.fields.take(8)) else table
-        } else tables
+        val parseTables = tables.map { table ->
+            when {
+                schemaVersion == 10 && table.sqlName == "faces" -> table.copy(fields = table.fields.take(8))
+                schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
+                else -> table
+            }
+        }
         parseTables.groupBy { it.section }.forEach { (section, expectedTables) ->
             val entry = requireNotNull(zip.getEntry("${PREFIX}data/$section.json"))
             BoundedJsonReader(strictUtf8(zip.getInputStream(entry))).use { input ->
@@ -449,6 +453,9 @@ internal object PortableRestorePrototype {
         }
         if (schemaVersion == 10) {
             rows["faces"] = rows.getValue("faces").map { it + V10_FACE_OVERLAY_DEFAULTS }
+        }
+        if (schemaVersion <= 11) {
+            rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("displayCurrency" to null) }
         }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
         val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
@@ -585,6 +592,7 @@ internal object PortableRestorePrototype {
         memberships.values.forEach { row ->
             require(row.string("profileId") in profiles && row.string("entryId") in cards)
             require(row.long("position") in 0..1000000)
+            (row["displayCurrency"] as? String)?.let { currency(it) }
         }
         accounts.values.forEach { row ->
             val profile = requireNotNull(profiles[row.string("profileId")])

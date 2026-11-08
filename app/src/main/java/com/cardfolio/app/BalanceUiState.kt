@@ -15,7 +15,7 @@ fun balanceUiState(entryId: String, showBalance: Boolean, hideBalances: Boolean,
         WalletBalanceState.Error -> BalanceUiState.Error
         is WalletBalanceState.Ready -> {
             val balance = state.cards[entryId] ?: return BalanceUiState.Unbound
-            if (balance.amount == null) BalanceUiState.Error else BalanceUiState.Available(balance)
+            if (balance.amount == null && balance.subtotals.isEmpty()) BalanceUiState.Error else BalanceUiState.Available(balance)
         }
     }
 }

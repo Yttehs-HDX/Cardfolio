@@ -41,7 +41,7 @@ fun WalletSettingsScreen(
             if (canRetry) ListItem(headlineContent = { Text("重试余额查询") }, modifier = Modifier.clickable(onClick = retry))
             HorizontalDivider()
             ListItem(headlineContent = { Text("备份与恢复") },
-                supportingContent = { Text("导出为未加密文件；恢复仍在验证") },
+                supportingContent = { Text("导出未加密备份；恢复会替换本机数据") },
                 modifier = Modifier.clickable(onClick = openBackup))
             Text("卸载应用可能删除本地卡片与财务数据，请先导出备份。", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         }

@@ -111,6 +111,12 @@ class PortableSnapshotExporterTest {
             assertEquals(2, cards.getAsJsonArray("entries").size())
             val face = cards.getAsJsonArray("faces")[0].asJsonObject
             assertFalse(face.has("imagePath"))
+            assertTrue(face["showAccountName"].asBoolean)
+            assertTrue(face["showAmount"].asBoolean)
+            assertEquals(0.0, face["accountNameX"].asDouble, 0.0)
+            assertEquals(1.0, face["accountNameY"].asDouble, 0.0)
+            assertEquals(1.0, face["amountX"].asDouble, 0.0)
+            assertEquals(1.0, face["amountY"].asDouble, 0.0)
             val imageEntry = zip.getEntry("cardfolio-backup/images/${face["image"].asString}")
             assertArrayEquals(image.readBytes(), zip.getInputStream(imageEntry).readBytes())
             assertEquals(3, json(zip, "profiles").getAsJsonArray("memberships").size())

@@ -17,7 +17,7 @@ class RemoteWalletUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cachedRemoteAccountCanBeBoundAndHidden() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10).enableMultiInstanceInvalidation().build()
+        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(*WalletDatabase.MIGRATIONS).enableMultiInstanceInvalidation().build()
         val prefs = runBlocking { app.settings.data.first() }
         val oldProfile = prefs[stringPreferencesKey("current_profile")]; val oldHide = prefs[booleanPreferencesKey("hide_balances")]
         val id = "remote-ui-${System.nanoTime()}"; val face = "$id-face"; val entry = "$id-card"

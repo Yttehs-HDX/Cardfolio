@@ -25,7 +25,7 @@ class AccountBindingUiTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
+            .addMigrations(*WalletDatabase.MIGRATIONS)
             .enableMultiInstanceInvalidation().build()
         val id = "binding-test-${System.nanoTime()}"
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())

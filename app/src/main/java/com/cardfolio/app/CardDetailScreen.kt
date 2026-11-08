@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,10 +34,12 @@ fun CardDetailScreen(
     onEdit: () -> Unit,
     onRemove: () -> Unit
 ) {
+    var flipped by remember(card?.entry?.id) { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(title = { Text("卡片详情") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回卡包") }
         }, actions = {
+            if (card != null && !flipped) TextButton(onClick = { flipped = true }) { Text("翻转") }
             IconButton(onClick = onToggleBalances) {
                 Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     if (hideBalances) "余额已隐藏" else "隐藏所有余额")
@@ -45,7 +51,8 @@ fun CardDetailScreen(
             if (card == null) {
                 Text("卡片暂不可用或已从卡包移除。")
             } else {
-                CardFaceView(card, sharedFace.fillMaxWidth(), expanded = true, balance = balance)
+                CardFaceView(card, sharedFace.fillMaxWidth(), expanded = true, balance = balance,
+                    flipped = flipped, onFlipChange = { flipped = it })
                 Text(card.entry.name, style = MaterialTheme.typography.headlineSmall)
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)

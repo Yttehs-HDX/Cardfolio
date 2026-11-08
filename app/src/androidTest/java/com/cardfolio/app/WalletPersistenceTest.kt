@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,7 +17,7 @@ class WalletPersistenceTest {
     private lateinit var db: WalletDatabase
     @Before fun setup() {
         db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
+            .addMigrations(*WalletDatabase.MIGRATIONS)
             .build()
     }
     @After fun cleanup() { db.close(); ApplicationProvider.getApplicationContext<android.content.Context>().deleteDatabase("test-wallet.db") }
@@ -30,7 +31,7 @@ class WalletPersistenceTest {
         dao.save(face.toEntity(), WalletEntry("one", face.id, "Edited", "", "").toEntity(), false, "p")
         db.close()
         db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db")
-            .addMigrations(WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3, WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5, WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7, WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9, WalletDatabase.MIGRATION_9_10)
+            .addMigrations(*WalletDatabase.MIGRATIONS)
             .build()
         val restored = db.walletDao().cards("p").first()
         assertEquals(listOf("Two", "Edited"), restored.map { it.entry.name })
@@ -38,6 +39,41 @@ class WalletPersistenceTest {
         assertEquals(.3f, restored.first().face.offsetX, 0f)
         assertEquals(-.2f, restored.first().face.offsetY, 0f)
     }
+    @Test fun overlaySettingsSurviveBothCardProjections() = runBlocking {
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val face = CardFace("face", "", overlay = CardOverlaySettings(
+            showAccountName = false, showAmount = true,
+            accountNameX = .1f, accountNameY = .2f, amountX = .8f, amountY = .9f
+        ))
+        dao.save(face.toEntity(), WalletEntry("one", face.id, "One", "", "").toEntity(), true, "p")
+        val card = dao.cards("p").first().single().face
+        val library = dao.library().first().single().face
+        for (row in listOf(card, library)) {
+            assertEquals(false, row.showAccountName)
+            assertEquals(true, row.showAmount)
+            assertEquals(.1f, row.accountNameX, 0f)
+            assertEquals(.2f, row.accountNameY, 0f)
+            assertEquals(.8f, row.amountX, 0f)
+            assertEquals(.9f, row.amountY, 0f)
+        }
+    }
+
+    @Test fun staleSaveRejectsAFaceThatOnlyDiffersInOverlayPosition() = runBlocking {
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val face = CardFace("face", "")
+        dao.save(face.toEntity(), WalletEntry("one", face.id, "One", "", "").toEntity(), true, "p")
+        val expectedFace = dao.faceForEntry("one")!!
+        val expectedEntry = dao.entryById("one")!!
+        dao.putFace(expectedFace.copy(amountX = .5f))
+        try {
+            dao.saveExisting(expectedFace, expectedEntry, expectedFace, expectedEntry)
+            fail("A concurrent overlay change must reject the stale save")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(.5f, dao.faceForEntry("one")!!.amountX, 0f)
+    }
+
     @Test fun cardWithoutImagePersistsAsPresetFace() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()

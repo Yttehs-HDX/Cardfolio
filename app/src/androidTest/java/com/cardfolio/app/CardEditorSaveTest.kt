@@ -1,12 +1,16 @@
 package com.cardfolio.app
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -18,7 +22,7 @@ class CardEditorSaveTest {
     @Test fun cardWithoutImageCanBeSaved() {
         var saves = 0
         var image: android.net.Uri? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, selected, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, selected, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
         compose.onNodeWithText("未选择图片，将使用预设卡面").assertIsDisplayed()
         compose.onNodeWithText("名称").performTextInput("预设卡")
         compose.onNodeWithText("保存").assertIsEnabled().performClick()
@@ -30,12 +34,51 @@ class CardEditorSaveTest {
         var saves = 0
         compose.mainClock.autoAdvance = false
         try {
-            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _ -> saves++ }) } }
+            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
             compose.mainClock.advanceTimeBy(1000)
             compose.onNodeWithText("保存").performClick()
             compose.onNodeWithText("保存").performClick()
         } finally { compose.mainClock.autoAdvance = true }
         compose.waitForIdle()
         assertEquals(1, saves)
+    }
+
+    @Test fun overlayTogglesAreCapturedOnSave() {
+        var captured: CardOverlaySettings? = null
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, done -> captured = overlay; done(true) }) } }
+        compose.onNodeWithText("名称").performTextInput("卡片")
+        compose.onNodeWithText("显示账户名称").performScrollTo().performClick()
+        compose.onNodeWithText("显示金额").performScrollTo().performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            assertEquals(CardOverlaySettings(showAccountName = false, showAmount = false), captured)
+        }
+    }
+
+    @Test fun draggingLabelsAndResetUpdatesOverlayPositions() {
+        val saves = mutableListOf<CardOverlaySettings>()
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, done -> saves += overlay; done(true) }) } }
+        compose.onNodeWithText("名称").performTextInput("卡片")
+        compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(Offset(4000f, -4000f))
+            up()
+        }
+        compose.onNodeWithTag("editor-card-info-amount", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(Offset(-4000f, 0f))
+            up()
+        }
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            val saved = saves.last()
+            assertEquals(1f, saved.accountNameX, 0f)
+            assertEquals(0f, saved.accountNameY, 0f)
+            assertEquals(0f, saved.amountX, 0f)
+            assertEquals(1f, saved.amountY, 0f)
+        }
+        compose.onNodeWithText("恢复默认位置").performScrollTo().performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(CardOverlaySettings(), saves.last()) }
     }
 }

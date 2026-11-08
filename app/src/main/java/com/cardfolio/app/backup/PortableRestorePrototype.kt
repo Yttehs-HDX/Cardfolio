@@ -17,6 +17,7 @@ import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.DataSafetyCoordinator
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.WALLET_SCHEMA_VERSION
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.ProfileSource
@@ -55,6 +56,11 @@ internal object PortableRestorePrototype {
         "profiles", "faces", "entries", "profile_entries",
         "financial_accounts", "account_bindings", "balance_snapshots", "transactions"
     )
+    private val V10_FACE_OVERLAY_DEFAULTS: Map<String, Any?> = mapOf(
+        "showAccountName" to true, "showAmount" to true,
+        "accountNameX" to 0.0, "accountNameY" to 1.0,
+        "amountX" to 1.0, "amountY" to 1.0
+    )
 
     internal data class Result(val databaseName: String, val preferences: PortablePreferences, val counts: Map<String, Int>)
     internal data class Preview(val createdAt: Long, val counts: Map<String, Int>)
@@ -68,7 +74,7 @@ internal object PortableRestorePrototype {
     private fun b(name: String) = Field(name, Type.BOOLEAN)
     private val tables = listOf(
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
-        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"))),
+        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"))),
         Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"))),
         Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
@@ -87,9 +93,9 @@ internal object PortableRestorePrototype {
     /** The input must be a private immutable copy. This does not create a database or card-face file. */
     suspend fun preview(context: Context, archive: File): Preview = withContext(Dispatchers.IO) {
         val manifest = PortableContainer.validate(archive)
-        require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+        require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
         ZipFile(archive).use { zip ->
-            val snapshot = parse(zip)
+            val snapshot = parse(zip, manifest.schemaVersion)
             validateGraph(snapshot, manifest)
             snapshot.rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.distinct().forEach { id ->
                 val temporary = File.createTempFile("portable-preview-", ".image", context.cacheDir)
@@ -137,9 +143,9 @@ internal object PortableRestorePrototype {
     ): WorkspaceRestoreResult = DataSafetyCoordinator.locked {
         withContext(Dispatchers.IO) {
             val manifest = PortableContainer.validate(archive)
-            require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+            require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
             ZipFile(archive).use { zip ->
-                val snapshot = parse(zip)
+                val snapshot = parse(zip, manifest.schemaVersion)
                 validateGraph(snapshot, manifest)
                 val oldImages = database.walletDao().imagePaths().filter { it.isNotBlank() }
                 val oldConnections = database.remoteDao().allConnectionIds()
@@ -381,9 +387,9 @@ internal object PortableRestorePrototype {
                 }
             }
             val manifest = PortableContainer.validate(privateArchive)
-            require(manifest.schemaVersion == 10) { "Unsupported data schema" }
+            require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
             ZipFile(privateArchive).use { zip ->
-                val snapshot = parse(zip)
+                val snapshot = parse(zip, manifest.schemaVersion)
                 validateGraph(snapshot, manifest)
                 val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
                 val connectionIds = remapConnectionIds(snapshot.rows.getValue("remote_connections"), secrets)
@@ -410,10 +416,13 @@ internal object PortableRestorePrototype {
         } finally { privateArchive.delete() }
     }
 
-    private fun parse(zip: ZipFile): Snapshot {
+    private fun parse(zip: ZipFile, schemaVersion: Int): Snapshot {
         val budget = Budget()
         val rows = linkedMapOf<String, List<Map<String, Any?>>>()
-        tables.groupBy { it.section }.forEach { (section, expectedTables) ->
+        val parseTables = if (schemaVersion == 10) tables.map { table ->
+            if (table.sqlName == "faces") table.copy(fields = table.fields.take(8)) else table
+        } else tables
+        parseTables.groupBy { it.section }.forEach { (section, expectedTables) ->
             val entry = requireNotNull(zip.getEntry("${PREFIX}data/$section.json"))
             BoundedJsonReader(strictUtf8(zip.getInputStream(entry))).use { input ->
                 JsonReader(input).use { reader ->
@@ -437,6 +446,9 @@ internal object PortableRestorePrototype {
                     require(reader.peek() == JsonToken.END_DOCUMENT && seen == expectedTables.map { it.name }.toSet())
                 }
             }
+        }
+        if (schemaVersion == 10) {
+            rows["faces"] = rows.getValue("faces").map { it + V10_FACE_OVERLAY_DEFAULTS }
         }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
         val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
@@ -565,6 +577,9 @@ internal object PortableRestorePrototype {
             require(row.real("ratio") in 0.1..10.0 && row.real("zoom") in 0.1..20.0)
             require(row.real("offsetX") in -20.0..20.0 && row.real("offsetY") in -20.0..20.0)
             require(row.long("corner") in 0..1000)
+            require(row["showAccountName"] is Boolean && row["showAmount"] is Boolean)
+            require(row.real("accountNameX") in 0.0..1.0 && row.real("accountNameY") in 0.0..1.0)
+            require(row.real("amountX") in 0.0..1.0 && row.real("amountY") in 0.0..1.0)
         }
         cards.values.forEach { require(it.string("faceId") in faces) { "Card face is missing" } }
         memberships.values.forEach { row ->

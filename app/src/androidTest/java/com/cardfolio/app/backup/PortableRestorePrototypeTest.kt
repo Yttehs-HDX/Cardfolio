@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.WALLET_SCHEMA_VERSION
 import com.cardfolio.app.finance.BalanceCalculator
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.data.toModel
@@ -143,6 +144,67 @@ class PortableRestorePrototypeTest {
             restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE id='preset-face'").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("", it.getString(0))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionElevenOverlaySettingsRoundTrip() = runBlocking {
+        source.openHelper.writableDatabase.execSQL(
+            "UPDATE faces SET showAccountName=0,showAmount=1,accountNameX=0.25,accountNameY=0.5,amountX=0.75,amountY=0.9 WHERE id='face'")
+        val input = archive()
+        ZipFile(input).use { zip ->
+            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
+            val face = cards.getAsJsonArray("faces").map { it.asJsonObject }.single { it["id"].asString == "face" }
+            assertFalse(face["showAccountName"].asBoolean)
+            assertTrue(face["showAmount"].asBoolean)
+            assertEquals(0.25, face["accountNameX"].asDouble, 0.0)
+            assertEquals(0.5, face["accountNameY"].asDouble, 0.0)
+            assertEquals(0.75, face["amountX"].asDouble, 0.0)
+            assertEquals(0.9, face["amountY"].asDouble, 0.0)
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query(
+                "SELECT showAccountName,showAmount,accountNameX,accountNameY,amountX,amountY FROM faces WHERE id='face'"
+            ).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+                assertEquals(1, it.getInt(1))
+                assertEquals(0.25, it.getDouble(2), 0.0)
+                assertEquals(0.5, it.getDouble(3), 0.0)
+                assertEquals(0.75, it.getDouble(4), 0.0)
+                assertEquals(0.9, it.getDouble(5), 0.0)
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionTenArchiveRestoresWithOverlayDefaults() = runBlocking {
+        val legacy = rewrite(archive(), "version-ten.cardfolio", schemaVersion = 10) { name, bytes ->
+            if (name.endsWith("cards.json")) {
+                val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                cards.getAsJsonArray("faces").forEach { element ->
+                    val face = element.asJsonObject
+                    listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY")
+                        .forEach(face::remove)
+                }
+                cards.toString().toByteArray()
+            } else bytes
+        }
+        assertEquals(2, PortableRestorePrototype.preview(isolatedContext, legacy).counts["entries"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query(
+                "SELECT showAccountName,showAmount,accountNameX,accountNameY,amountX,amountY FROM faces WHERE id='face'"
+            ).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+                assertEquals(1, it.getInt(1))
+                assertEquals(0.0, it.getDouble(2), 0.0)
+                assertEquals(1.0, it.getDouble(3), 0.0)
+                assertEquals(1.0, it.getDouble(4), 0.0)
+                assertEquals(1.0, it.getDouble(5), 0.0)
             }
         } finally { restored.close() }
     }
@@ -454,7 +516,7 @@ class PortableRestorePrototypeTest {
                 } else content
                 PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
             }
-            PortableContainer.write(altered, "test", 1234, 10, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(altered, "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
         try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, altered); fail("Duplicate ID accepted") } catch (_: IllegalArgumentException) { }
@@ -470,7 +532,7 @@ class PortableRestorePrototypeTest {
                 val bytes = zip.getInputStream(entry).use { it.readBytes() }
                 PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
             }
-            PortableContainer.write(altered, "test", 1234, 10, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(altered, "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
         try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, altered); fail("Incorrect count accepted") } catch (_: IllegalArgumentException) { }
@@ -739,7 +801,8 @@ class PortableRestorePrototypeTest {
         }
     }
 
-    private fun rewrite(sourceArchive: File, name: String, transform: (String, ByteArray) -> ByteArray): File {
+    private fun rewrite(sourceArchive: File, name: String, schemaVersion: Int? = null,
+                        transform: (String, ByteArray) -> ByteArray): File {
         val output = File(root, name)
         val metadata = PortableContainer.validate(sourceArchive)
         ZipFile(sourceArchive).use { zip ->
@@ -747,7 +810,8 @@ class PortableRestorePrototypeTest {
                 val bytes = transform(entry.name, zip.getInputStream(entry).use { it.readBytes() })
                 PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
             }
-            PortableContainer.write(output, metadata.appVersion, metadata.createdAt, metadata.schemaVersion, metadata.counts, entries)
+            PortableContainer.write(output, metadata.appVersion, metadata.createdAt,
+                schemaVersion ?: metadata.schemaVersion, metadata.counts, entries)
         }
         return output
     }

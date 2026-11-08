@@ -19,13 +19,7 @@ internal object AppStorage {
         configureDatabase(Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")).build()
 
     private fun configureDatabase(builder: RoomDatabase.Builder<WalletDatabase>): RoomDatabase.Builder<WalletDatabase> =
-        builder.addMigrations(
-            WalletDatabase.MIGRATION_1_2, WalletDatabase.MIGRATION_2_3,
-            WalletDatabase.MIGRATION_3_4, WalletDatabase.MIGRATION_4_5,
-            WalletDatabase.MIGRATION_5_6, WalletDatabase.MIGRATION_6_7,
-            WalletDatabase.MIGRATION_7_8, WalletDatabase.MIGRATION_8_9,
-            WalletDatabase.MIGRATION_9_10
-        ).enableMultiInstanceInvalidation()
+        builder.addMigrations(*WalletDatabase.MIGRATIONS).enableMultiInstanceInvalidation()
 
     fun settings(app: Application): DataStore<Preferences> = app.legacySettings
 

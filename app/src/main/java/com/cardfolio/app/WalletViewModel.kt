@@ -150,7 +150,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             finally { activeOperations-- }
         }
     }
-    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, done: (Boolean) -> Unit) {
+    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, done: (Boolean) -> Unit) {
         if (saveJob?.isActive == true) {
             _error.value = "上一项保存仍在进行，请稍后重试"
             done(false)
@@ -158,7 +158,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         }
         saveJob = viewModelScope.launch {
             try {
-                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY)
+                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay)
                 done(true)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _error.value = e.message ?: "操作失败"; done(false) }

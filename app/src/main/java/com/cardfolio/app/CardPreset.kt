@@ -1,10 +1,11 @@
 package com.cardfolio.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,26 +56,25 @@ internal fun PresetCardFace(name: String, category: String, modifier: Modifier =
             Icons.Default.CreditCard, null, tint = onContainer,
             modifier = Modifier.align(Alignment.TopEnd).offset(x = 28.dp, y = (-20).dp).size(168.dp).rotate(-14f).alpha(0.1f)
         )
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().padding(20.dp)) {
             Box(Modifier.size(width = 38.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(onContainer.copy(alpha = 0.24f)))
-            Column {
-                Text(
-                    category.ifBlank { "CARD" }.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 1.5.sp,
-                    color = onContainer.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    name.ifBlank { "未命名卡片" },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = onContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                category.ifBlank { "CARD" }.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 1.5.sp,
+                color = onContainer.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                name.ifBlank { "未命名卡片" },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = onContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

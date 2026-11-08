@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.WALLET_SCHEMA_VERSION
 import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.DataSafetyCoordinator
@@ -45,7 +46,7 @@ internal object PortableSnapshotExporter {
     private val sections = listOf(
         Section("cards", listOf(
             Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"))),
-            Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY")))
+            Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY")))
         )),
         Section("profiles", listOf(
             Table("profiles", "profiles", listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
@@ -92,7 +93,7 @@ internal object PortableSnapshotExporter {
                     val snapshotPreferences = preferences()
                     database.withTransaction {
                         val sql = database.openHelper.readableDatabase
-                        require(sql.version == 10) { "Unsupported database schema" }
+                        require(sql.version == WALLET_SCHEMA_VERSION) { "Unsupported database schema" }
                         val paths = mutableListOf<String>()
                         sql.query("SELECT imagePath FROM faces").use { cursor ->
                             while (cursor.moveToNext()) {

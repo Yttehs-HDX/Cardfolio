@@ -20,6 +20,7 @@ case "$2" in
   carousel) test_class=com.cardfolio.app.WalletCarouselInteractionTest ;;
   reduced-motion) test_class=com.cardfolio.app.ReducedMotionInteractionTest ;;
   pending-reorder) test_class=com.cardfolio.app.WalletPendingReorderTest ;;
+  detail) test_class=com.cardfolio.app.CardDetailNavigationTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
   *) echo 'Unknown isolated test.' >&2; exit 1 ;;
 esac

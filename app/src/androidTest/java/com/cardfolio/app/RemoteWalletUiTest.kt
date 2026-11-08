@@ -66,6 +66,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Sample credit · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("更多操作").performClick()
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
@@ -80,6 +81,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Other account · USD").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("更多操作").performClick()
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()

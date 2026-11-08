@@ -1,0 +1,15 @@
+/data/app/~~q1pMP06rUF2E0t0zVyNuzA==/com.cardfolio.app.safetycheck-qKm_9G1tWR49ZRFj6DopyQ==/base.apk: 1 file pulled, 0 skipped. 39.4 MB/s (19832048 bytes in 0.480s)
+/data/app/~~V01cgP4ZUJWpwFgMZcNqZA==/com.cardfolio.app.safetycheck.test-GlaFlCTRhtHWS7bqMOwQVA==/base.apk: 1 file pulled, 0 skipped. 39.4 MB/s (1649565 bytes in 0.040s)
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+/data/app/~~FfVQqnlHfRN7Cee68Z-Bww==/com.cardfolio.app.safetycheck-kdBk-KGSBT1tIDIB2tk1Hg==/base.apk: 1 file pulled, 0 skipped. 39.7 MB/s (19832048 bytes in 0.476s)
+/data/app/~~aVSXe7ZTig04mTE2CX0-MA==/com.cardfolio.app.safetycheck.test-R-FMjzV3dbeejRLgsJqUCQ==/base.apk: 1 file pulled, 0 skipped. 35.5 MB/s (1649565 bytes in 0.044s)
+instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)
+
+com.cardfolio.app.ImageEditorConcurrencyTest:...
+
+Time: 7.391
+
+OK (3 tests)

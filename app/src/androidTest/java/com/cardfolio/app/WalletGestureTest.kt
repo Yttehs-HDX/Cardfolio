@@ -23,7 +23,7 @@ class WalletGestureTest {
         val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
         var result: List<String>? = null
         compose.setContent {
-            WalletStack(cards, false, { ids, done -> result = ids; done(true) }, Modifier.testTag("stack")) { card ->
+            WalletStack(cards, { ids, done -> result = ids; done(true) }, Modifier.testTag("stack")) { card ->
                 Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
@@ -56,13 +56,16 @@ class WalletGestureTest {
             val id = "card-$n"
             DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
         }
+        var composed = 0
         compose.setContent {
-            WalletStack(cards, false, { _, done -> done(true) }, Modifier.testTag("stack")) { card ->
+            WalletStack(cards, { _, done -> done(true) }, Modifier.testTag("stack")) { card ->
+                remember(card.entry.id) { composed++ }
                 Box(Modifier.fillMaxWidth().height(160.dp)) { Text(card.entry.name) }
             }
         }
         compose.onNodeWithTag("stack").performScrollToIndex(199)
         compose.onNodeWithText("card-199").assertIsDisplayed()
+        compose.runOnIdle { assertTrue("lazy window stays well below 200 cards", composed < 60) }
     }
 
     @Test fun syntheticStackFrameProbe() {
@@ -73,7 +76,7 @@ class WalletGestureTest {
         var moves = 0
         compose.setContent {
             var order by remember { mutableStateOf(cards) }
-            WalletStack(order, false, { ids, done ->
+            WalletStack(order, { ids, done ->
                 order = ids.map { id -> cards.first { it.entry.id == id } }; moves++; done(true)
             }, Modifier.testTag("probe")) { card ->
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(card.entry.id)) { Text(card.entry.name) }
@@ -82,7 +85,7 @@ class WalletGestureTest {
         listOf(1f, -1f, 1f).forEach { direction ->
             compose.onNodeWithTag("probe").performScrollToNode(hasTestTag("probe-0"))
             compose.onNodeWithTag("probe-0").performTouchInput {
-                down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(Offset(0f, height * 3f * direction)); up()
+                down(percentOffset(.5f, .84f)); advanceEventTime(700); moveBy(Offset(0f, height * 3f * direction)); up()
             }
             compose.waitForIdle()
         }
@@ -97,7 +100,7 @@ class WalletGestureTest {
         val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
         var committed = false
         compose.setContent {
-            WalletStack(cards, false, { _, done -> committed = true; done(true) }) { card ->
+            WalletStack(cards, { _, done -> committed = true; done(true) }) { card ->
                 Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
         }
@@ -106,6 +109,27 @@ class WalletGestureTest {
         }
         compose.waitForIdle()
         compose.runOnIdle { assertTrue("canceled drag must not commit", !committed) }
+    }
+
+    @Test fun canceledDragPreviewRollsBackBeforeDisappearing() {
+        val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
+        var committed = false
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                WalletStack(cards, { _, done -> committed = true; done(true) }, Modifier.testTag("stack")) { card ->
+                    Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
+                }
+            }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.onNodeWithTag("stack").performTouchInput {
+                down(Offset(center.x, top + 20f)); advanceEventTime(700); moveBy(Offset(0f, 350f)); cancel()
+            }
+            compose.onNodeWithTag("stack-drag-preview").assertExists()
+            compose.mainClock.advanceTimeBy(2000)
+            compose.onNodeWithTag("stack-drag-preview").assertDoesNotExist()
+            compose.runOnIdle { assertTrue("canceled drag must not commit", !committed) }
+        } finally { compose.mainClock.autoAdvance = true }
     }
 
     @Test fun holdingDraggedCardAtEdgeScrollsAndCommits() {
@@ -117,7 +141,7 @@ class WalletGestureTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.setContent {
-                WalletStack(cards, false, { ids, done -> result = ids; done(true) }, Modifier.testTag("edge-stack")) { card ->
+                WalletStack(cards, { ids, done -> result = ids; done(true) }, Modifier.testTag("edge-stack")) { card ->
                     Box(Modifier.fillMaxWidth().height(160.dp)) { Text(card.entry.name) }
                 }
             }

@@ -72,7 +72,7 @@ class CardDetailNavigationTest {
             compose.onNodeWithTag("layout-switcher").performClick()
             compose.onNodeWithTag("layout-option-Carousel").performClick()
             compose.waitUntil(10000) { vm.profile.value?.layout == "Carousel" }
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { swipeLeft() }
+            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { swipeLeft(durationMillis = 1000) }
             compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performClick()
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回卡包").performClick()

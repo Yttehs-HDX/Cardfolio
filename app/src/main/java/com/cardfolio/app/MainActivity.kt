@@ -210,11 +210,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                                 openSettings = { settingsPage = true }
                             )
                         }) { padding ->
-                            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-                                WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout)
+                            Column(Modifier.fillMaxSize().padding(padding)) {
+                                WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
                                 Spacer(Modifier.height(16.dp))
                                 if (cards.isEmpty()) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("从相册添加图片，离线保存到设备") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
+                                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("从相册添加图片，离线保存到设备") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
                                 } else {
                                     val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                                     val content: @Composable (DisplayCard) -> Unit = { card ->
@@ -235,9 +235,9 @@ internal fun editFingerprint(card: DisplayCard): String {
                                         }, decorativeFace = true)
                                     }
                                     when (profile?.layout ?: "Stack") {
-                                        "Grid" -> WalletGrid(cards, vm::reorder, content = content)
+                                        "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, vm::reorder, content = content) }
                                         "Carousel" -> WalletCarousel(cards, content = content)
-                                        else -> WalletStack(cards, false, vm::reorder, content = content)
+                                        else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, vm::reorder, content = content) }
                                     }
                                 }
                             }
@@ -274,7 +274,7 @@ internal fun editFingerprint(card: DisplayCard): String {
 @Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false) {
     var flipped by remember(card.entry.id) { mutableStateOf(false) }
     val angle by animateFloatAsState(if (flipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
-    Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = 8.dp, color = MaterialTheme.colorScheme.primaryContainer) {
+    Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = LocalCardElevation.current, color = MaterialTheme.colorScheme.primaryContainer) {
         if (angle <= 90f) {
             Box {
                 FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))

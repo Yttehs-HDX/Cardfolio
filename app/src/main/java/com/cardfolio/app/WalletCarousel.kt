@@ -1,15 +1,226 @@
 package com.cardfolio.app
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal val LocalCardElevation = compositionLocalOf { 8.dp }
 
 @Composable
 fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, content: @Composable (DisplayCard) -> Unit) {
-    val pager = rememberPagerState(pageCount = { cards.size })
-    HorizontalPager(pager, modifier = modifier, contentPadding = PaddingValues(horizontal = 24.dp),
-        pageSpacing = 12.dp, key = { cards[it].entry.id }) { page -> content(cards[page]) }
+    if (cards.isEmpty()) {
+        Box(modifier.fillMaxWidth())
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var centeredId by rememberSaveable { mutableStateOf<String?>(cards.first().entry.id) }
+    val restoredIndex = remember { cards.indexOfFirst { it.entry.id == centeredId }.coerceAtLeast(0) }
+    val offset = remember { Animatable(restoredIndex.toFloat()) }
+    var phase by remember { mutableStateOf(CarouselPhase.Idle) }
+    val pendingTarget = remember { mutableStateOf<Int?>(null) }
+    var snapJob by remember { mutableStateOf<Job?>(null) }
+    val latestCards by rememberUpdatedState(cards)
+
+    fun settle(target: Int, velocityCards: Float, boundary: Boolean) {
+        val available = latestCards
+        if (available.isEmpty()) return
+        val destination = target.coerceIn(0, available.lastIndex)
+        val destinationId = available[destination].entry.id
+        snapJob?.cancel()
+        centeredId = destinationId
+        pendingTarget.value = destination
+        phase = CarouselPhase.Snapping
+        val spec = if (boundary) spring<Float>(dampingRatio = 0.90f, stiffness = 500f)
+            else spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
+        val initialVelocity = if (boundary) velocityCards.coerceIn(-2f, 2f) else velocityCards
+        snapJob = scope.launch {
+            offset.animateTo(destination.toFloat(), spec, initialVelocity = initialVelocity)
+            phase = CarouselPhase.Idle
+            centeredId = destinationId
+        }
+    }
+
+    LaunchedEffect(cards.map { it.entry.id }) {
+        if (phase == CarouselPhase.Dragging || phase == CarouselPhase.BoundaryResistance) return@LaunchedEffect
+        val ids = latestCards.map { it.entry.id }
+        if (ids.isEmpty()) return@LaunchedEffect
+        val target = centeredId?.let { ids.indexOf(it) }?.takeIf { it >= 0 }
+            ?: offset.value.roundToInt().coerceIn(ids.indices)
+        offset.snapTo(target.toFloat())
+        phase = CarouselPhase.Idle
+        centeredId = ids[target]
+    }
+
+    BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        val spacingPx = with(LocalDensity.current) {
+            (maxWidth * CarouselMath.CARD_WIDTH_FRACTION).toPx()
+        }
+        val lastIndex = cards.lastIndex
+        val activeIndex by remember(cards) {
+            derivedStateOf { offset.value.roundToInt().coerceIn(0, cards.lastIndex) }
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .pointerInput(spacingPx) {
+                    if (spacingPx <= 0f) return@pointerInput
+                    val slopPx = 8.dp.toPx()
+                    val maxResistancePx = CarouselMath.MAX_BOUNDARY_DP.dp.toPx()
+                    val densityScale = density
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val resume = if (phase == CarouselPhase.Snapping && latestCards.isNotEmpty()) {
+                            pendingTarget.value?.coerceIn(0, latestCards.lastIndex)
+                        } else null
+                        snapJob?.cancel()
+                        snapJob = null
+                        scope.launch { offset.stop() }
+                        phase = CarouselPhase.Idle
+                        val tracker = VelocityTracker()
+                        tracker.addPointerInputChange(down)
+                        var dragged = false
+                        var released = false
+                        var dragStartOffset = offset.value
+                        var currentOffset = dragStartOffset
+                        var dragDx = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
+                            tracker.addPointerInputChange(change)
+                            if (!change.pressed) { released = true; break }
+                            val dx = change.positionChange().x
+                            if (!dragged) {
+                                dragDx += dx
+                                if (abs(dragDx) > slopPx) {
+                                    dragged = true
+                                    dragStartOffset = offset.value
+                                    currentOffset = dragStartOffset
+                                    dragDx = 0f
+                                    phase = CarouselPhase.Dragging
+                                    change.consume()
+                                }
+                            } else {
+                                dragDx += dx
+                                val raw = dragStartOffset - dragDx / spacingPx
+                                val rawLast = latestCards.lastIndex.toFloat()
+                                val overflowPx = when {
+                                    raw < 0f -> -raw * spacingPx
+                                    raw > rawLast -> (raw - rawLast) * spacingPx
+                                    else -> 0f
+                                }
+                                currentOffset = when {
+                                    raw < 0f -> -CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
+                                    raw > rawLast -> rawLast + CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
+                                    else -> raw
+                                }
+                                phase = if (overflowPx > 0f) CarouselPhase.BoundaryResistance else CarouselPhase.Dragging
+                                scope.launch { offset.snapTo(currentOffset) }
+                                change.consume()
+                            }
+                        }
+                        val last = latestCards.lastIndex
+                        if (last < 0) return@awaitEachGesture
+                        val finishedDrag = released && dragged
+                        if (!released && !dragged && resume == null) return@awaitEachGesture
+                        val velocityCards = if (finishedDrag) -tracker.calculateVelocity().x / spacingPx else 0f
+                        val releaseOffset = if (dragged) currentOffset else dragStartOffset
+                        val target = CarouselMath.snapTarget(
+                            offset = releaseOffset,
+                            dragStartOffset = dragStartOffset,
+                            velocityCards = velocityCards,
+                            spacingPx = spacingPx,
+                            density = densityScale,
+                            lastIndex = last,
+                            dragged = finishedDrag,
+                            resumeTarget = resume
+                        )
+                        val boundary = releaseOffset < 0f || releaseOffset > last.toFloat() ||
+                            (releaseOffset <= 0f && velocityCards < 0f) ||
+                            (releaseOffset >= last.toFloat() && velocityCards > 0f)
+                        settle(target, velocityCards, boundary)
+                    }
+                }
+                .semantics {
+                    horizontalScrollAxisRange = ScrollAxisRange(
+                        value = { offset.value.coerceIn(0f, lastIndex.toFloat()) },
+                        maxValue = { lastIndex.toFloat() },
+                        reverseScrolling = false
+                    )
+                    scrollBy { x, _ ->
+                        if (spacingPx > 0f && lastIndex >= 0) {
+                            scope.launch {
+                                val target = (offset.value + x / spacingPx).coerceIn(0f, lastIndex.toFloat())
+                                offset.snapTo(target)
+                                latestCards.getOrNull(target.roundToInt())?.let { centeredId = it.entry.id }
+                            }
+                            true
+                        } else false
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            for (index in (activeIndex - 1)..(activeIndex + 1)) {
+                if (index !in cards.indices) continue
+                val card = cards[index]
+                key(card.entry.id) {
+                    val shape = remember(card.face.corner) { RoundedCornerShape(card.face.corner.dp) }
+                    Box(
+                        Modifier.fillMaxWidth(CarouselMath.CARD_WIDTH_FRACTION)
+                            .zIndex(if (index == activeIndex) 2f else if (abs(index - activeIndex) == 1) 1f else 0f)
+                            .graphicsLayer {
+                                val distance = index - offset.value
+                                val visual = CarouselMath.visual(distance)
+                                translationX = distance * spacingPx
+                                scaleX = visual.scale
+                                scaleY = visual.scale
+                                alpha = visual.alpha
+                                shadowElevation = visual.elevationDp * density
+                                this.shape = shape
+                                clip = true
+                            }
+                    ) {
+                        CompositionLocalProvider(LocalCardElevation provides 0.dp) { content(card) }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -57,7 +57,7 @@ class WalletTouchRefinementTest {
                 Box(Modifier.fillMaxWidth().height(140.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
             if (grid) WalletGrid(cards, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), content = item)
-            else WalletStack(cards, false, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), content = item)
+            else WalletStack(cards, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), content = item)
         }
         repeat(4) { compose.onNodeWithTag("wallet").performTouchInput { swipeUp(durationMillis = 120) } }
         compose.onNodeWithTag("touch-0").assertDoesNotExist()
@@ -93,7 +93,7 @@ class WalletTouchRefinementTest {
         val cards = cards(40)
         var commits = 0
         compose.setContent {
-            WalletStack(cards, false, { _, done -> commits++; done(true) }, Modifier.testTag("wallet")) { card ->
+            WalletStack(cards, { _, done -> commits++; done(true) }, Modifier.testTag("wallet")) { card ->
                 CardFaceView(card, Modifier.fillMaxWidth(), balance = CardBalance("Synthetic account", null, false))
             }
         }

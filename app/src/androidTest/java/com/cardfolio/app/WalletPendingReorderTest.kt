@@ -36,7 +36,7 @@ class WalletPendingReorderTest {
             }
             val reorder: (List<String>, (Boolean) -> Unit) -> Unit = { _, done -> completion = done; calls++ }
             if (grid) WalletGrid(shown, reorder, Modifier.testTag("wallet"), content = content)
-            else WalletStack(shown, false, reorder, Modifier.testTag("wallet"), content = content)
+            else WalletStack(shown, reorder, Modifier.testTag("wallet"), content = content)
         }
         if (grid) {
             val from = compose.onNodeWithTag("pending-0").fetchSemanticsNode().boundsInRoot.center
@@ -79,7 +79,7 @@ class WalletPendingReorderTest {
             }
             val reorder: (List<String>, (Boolean) -> Unit) -> Unit = { ids, done -> requests.add(ids); done(true) }
             if (grid) WalletGrid(cards, reorder, Modifier.testTag("wallet"), content = content)
-            else WalletStack(cards, false, reorder, Modifier.testTag("wallet"), content = content)
+            else WalletStack(cards, reorder, Modifier.testTag("wallet"), content = content)
         }
         if (grid) {
             val first = compose.onNodeWithTag("reverse-0").fetchSemanticsNode().boundsInRoot.center
@@ -95,7 +95,9 @@ class WalletPendingReorderTest {
             }
             compose.waitForIdle()
             val wallet = compose.onNodeWithTag("wallet").fetchSemanticsNode().boundsInRoot
-            val from = compose.onNodeWithTag("reverse-0").fetchSemanticsNode().boundsInRoot.center - wallet.topLeft
+            // After the first commit reverse-0 sits behind and only its bottom peek band is exposed.
+            val band = compose.onNodeWithTag("reverse-0").fetchSemanticsNode().boundsInRoot
+            val from = Offset(band.center.x, band.bottom - with(compose.density) { 26.dp.toPx() }) - wallet.topLeft
             compose.onNodeWithTag("wallet").performTouchInput {
                 down(from); advanceEventTime(700); moveTo(Offset(center.x, top + 20f)); up()
             }

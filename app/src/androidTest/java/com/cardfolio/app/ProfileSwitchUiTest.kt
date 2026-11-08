@@ -82,7 +82,7 @@ class ProfileSwitchUiTest {
                 compose.onNodeWithTag("layout-switcher").performClick()
                 compose.onNodeWithTag("layout-option-$layout").performClick()
                 compose.waitUntil(10000) { runBlocking { db.walletDao().profile(a).first()?.layout == layout } }
-                if (layout == "Carousel") compose.onNodeWithContentDescription(cardA, substring = true).performTouchInput { swipeLeft() }
+                if (layout == "Carousel") compose.onNodeWithContentDescription(cardA, substring = true).performTouchInput { swipeLeft(durationMillis = 1000) }
                 compose.waitUntil(10000) { compose.onAllNodesWithText(amountA).fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(amountB).assertCountEquals(0)
             }

@@ -48,7 +48,7 @@ class StackRoomIntegrationTest {
                             CardFace(row.face.id, row.face.imagePath))
                     }
                     val scope = rememberCoroutineScope()
-                    WalletStack(cards, false, { ids, done -> scope.launch { db.walletDao().reorder("p", ids); done(true) } }, Modifier.testTag("stack")) { card ->
+                    WalletStack(cards, { ids, done -> scope.launch { db.walletDao().reorder("p", ids); done(true) } }, Modifier.testTag("stack")) { card ->
                         Box(Modifier.fillMaxWidth().height(160.dp).testTag(card.entry.id)) { Text(card.entry.name) }
                     }
                 }

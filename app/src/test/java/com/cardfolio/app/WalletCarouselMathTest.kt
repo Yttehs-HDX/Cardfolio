@@ -1,0 +1,100 @@
+package com.cardfolio.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class WalletCarouselMathTest {
+    private fun snap(
+        offset: Float,
+        dragStartOffset: Float = 0f,
+        velocity: Float = 0f,
+        lastIndex: Int = 9,
+        dragged: Boolean = true,
+        resumeTarget: Int? = null,
+        spacingPx: Float = 1f,
+        density: Float = 1f
+    ) = CarouselMath.snapTarget(
+        offset, dragStartOffset, velocity, spacingPx, density, lastIndex, dragged, resumeTarget
+    )
+
+    @Test fun visualShrinksAndFadesAroundCenteredCard() {
+        assertEquals(CardVisual(1f, 1f, 8f), CarouselMath.visual(0f))
+        assertEquals(CardVisual(.96f, .94f, 4f), CarouselMath.visual(1f))
+        assertEquals(CardVisual(.96f, .94f, 4f), CarouselMath.visual(-1f))
+        assertEquals(CardVisual(.92f, .88f, 1f), CarouselMath.visual(2f))
+    }
+
+    @Test fun visualStopsAtFloorForDistantCards() {
+        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(3f))
+        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(40f))
+        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(-40f))
+    }
+
+    @Test fun overscrollDampsToAQuarterAndCapsAtEighteenDp() {
+        assertEquals(2.5f, CarouselMath.resistedOverscroll(10f, 18f), .0001f)
+        assertEquals(17.75f, CarouselMath.resistedOverscroll(71f, 18f), .0001f)
+        assertEquals(18f, CarouselMath.resistedOverscroll(72f, 18f), .0001f)
+        assertEquals(18f, CarouselMath.resistedOverscroll(400f, 18f), .0001f)
+        assertEquals(0f, CarouselMath.resistedOverscroll(0f, 18f), .0001f)
+    }
+
+    @Test fun slowForwardDragUsesOffsetWindow() {
+        assertEquals(0, snap(.27f))
+        assertEquals(1, snap(.28f))
+        assertEquals(1, snap(1.27f))
+        assertEquals(2, snap(1.28f))
+    }
+
+    @Test fun slowBackwardDragUsesOffsetWindow() {
+        assertEquals(1, snap(.73f, dragStartOffset = 1f))
+        assertEquals(0, snap(.72f, dragStartOffset = 1f))
+    }
+
+    @Test fun velocityBandsAddOneThenTwoCards() {
+        assertEquals(1, snap(.2f, velocity = 551f))
+        assertEquals(2, snap(.2f, velocity = 1501f))
+        assertEquals(0, snap(.2f, velocity = -551f))
+    }
+
+    @Test fun thresholdSpeedsUseTheLowerBand() {
+        assertEquals(0, snap(.2f, velocity = 550f))
+        assertEquals(1, snap(.2f, velocity = 1500f))
+    }
+
+    @Test fun velocityBandsConvertSpacingAndDensityToPhysicalSpeed() {
+        assertEquals(2, snap(.2f, velocity = 4f, spacingPx = 840f, density = 2f))
+        assertEquals(1, snap(.2f, velocity = 3f, spacingPx = 840f, density = 2f))
+        assertEquals(0, snap(.2f, velocity = 1f, spacingPx = 840f, density = 2f))
+    }
+
+    @Test fun flingCannotCrossMoreThanTwoCardsFromDragStart() {
+        assertEquals(2, snap(1f, dragStartOffset = 0f, velocity = 1501f))
+        assertEquals(2, snap(1.5f, dragStartOffset = 0f, velocity = 1501f))
+        assertEquals(3, snap(2.5f, dragStartOffset = 1f, velocity = 1501f))
+        assertEquals(3, snap(4f, dragStartOffset = 5f, velocity = -1501f))
+        assertEquals(1, snap(1.5f, dragStartOffset = 3f, velocity = -1501f))
+    }
+
+    @Test fun slowDirectionFollowsDragDelta() {
+        assertEquals(1, snap(.6f, dragStartOffset = .2f))
+        assertEquals(0, snap(.6f, dragStartOffset = 1f))
+    }
+
+    @Test fun zeroDeltaRoundsCurrentOffset() {
+        assertEquals(1, snap(.6f, dragStartOffset = .6f))
+        assertEquals(0, snap(.4f, dragStartOffset = .4f))
+    }
+
+    @Test fun targetClampsToExistingCards() {
+        assertEquals(9, snap(12f))
+        assertEquals(0, snap(.2f, velocity = 1501f, lastIndex = 0))
+        assertEquals(0, snap(.1f, dragStartOffset = 1f, velocity = -1501f))
+    }
+
+    @Test fun tapResumesInterruptedSettleOrRoundsCurrentOffset() {
+        assertEquals(3, snap(2.4f, dragged = false, resumeTarget = 3))
+        assertEquals(2, snap(2.4f, dragged = false))
+        assertEquals(0, snap(2.4f, dragged = false, resumeTarget = -4))
+        assertEquals(5, snap(2.4f, dragged = false, lastIndex = 5, resumeTarget = 9))
+    }
+}

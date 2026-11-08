@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cardfolio.app.backup.PortableRestorePrototype
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -18,13 +19,25 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     private val dao = db.walletDao()
     private val errorState = MutableStateFlow<String?>(null)
     private val busyState = MutableStateFlow(false)
+    private val ready = MutableStateFlow(false)
     val busy = busyState.asStateFlow()
     val error = errorState.asStateFlow()
-    val selection = combine(dao.profiles(), app.settings.data) { profiles, preferences ->
-        val requested = preferences[CURRENT_PROFILE] ?: "default"
-        ProfileSelection(profiles, profiles.firstOrNull { it.id == requested } ?: profiles.firstOrNull { it.id == "default" })
+    val selection = combine(dao.profiles(), app.settings.data, ready) { profiles, preferences, ready ->
+        if (!ready) ProfileSelection()
+        else {
+            val requested = preferences[CURRENT_PROFILE] ?: "default"
+            ProfileSelection(profiles, profiles.firstOrNull { it.id == requested } ?: profiles.firstOrNull { it.id == "default" })
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ProfileSelection())
-    init { action { dao.insertProfile(Profile("default", "我的卡包").toEntity()) } }
+    init {
+        viewModelScope.launch {
+            try { PortableRestorePrototype.recoverPendingRestore(app, db, app.settings) }
+            catch (failure: CancellationException) { throw failure }
+            catch (_: Exception) { }
+            ready.value = true
+            action { dao.insertProfile(Profile("default", "我的卡包").toEntity()) }
+        }
+    }
 
     private fun name(value: String): String {
         val result = value.trim()

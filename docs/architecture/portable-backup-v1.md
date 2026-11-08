@@ -29,11 +29,14 @@ Export prepares and validates a private snapshot before invoking the system's cr
 
 The backup screen stages a selected document into private cache, validates the container, parses the bounded records, checks references and currencies, and decodes every referenced image before showing the preview counts. Restoring asks for explicit confirmation and then:
 
-1. Copies each referenced image to a new app-private card-face file and syncs it.
-2. Replaces every row in the existing `wallet.db` in one Room transaction: delete all tables, insert the archive rows with re-keyed remote connection IDs, and run `PRAGMA foreign_key_check`.
-3. After the commit, deletes replaced card-face files that are no longer referenced and removes credentials for the replaced remote connections.
-4. Applies `currentProfile` and `hideBalances` to DataStore.
+1. Chooses unique card-face destinations and atomically writes an fsynced restore journal naming the staged and replaced images, replaced connection IDs, both the restored and previous preferences, and a full-row fingerprint of the non-remote tables.
+2. Copies each referenced image to its journaled destination and syncs it.
+3. Writes `currentProfile` and `hideBalances` to DataStore. A failure aborts the restore before any database row changes; staged images are deleted and the journal is cleared.
+4. Replaces every row in the existing `wallet.db` in one Room transaction: delete all tables, insert the archive rows with re-keyed remote connection IDs, and run `PRAGMA foreign_key_check`. A transaction failure rolls the previous preferences back.
+5. Deletes replaced card-face files that the current database no longer references, removes credentials for replaced remote connections, and clears the journal.
 
-A failure before or during the transaction leaves the previous rows intact; image files created for the failed attempt are deleted best-effort. A process death can leave unreferenced image files. If the post-commit preference write fails, the data is restored but the current profile may fall back to the default. Restored remote connections never contain credentials and must be authenticated again.
+On the next app start, a surviving journal finishes the restore. Cleanup is driven by the current database, so it is safe whether or not the transaction committed: unreferenced staged files are deleted and credentials for connections that no longer exist are removed. If the non-remote tables still match the journaled archive fingerprint, the restored preferences are applied; otherwise the previous preferences are restored. The journal is removed only after every step succeeds, so a failed cleanup or preference write is retried on the next start.
+
+A failure before the transaction leaves the previous rows intact and restores the previous preferences. If the journal cannot be cleared after a committed restore, the UI reports that cleanup or preferences will be retried on the next start. Restored remote connections never contain credentials and must be authenticated again.
 
 Image reads pin the card-face directory and reject symlinks, hard links and non-regular files. They compare the opened file's identity and streaming hashes before and after archiving. This can reject a nonstandard image store rather than export an unverified file.

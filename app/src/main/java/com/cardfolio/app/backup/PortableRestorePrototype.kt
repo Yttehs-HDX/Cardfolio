@@ -27,6 +27,7 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.DataInputStream
@@ -50,6 +51,10 @@ internal object PortableRestorePrototype {
     private const val MAX_STRING = 1024 * 1024
     private const val MAX_TEXT_TOTAL = 8 * 1024 * 1024
     private val IMAGE_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val FINGERPRINT_TABLES = listOf(
+        "profiles", "faces", "entries", "profile_entries",
+        "financial_accounts", "account_bindings", "balance_snapshots", "transactions"
+    )
 
     internal data class Result(val databaseName: String, val preferences: PortablePreferences, val counts: Map<String, Int>)
     internal data class Preview(val createdAt: Long, val counts: Map<String, Int>)
@@ -113,10 +118,14 @@ internal object PortableRestorePrototype {
     }
 
     /**
-     * Replaces every row in [database] with the archive. Images are copied first; the row
-     * replacement is one transaction, so a failure leaves the previous rows intact. Old
-     * images and remote credentials are removed only after the commit. Preferences are
-     * applied after the commit and a failure there is reported as a warning.
+     * Replaces every row in [database] with the archive. A durable journal is written
+     * before images are installed or rows change, so a process death at any point is
+     * completed by [recoverPendingRestore] on the next start: unreferenced staged
+     * images are deleted, credentials for replaced connections are removed, and the
+     * appropriate preferences are restored. Preferences are written before the row
+     * transaction; a failed write aborts with the previous rows untouched, and a
+     * failed transaction rolls the previous preferences back. Until the journal is
+     * cleared, the previous rows stay intact if the transaction does not commit.
      *
      * The archive must be a private immutable copy.
      */
@@ -134,10 +143,45 @@ internal object PortableRestorePrototype {
                 validateGraph(snapshot, manifest)
                 val oldImages = database.walletDao().imagePaths().filter { it.isNotBlank() }
                 val oldConnections = database.remoteDao().allConnectionIds()
+                val previousPreferences = settings.data.first().let { values ->
+                    PortablePreferences(values[CURRENT_PROFILE] ?: "default", values[HIDE_BALANCES] ?: false)
+                }
                 val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
                 val connectionIds = remapConnectionIds(snapshot.rows.getValue("remote_connections"), secrets)
-                val images = writeImages(context, zip, snapshot, manifest)
-                val created = images.values.toList()
+                val staged = stageImages(context, zip, snapshot, manifest)
+                val targets = try {
+                    createImageTargets(context, staged.files.keys)
+                } catch (failure: Throwable) {
+                    staged.directory.deleteRecursively()
+                    throw failure
+                }
+                val pending = PendingRestore(
+                    newImages = targets.values.map { it.absolutePath },
+                    oldImages = oldImages,
+                    oldConnections = oldConnections,
+                    preferences = snapshot.preferences,
+                    previousPreferences = previousPreferences,
+                    fingerprints = snapshotFingerprints(snapshot, targets)
+                )
+                try {
+                    RestoreJournal.write(context, pending)
+                } catch (failure: Throwable) {
+                    staged.directory.deleteRecursively()
+                    targets.values.forEach { it.delete() }
+                    throw failure
+                }
+                val images = try {
+                    installImages(staged, targets)
+                } catch (failure: Throwable) {
+                    targets.values.forEach { it.delete() }
+                    RestoreJournal.clear(context)
+                    throw failure
+                }
+                if (!applyPreferences(settings, snapshot.preferences)) {
+                    images.values.forEach { it.delete() }
+                    RestoreJournal.clear(context)
+                    throw IllegalStateException("无法写入恢复偏好，现有数据未修改")
+                }
                 try {
                     database.withTransaction {
                         val sql = database.openHelper.writableDatabase
@@ -145,33 +189,138 @@ internal object PortableRestorePrototype {
                         insertRows(sql, snapshot.rows, connectionIds, images)
                     }
                 } catch (failure: Throwable) {
-                    created.forEach { it.delete() }
+                    images.values.forEach { it.delete() }
+                    if (applyPreferences(settings, previousPreferences)) RestoreJournal.clear(context)
                     throw failure
                 }
-                runCatching {
-                    val directory = File(context.filesDir, "card-faces").canonicalFile
-                    val newPaths = images.values.mapTo(mutableSetOf()) { it.canonicalPath }
-                    oldImages.forEach { path ->
-                        runCatching {
-                            val file = File(path).canonicalFile
-                            if (file.parentFile == directory && file.canonicalPath !in newPaths) file.delete()
-                        }
-                    }
-                    val credentials = AppStorage.secrets(context)
-                    oldConnections.forEach { id -> runCatching { credentials.delete(id) } }
-                }
-                val warning = try {
-                    settings.edit { values ->
-                        values[CURRENT_PROFILE] = snapshot.preferences.currentProfile
-                        values[HIDE_BALANCES] = snapshot.preferences.hideBalances
-                    }
-                    null
-                } catch (failure: CancellationException) { throw failure }
-                catch (failure: Exception) { "数据已恢复，但当前卡包或余额隐藏偏好未能应用。" }
+                val settled = settleCommittedRestore(context, database, settings, pending)
+                if (settled) RestoreJournal.clear(context)
+                val warning = if (settled) null else "数据已恢复，但旧数据清理或偏好应用未完成，将在下次启动时重试。"
                 WorkspaceRestoreResult(snapshot.preferences, manifest.counts, warning)
             }
         }
     }
+
+    /**
+     * Completes a restore interrupted by process death. Cleanup is driven by the
+     * current database, so it is safe whether or not the row transaction committed.
+     * Preferences are applied only when the current rows match the journaled archive.
+     *
+     * @return true when nothing remains to retry.
+     */
+    suspend fun recoverPendingRestore(
+        context: Context,
+        database: WalletDatabase,
+        settings: DataStore<Preferences>
+    ): Boolean = DataSafetyCoordinator.locked {
+        withContext(Dispatchers.IO) {
+            val pending = RestoreJournal.read(context) ?: return@withContext true
+            val committed = databaseFingerprints(database) == pending.fingerprints
+            var clean = cleanupImages(context, database, pending.oldImages + pending.newImages)
+            if (!cleanupCredentials(context, database, pending.oldConnections)) clean = false
+            val preferences = if (committed) pending.preferences else pending.previousPreferences
+            if (!applyPreferences(settings, preferences)) clean = false
+            if (clean) RestoreJournal.clear(context) else false
+        }
+    }
+
+    private suspend fun settleCommittedRestore(
+        context: Context,
+        database: WalletDatabase,
+        settings: DataStore<Preferences>,
+        pending: PendingRestore
+    ): Boolean {
+        var clean = cleanupImages(context, database, pending.oldImages + pending.newImages)
+        if (!cleanupCredentials(context, database, pending.oldConnections)) clean = false
+        if (!applyPreferences(settings, pending.preferences)) clean = false
+        return clean
+    }
+
+    private suspend fun applyPreferences(settings: DataStore<Preferences>, preferences: PortablePreferences): Boolean = try {
+        settings.edit { values ->
+            values[CURRENT_PROFILE] = preferences.currentProfile
+            values[HIDE_BALANCES] = preferences.hideBalances
+        }
+        true
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Deletes journaled card-face files the current database does not reference. */
+    private suspend fun cleanupImages(context: Context, database: WalletDatabase, paths: List<String>): Boolean {
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val referenced = database.walletDao().imagePaths()
+            .filter { it.isNotBlank() }
+            .mapNotNull { canonicalPath(it) }
+            .toSet()
+        var clean = true
+        paths.distinct().forEach { path ->
+            runCatching {
+                val file = File(path).canonicalFile
+                if (file.parentFile == directory && file.canonicalPath !in referenced && file.exists() && !file.delete()) {
+                    clean = false
+                }
+            }.onFailure { clean = false }
+        }
+        return clean
+    }
+
+    /** Removes credentials for connections the current database no longer contains. */
+    private suspend fun cleanupCredentials(context: Context, database: WalletDatabase, ids: List<String>): Boolean {
+        val live = database.remoteDao().allConnectionIds().toSet()
+        val credentials = AppStorage.secrets(context)
+        var clean = true
+        ids.distinct().filter { it !in live }.forEach { id ->
+            runCatching { credentials.delete(id) }.onFailure { clean = false }
+        }
+        return clean
+    }
+
+    private fun canonicalPath(path: String): String? = runCatching { File(path).canonicalPath }.getOrNull()
+
+    private fun snapshotFingerprints(snapshot: Snapshot, images: Map<String, File>): Map<String, String> =
+        FINGERPRINT_TABLES.associate { sqlName ->
+            val table = tables.first { it.sqlName == sqlName }
+            val rows = snapshot.rows.getValue(sqlName).map { row ->
+                table.fields.joinToString("\u0001") { field ->
+                    val value = row[field.name]
+                    when {
+                        field.type == Type.IMAGE -> (value as String).let { id -> if (id.isEmpty()) "" else images.getValue(id).absolutePath }
+                        value == null -> "\u0000"
+                        field.type == Type.BOOLEAN -> if (value as Boolean) "1" else "0"
+                        else -> value.toString()
+                    }
+                }
+            }
+            sqlName to sha256(rows.sorted().joinToString("\n"))
+        }
+
+    internal suspend fun databaseFingerprints(database: WalletDatabase): Map<String, String> = withContext(Dispatchers.IO) {
+        val sql = database.openHelper.readableDatabase
+        FINGERPRINT_TABLES.associate { sqlName ->
+            val table = tables.first { it.sqlName == sqlName }
+            val rows = mutableListOf<String>()
+            sql.query("SELECT ${table.fields.joinToString(",") { "`${it.column}`" }} FROM `$sqlName`").use { cursor ->
+                while (cursor.moveToNext()) {
+                    rows.add(table.fields.indices.joinToString("\u0001") { index ->
+                        when (cursor.getType(index)) {
+                            android.database.Cursor.FIELD_TYPE_NULL -> "\u0000"
+                            android.database.Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index).toString()
+                            android.database.Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index).toString()
+                            else -> cursor.getString(index) ?: "\u0000"
+                        }
+                    })
+                }
+            }
+            sqlName to sha256(rows.sorted().joinToString("\n"))
+        }
+    }
+
+    private fun sha256(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun remapConnectionIds(rows: List<Map<String, Any?>>, secrets: SharedPreferences): Map<String, String> {
         val ids = linkedMapOf<String, String>()
@@ -472,7 +621,10 @@ internal object PortableRestorePrototype {
     private fun Map<String, Any?>.long(name: String) = getValue(name) as Long
     private fun Map<String, Any?>.real(name: String) = getValue(name) as Double
 
-    private fun writeImages(context: Context, zip: ZipFile, snapshot: Snapshot, manifest: PortableContainer.Manifest): Map<String, File> {
+    private class StagedImages(val directory: File, val files: Map<String, File>)
+
+    /** Extracts and validates every archive image into a private cache directory. */
+    private fun stageImages(context: Context, zip: ZipFile, snapshot: Snapshot, manifest: PortableContainer.Manifest): StagedImages {
         val staging = File(context.cacheDir, "portable-images-${UUID.randomUUID()}")
         check(staging.mkdir())
         try {
@@ -503,26 +655,54 @@ internal object PortableRestorePrototype {
                 validateImage(path)
                 staged[id] = path
             }
-            val directory = File(context.filesDir, "card-faces")
-            check(directory.isDirectory || directory.mkdirs())
-            require(directory.canonicalFile.parentFile == context.filesDir.canonicalFile)
-            val files = linkedMapOf<String, File>()
-            try {
-                staged.forEach { (id, source) ->
-                    val target = File.createTempFile("restore-", ".image", directory)
-                    files[id] = target
-                    source.inputStream().use { input ->
-                        FileOutputStream(target).use { output -> input.copyTo(output); output.fd.sync() }
-                    }
+            return StagedImages(staging, staged)
+        } catch (failure: Throwable) {
+            staging.deleteRecursively()
+            throw failure
+        }
+    }
+
+    /** Picks unique destination names before anything is written, so the journal can name them. */
+    private fun createImageTargets(context: Context, ids: Collection<String>): Map<String, File> {
+        val directory = File(context.filesDir, "card-faces")
+        check(directory.isDirectory || directory.mkdirs())
+        require(directory.canonicalFile.parentFile == context.filesDir.canonicalFile)
+        return ids.associateWith { id ->
+            File(directory, "restore-${UUID.randomUUID()}.image").also { check(!it.exists()) }
+        }
+    }
+
+    /** Copies staged images into their journaled destinations and syncs them. */
+    private fun installImages(staged: StagedImages, targets: Map<String, File>): Map<String, File> {
+        try {
+            staged.files.forEach { (id, source) ->
+                val target = targets.getValue(id)
+                source.inputStream().use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output); output.fd.sync() }
                 }
-            } catch (failure: Throwable) {
-                files.values.forEach { it.delete() }
-                throw failure
             }
-            val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
-            try { Os.fsync(fd) } finally { Os.close(fd) }
-            return files
-        } finally { staging.deleteRecursively() }
+            targets.values.firstOrNull()?.parentFile?.let { directory ->
+                val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
+                try { Os.fsync(fd) } finally { Os.close(fd) }
+            }
+            return targets
+        } catch (failure: Throwable) {
+            targets.values.forEach { it.delete() }
+            throw failure
+        } finally {
+            staged.directory.deleteRecursively()
+        }
+    }
+
+    private fun writeImages(context: Context, zip: ZipFile, snapshot: Snapshot, manifest: PortableContainer.Manifest): Map<String, File> {
+        val staged = stageImages(context, zip, snapshot, manifest)
+        val targets = try {
+            createImageTargets(context, staged.files.keys)
+        } catch (failure: Throwable) {
+            staged.directory.deleteRecursively()
+            throw failure
+        }
+        return installImages(staged, targets)
     }
 
     private fun validateImage(file: File) {

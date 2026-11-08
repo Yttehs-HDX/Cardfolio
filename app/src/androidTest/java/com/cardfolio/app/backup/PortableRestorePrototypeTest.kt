@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +32,7 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import java.time.Instant
@@ -50,6 +53,7 @@ class PortableRestorePrototypeTest {
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         check(context.packageName in setOf("com.cardfolio.app.sandbox", "com.cardfolio.app.safetycheck"))
+        RestoreJournal.clear(context)
         remoteId = UUID.randomUUID().toString()
         val preferenceName = "restore-test-secrets-${UUID.randomUUID()}"
         val preferencesDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -96,6 +100,7 @@ class PortableRestorePrototypeTest {
 
     @After fun closeSource() {
         if (::source.isInitialized) source.close()
+        if (::context.isInitialized) RestoreJournal.clear(context)
     }
 
     private suspend fun archive(): File = File(root, "source.cardfolio").also {
@@ -564,10 +569,173 @@ class PortableRestorePrototypeTest {
             val values = settings.data.first()
             assertEquals("p2", values[CURRENT_PROFILE])
             assertEquals(true, values[HIDE_BALANCES])
+            assertFalse("A settled restore must not leave a journal", RestoreJournal.file(context).exists())
         } finally {
             storeScope.cancel()
             target.close()
             context.deleteDatabase(targetName)
+        }
+    }
+
+    @Test fun preferenceFailureAbortsRestoreBeforeDataChanges() = runBlocking {
+        val targetName = "restore-retry-${UUID.randomUUID()}.db"
+        val targetFile = context.getDatabasePath(targetName)
+        check(targetFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(!targetFile.exists())
+        check(targetFile.createNewFile())
+        val target = Room.databaseBuilder(context, WalletDatabase::class.java, targetName).build()
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "retry-settings.preferences_pb") }
+        val failing = FailingSettings(settings)
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val oldImage = File.createTempFile("old-retry-test-", ".image", directory)
+        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).let { bitmap ->
+            oldImage.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+        }
+        try {
+            target.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('old','Old','Stack','MANUAL')")
+                execSQL("INSERT INTO remote_connections(id,profileId,url,remoteProfileId,skipTls,syncedAt,truncated,lastFailure,originalCount,authMode,displayName) VALUES(?,'old','https://example.test/mcp','remote',0,1,0,NULL,NULL,'MCP','Old')", arrayOf(remoteId))
+                execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('old-face',?,'Crop',1.586,20,1,0,0)", arrayOf(oldImage.absolutePath))
+                execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('old-entry','old-face','Old card','','')")
+                execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('old','old-entry',0,1,0)")
+            }
+            settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
+            try {
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(isolatedContext, target, archive(), failing)
+                fail("A failed preference write must abort the restore")
+            } catch (_: IllegalStateException) { }
+            val sql = target.openHelper.readableDatabase
+            sql.query("SELECT COUNT(*) FROM profiles WHERE id='old'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            sql.query("SELECT COUNT(*) FROM entries WHERE id='old-entry'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            assertTrue("The previous image must be kept", oldImage.isFile)
+            assertEquals("The replaced credential must be kept", "synthetic-restore-test", testSecrets.getString(remoteId, null))
+            assertFalse("The aborted restore must not leave a journal", RestoreJournal.file(context).exists())
+            val values = settings.data.first()
+            assertEquals("old", values[CURRENT_PROFILE])
+            assertEquals(false, values[HIDE_BALANCES])
+        } finally {
+            storeScope.cancel()
+            target.close()
+            context.deleteDatabase(targetName)
+        }
+    }
+
+    @Test fun transactionFailureRestoresPreviousPreferences() = runBlocking {
+        val targetName = "restore-rollback-${UUID.randomUUID()}.db"
+        val targetFile = context.getDatabasePath(targetName)
+        check(targetFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(!targetFile.exists())
+        check(targetFile.createNewFile())
+        val target = Room.databaseBuilder(context, WalletDatabase::class.java, targetName).build()
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "rollback-settings.preferences_pb") }
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val oldImage = File.createTempFile("old-rollback-test-", ".image", directory)
+        oldImage.writeBytes(byteArrayOf(7))
+        try {
+            target.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('old','Old','Stack','MANUAL')")
+                execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('old-face',?,'Crop',1.586,20,1,0,0)", arrayOf(oldImage.absolutePath))
+                execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('old-entry','old-face','Old card','','')")
+                execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('old','old-entry',0,1,0)")
+                execSQL("CREATE TRIGGER synthetic_restore_failure BEFORE INSERT ON profiles BEGIN SELECT RAISE(ABORT, 'synthetic restore failure'); END")
+            }
+            settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
+            try {
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(isolatedContext, target, archive(), settings)
+                fail("The synthetic trigger must abort the transaction")
+            } catch (_: Exception) { }
+            val sql = target.openHelper.readableDatabase
+            sql.query("SELECT COUNT(*) FROM profiles WHERE id='old'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            sql.query("SELECT COUNT(*) FROM entries WHERE id='old-entry'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            assertTrue("The previous image must be kept", oldImage.isFile)
+            assertFalse("A rolled-back restore must clear its journal", RestoreJournal.file(context).exists())
+            val values = settings.data.first()
+            assertEquals("A failed transaction must restore the previous profile", "old", values[CURRENT_PROFILE])
+            assertEquals(false, values[HIDE_BALANCES])
+        } finally {
+            storeScope.cancel()
+            target.close()
+            context.deleteDatabase(targetName)
+        }
+    }
+
+    @Test fun pendingJournalWithoutCommitDeletesStagedImagesAndKeepsWorkspace() = runBlocking {
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "uncommitted-settings.preferences_pb") }
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val staged = File.createTempFile("pending-restore-", ".image", directory)
+        staged.writeBytes(byteArrayOf(1, 2, 3))
+        try {
+            settings.edit { it[CURRENT_PROFILE] = "p2"; it[HIDE_BALANCES] = true }
+            RestoreJournal.write(isolatedContext, PendingRestore(
+                newImages = listOf(staged.absolutePath),
+                oldImages = listOf(image.absolutePath),
+                oldConnections = listOf(remoteId),
+                preferences = PortablePreferences("p2", true),
+                previousPreferences = PortablePreferences("p1", false),
+                fingerprints = emptyMap()
+            ))
+            assertTrue(PortableRestorePrototype.recoverPendingRestore(isolatedContext, source, settings))
+            assertFalse("An unreferenced staged image must be deleted", staged.exists())
+            assertTrue("Referenced workspace images must be kept", image.isFile)
+            assertEquals("Existing connection credentials must be kept", "synthetic-restore-test", testSecrets.getString(remoteId, null))
+            val values = settings.data.first()
+            assertEquals("An uncommitted crash must restore the previous profile", "p1", values[CURRENT_PROFILE])
+            assertEquals(false, values[HIDE_BALANCES])
+            assertFalse(RestoreJournal.file(context).exists())
+        } finally { storeScope.cancel() }
+    }
+
+    @Test fun committedJournalRemovesReplacedImagesAndCredentialsAndAppliesPreferences() = runBlocking {
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "committed-settings.preferences_pb") }
+        val restoredResult = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, archive())
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, restoredResult.databaseName).build()
+        val directory = File(context.filesDir, "card-faces").canonicalFile
+        val oldImage = File.createTempFile("old-committed-test-", ".image", directory)
+        oldImage.writeBytes(byteArrayOf(9))
+        val oldId = UUID.randomUUID().toString()
+        check(testSecrets.edit().putString(oldId, "synthetic-old-secret").commit())
+        try {
+            settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
+            val newImages = mutableListOf<String>()
+            restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE imagePath <> ''").use { cursor ->
+                while (cursor.moveToNext()) newImages.add(cursor.getString(0))
+            }
+            assertTrue(newImages.isNotEmpty())
+            RestoreJournal.write(isolatedContext, PendingRestore(
+                newImages = newImages,
+                oldImages = listOf(oldImage.absolutePath),
+                oldConnections = listOf(oldId),
+                preferences = PortablePreferences("p1", true),
+                previousPreferences = PortablePreferences("old", false),
+                fingerprints = PortableRestorePrototype.databaseFingerprints(restored)
+            ))
+            assertTrue(PortableRestorePrototype.recoverPendingRestore(isolatedContext, restored, settings))
+            assertFalse("Replaced images must be deleted", oldImage.exists())
+            assertNull("Replaced credentials must be deleted", testSecrets.getString(oldId, null))
+            assertTrue("Restored images must be kept", newImages.all { File(it).isFile })
+            val values = settings.data.first()
+            assertEquals("p1", values[CURRENT_PROFILE])
+            assertEquals(true, values[HIDE_BALANCES])
+            assertFalse(RestoreJournal.file(context).exists())
+        } finally {
+            storeScope.cancel()
+            restored.close()
+            context.deleteDatabase(restoredResult.databaseName)
+            oldImage.delete()
+        }
+    }
+
+    private class FailingSettings(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
+        var failing = true
+        override val data get() = delegate.data
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (failing) throw IOException("Synthetic preference failure")
+            return delegate.updateData(transform)
         }
     }
 

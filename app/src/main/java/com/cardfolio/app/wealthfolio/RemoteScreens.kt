@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cardfolio.app.PredictiveBackLayer
 import com.cardfolio.app.WalletViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,34 +96,41 @@ import com.cardfolio.app.WalletViewModel
     LaunchedEffect(connection?.id, busy, error) {
         if (pendingSelection != null && (connection?.id == pendingSelection || (!busy && error != null))) pendingSelection = null
     }
-    BackHandler { if (!busy && pendingSelection == null) back() }
     val visibleAccounts = if (pendingSelection == null) accounts.filter { it.connectionId == connection?.id } else emptyList()
-    Scaffold(topBar = { TopAppBar(title = { Text("远程账户") }, navigationIcon = { TextButton(onClick = back, enabled = !busy && pendingSelection == null) { Text("返回") } }, actions = { TextButton(onClick = { vm.refresh(profileId) }, enabled = !busy && !refreshing && pendingSelection == null) { Text("刷新") } }) }) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (pendingSelection != null) "正在切换远程 Profile…" else connection?.url.orEmpty())
-            if (pendingSelection == null) Text(connection?.remoteProfileId?.let { "远程 Profile ID：$it" }.orEmpty())
-            if (pendingSelection == null && connection?.authMode == "REST") connection?.displayName?.let { Text("远程 Profile：$it") }
-            Text(if (connection?.authMode == "REST" && connection?.skipTls == true) "REST 解锁响应的 Profile ID 已匹配；TLS 未验证服务器身份。" else if (connection?.authMode == "REST") "REST Profile 身份已通过服务器解锁响应验证。" else "远程 Profile 身份未验证：服务器没有返回身份确认，请核对 ID。")
-            Text(connection?.syncedAt?.let { "上次同步：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "尚未同步")
-            connection?.lastFailure?.let { Text(if (it == "AUTH") "认证失败，显示上次缓存" else "刷新失败，显示上次缓存", color = MaterialTheme.colorScheme.error) }
-            if (connection != null && connection?.lastFailure == null) Text(if (refreshedProfile == profileId) "本次读取成功" else "显示上次缓存")
-            if (connection?.truncated == true) Text("服务器账户列表已截断${connection?.originalCount?.let { "（总数 $it）" }.orEmpty()}，结果可能不完整。未返回的账户保留上次缓存；服务器不支持继续加载。", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { chooseProfile = true }, enabled = !busy) { Text("选择远程 Profile") }
-            TextButton(onClick = { reauth = true }, enabled = !busy) { Text("重新认证") }
-            if (busy || refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (visibleAccounts.isEmpty()) Text("没有缓存账户")
-            visibleAccounts.forEach { account ->
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                    Text(account.name, style = MaterialTheme.typography.titleMedium)
-                    Text("${account.type} · ${account.currency}")
-                    Text(if (hideBalances) "余额已隐藏" else if (account.value == null && account.type == "CREDIT_CARD") "当前欠款暂不支持" else if (account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST") "资产市值暂不支持" else if (account.value == null) "${account.valueType ?: "余额"}不可用" else "${account.valueType}: ${account.value} ${account.currency}")
-                    if (connection?.authMode != "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account.value != null) Text("资产市值暂不支持")
-                    if (account.stale) Text("未在本次结果中，显示缓存")
-                    account.cachedAt?.let { Text("账户读取：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))) }
-                    account.updatedAt?.let { Text("估值计算时间：$it") }
-                } }
+    val canLeave = !busy && pendingSelection == null
+    val screen: @Composable () -> Unit = {
+        Scaffold(topBar = { TopAppBar(title = { Text("远程账户") }, navigationIcon = { TextButton(onClick = back, enabled = !busy && pendingSelection == null) { Text("返回") } }, actions = { TextButton(onClick = { vm.refresh(profileId) }, enabled = !busy && !refreshing && pendingSelection == null) { Text("刷新") } }) }) { padding ->
+            Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (pendingSelection != null) "正在切换远程 Profile…" else connection?.url.orEmpty())
+                if (pendingSelection == null) Text(connection?.remoteProfileId?.let { "远程 Profile ID：$it" }.orEmpty())
+                if (pendingSelection == null && connection?.authMode == "REST") connection?.displayName?.let { Text("远程 Profile：$it") }
+                Text(if (connection?.authMode == "REST" && connection?.skipTls == true) "REST 解锁响应的 Profile ID 已匹配；TLS 未验证服务器身份。" else if (connection?.authMode == "REST") "REST Profile 身份已通过服务器解锁响应验证。" else "远程 Profile 身份未验证：服务器没有返回身份确认，请核对 ID。")
+                Text(connection?.syncedAt?.let { "上次同步：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "尚未同步")
+                connection?.lastFailure?.let { Text(if (it == "AUTH") "认证失败，显示上次缓存" else "刷新失败，显示上次缓存", color = MaterialTheme.colorScheme.error) }
+                if (connection != null && connection?.lastFailure == null) Text(if (refreshedProfile == profileId) "本次读取成功" else "显示上次缓存")
+                if (connection?.truncated == true) Text("服务器账户列表已截断${connection?.originalCount?.let { "（总数 $it）" }.orEmpty()}，结果可能不完整。未返回的账户保留上次缓存；服务器不支持继续加载。", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { chooseProfile = true }, enabled = !busy) { Text("选择远程 Profile") }
+                TextButton(onClick = { reauth = true }, enabled = !busy) { Text("重新认证") }
+                if (busy || refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (visibleAccounts.isEmpty()) Text("没有缓存账户")
+                visibleAccounts.forEach { account ->
+                    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                        Text(account.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${account.type} · ${account.currency}")
+                        Text(if (hideBalances) "余额已隐藏" else if (account.value == null && account.type == "CREDIT_CARD") "当前欠款暂不支持" else if (account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST") "资产市值暂不支持" else if (account.value == null) "${account.valueType ?: "余额"}不可用" else "${account.valueType}: ${account.value} ${account.currency}")
+                        if (connection?.authMode != "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account.value != null) Text("资产市值暂不支持")
+                        if (account.stale) Text("未在本次结果中，显示缓存")
+                        account.cachedAt?.let { Text("账户读取：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))) }
+                        account.updatedAt?.let { Text("估值计算时间：$it") }
+                    } }
+                }
             }
         }
+    }
+    if (canLeave) PredictiveBackLayer(onBack = { back(); true }) { screen() }
+    else {
+        BackHandler { }
+        screen()
     }
     if (chooseProfile) AlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text("选择远程 Profile") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {

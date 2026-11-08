@@ -38,28 +38,35 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
         if (state.page is AccountPage.Edit && state.draft != state.initialDraft) confirmDiscard = true
         else if (!vm.back()) onBack()
     }
-    BackHandler { back() }
     val page = state.page
     val selected = (page as? AccountPage.Detail)?.let { detail -> state.items.firstOrNull { it.account.id == detail.id } }
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(when (page) { AccountPage.ListPage -> "账户"; is AccountPage.Detail -> "账户详情"; is AccountPage.Edit -> if (page.id == null) "新建账户" else "编辑账户" }) },
-            navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
-            actions = {
-                if (page == AccountPage.ListPage) IconButton(onClick = vm::create, enabled = !state.saving) { Icon(Icons.Default.Add, "新建账户") }
-                if (page is AccountPage.Edit) TextButton(onClick = vm::save, enabled = !state.saving) { Text("保存") }
+    val rootBack = state.page == AccountPage.ListPage && !state.saving
+    val screen: @Composable () -> Unit = {
+        Scaffold(topBar = {
+            TopAppBar(
+                title = { Text(when (page) { AccountPage.ListPage -> "账户"; is AccountPage.Detail -> "账户详情"; is AccountPage.Edit -> if (page.id == null) "新建账户" else "编辑账户" }) },
+                navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                actions = {
+                    if (page == AccountPage.ListPage) IconButton(onClick = vm::create, enabled = !state.saving) { Icon(Icons.Default.Add, "新建账户") }
+                    if (page is AccountPage.Edit) TextButton(onClick = vm::save, enabled = !state.saving) { Text("保存") }
+                }
+            )
+        }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (page) {
+                    AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
+                    is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                        else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
+                    is AccountPage.Edit -> AccountEditor(state.draft, state.saving, page.id == null, vm::changeDraft)
+                }
+                if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
-        )
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (page) {
-                AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
-                is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
-                    else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
-                is AccountPage.Edit -> AccountEditor(state.draft, state.saving, page.id == null, vm::changeDraft)
-            }
-            if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
         }
+    }
+    if (rootBack) PredictiveBackLayer(onBack = { onBack(); true }) { screen() }
+    else {
+        BackHandler { back() }
+        screen()
     }
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未保存的更改？") },

@@ -1,6 +1,5 @@
 package com.cardfolio.app
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
@@ -27,7 +26,6 @@ fun WalletSettingsScreen(
     openBackup: () -> Unit,
     retry: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
     Scaffold(topBar = { TopAppBar(title = { Text("设置") }, navigationIcon = {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回卡包") }
     }) }) { padding ->

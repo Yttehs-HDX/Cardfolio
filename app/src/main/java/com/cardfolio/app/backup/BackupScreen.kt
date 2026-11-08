@@ -34,6 +34,17 @@ internal fun BackupScreen(
     publishExport: (Uri) -> Unit,
     openImport: (Uri) -> Unit,
     close: () -> Unit
+) = BackupScreen(state, prepareExport, publishExport, openImport, handleBack = true, close = close)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BackupScreen(
+    state: BackupScreenState,
+    prepareExport: () -> Unit,
+    publishExport: (Uri) -> Unit,
+    openImport: (Uri) -> Unit,
+    handleBack: Boolean,
+    close: () -> Unit
 ) {
     var confirmExport by remember { mutableStateOf(false) }
     val suggestedFileName = remember { state.suggestedFileName ?: "Cardfolio-${UUID.randomUUID().toString().take(8)}.cardfolio" }
@@ -43,7 +54,7 @@ internal fun BackupScreen(
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) openImport(uri)
     }
-    BackHandler { if (!state.busy) close() }
+    if (handleBack) BackHandler { if (!state.busy) close() }
     Scaffold(topBar = {
         TopAppBar(title = { Text("备份与恢复") }, navigationIcon = {
             IconButton(enabled = !state.busy, onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }

@@ -3,7 +3,7 @@ package com.cardfolio.app
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.DataOutputStream
 import java.io.OutputStream
@@ -80,7 +82,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class, ExperimentalTransitionApi::class)
 @Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -105,15 +107,6 @@ internal fun editFingerprint(card: DisplayCard): String {
             else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
-    if (backupPage) {
-        val backup: com.cardfolio.app.backup.BackupViewModel = viewModel()
-        val state by backup.state.collectAsStateWithLifecycle()
-        com.cardfolio.app.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport) {
-            backup.closeScreen(); backupPage = false
-        }
-        return
-    }
-    if (accountPage) { if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances) else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId); return }
     var editorMode by rememberSaveable { mutableIntStateOf(0) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var editDigest by rememberSaveable { mutableStateOf<String?>(null) }
@@ -122,122 +115,97 @@ internal fun editFingerprint(card: DisplayCard): String {
     val memoryDigest = remember(editCard) { editCard?.let(::editFingerprint) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val walletState = rememberSaveableStateHolder()
-    BackHandler(enabled = selected != null) { selected = null }
+    val detailTransition = remember { SeekableTransitionState<String?>(selected) }
+    LaunchedEffect(selected) {
+        if (detailTransition.targetState != selected) detailTransition.animateTo(selected)
+    }
+    val pageTransition = rememberTransition(detailTransition, label = "card page")
+    val backScope = rememberCoroutineScope()
+    val editorActive = editorMode != 0
+    val overlayOpen = editorActive || backupPage || accountPage || settingsPage
+    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive
+    val accountActive = accountPage && !backupPage && !editorActive
+    val backupActive = backupPage && !editorActive
+    PredictiveBackHandler(enabled = selected != null && !overlayOpen) { events ->
+        try {
+            events.collect { detailTransition.seekTo(it.progress, targetState = null) }
+            selected = null
+        } catch (cancellation: CancellationException) {
+            backScope.launch { detailTransition.animateTo(selected) }
+            throw cancellation
+        }
+    }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
     var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
     fun closeEditor() { editorMode = 0; editCardId = null; editDigest = null; editorSessionId = null; editCard = null }
-    if (editorMode != 0) {
-        val current = cards.firstOrNull { it.entry.id == editCardId }
-        val currentDigest = remember(current) { current?.let(::editFingerprint) }
-        val validDigest = editDigest?.matches(Regex("[0-9a-f]{64}")) == true
-        val invalid = editorSessionId == null || when (editorMode) {
-            1 -> editCardId != null || editDigest != null || editCard != null
-            2 -> editCardId == null || !validDigest || (editCard != null &&
-                (editCard?.entry?.id != editCardId || memoryDigest != editDigest))
-            else -> true
-        }
-        val candidate = if (editorMode == 2 && editCard == null && current != null && validDigest && currentDigest == editDigest) current else null
-        LaunchedEffect(editorMode, editCardId, editDigest, candidate) {
-            if (editorMode == 2 && editCard == null && candidate != null) editCard = candidate
-        }
-        val editorCard = editCard ?: candidate
-        if (invalid) {
-            AlertDialog(onDismissRequest = { closeEditor() }, title = { Text("无法恢复编辑状态") },
-                text = { Text("卡片可能已更改，请重新打开后再编辑。") }, confirmButton = { TextButton(onClick = { closeEditor() }) { Text("确定") } })
-            return
-        }
-        val draftOnly = editorMode == 2 && editorCard == null
-        val displayedCard = editorCard ?: if (draftOnly) DisplayCard(
-            WalletEntry(requireNotNull(editCardId), "", "", "", ""), CardFace("", "")
-        ) else null
-        key(editorSessionId) {
-            CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly) { name, description, category, uri, fit, ratio, corner, crop, done ->
-                if (draftOnly) { done(false); return@CardEditor }
-                val savingSessionId = editorSessionId
-                vm.save(editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y) { success ->
-                    if (success && editorSessionId == savingSessionId) closeEditor()
-                    done(success)
-                }
-            }
-        }
-        error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
-        return
-    }
-    if (settingsPage) {
-        WalletSettingsScreen(
-            hideBalances = hideBalances,
-            canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
-            onBack = { settingsPage = false }, toggleBalances = { vm.setHideBalances(!hideBalances) },
-            openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
-            rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances
-        )
-    } else {
-        val pageTransition = updateTransition(selected, label = "card page")
-        SharedTransitionLayout {
-            pageTransition.AnimatedContent(
-                transitionSpec = { fadeIn(tween(durationMillis = 90, delayMillis = 50)) togetherWith fadeOut(tween(70)) },
-                contentKey = { it == null }
-            ) { pageId ->
-                if (pageId != null) {
-                    val card = cards.firstOrNull { it.entry.id == pageId }
-                    val balance = card?.let {
-                        when (val state = balanceUiState(it.entry.id, it.showBalance, hideBalances, balanceState)) {
-                            BalanceUiState.Hidden, BalanceUiState.Unbound -> null
-                            BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
-                            BalanceUiState.Error -> balances[it.entry.id] ?: CardBalance("账户", null, false)
-                            is BalanceUiState.Available -> state.balance
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
+            SharedTransitionLayout {
+                pageTransition.AnimatedContent(
+                    transitionSpec = { fadeIn(tween(durationMillis = 90, delayMillis = 50)) togetherWith fadeOut(tween(70)) },
+                    contentKey = { it == null }
+                ) { pageId ->
+                    if (pageId != null) {
+                        val card = cards.firstOrNull { it.entry.id == pageId }
+                        val balance = card?.let {
+                            when (val state = balanceUiState(it.entry.id, it.showBalance, hideBalances, balanceState)) {
+                                BalanceUiState.Hidden, BalanceUiState.Unbound -> null
+                                BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
+                                BalanceUiState.Error -> balances[it.entry.id] ?: CardBalance("账户", null, false)
+                                is BalanceUiState.Available -> state.balance
+                            }
                         }
-                    }
-                    val detailIndex = cards.indexOfFirst { it.entry.id == pageId }
-                    val sharedFace = Modifier.sharedElement(
-                        rememberSharedContentState(key = "card:$pageId"), animatedVisibilityScope = this@AnimatedContent
-                    )
-                    CardDetailScreen(card, balance, hideBalances, sharedFace = sharedFace, onToggleBalances = { vm.setHideBalances(!hideBalances) }, onBack = { selected = null },
-                        onBind = { if (card != null) bindingEntry = card.entry.id },
-                        canMoveUp = detailIndex > 0, canMoveDown = detailIndex >= 0 && detailIndex < cards.lastIndex,
-                        onMove = { delta -> if (card != null) vm.move(card.entry.id, delta) },
-                        onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
-                        onRemove = { if (card != null) delete = card })
-                } else {
-                    walletState.SaveableStateProvider("wallet") {
-                        Scaffold(topBar = {
-                            WalletTopBar(
-                                title = profile?.name ?: "我的卡包",
-                                openProfiles = openProfiles,
-                                addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
-                                openSettings = { settingsPage = true }
-                            )
-                        }) { padding ->
-                            Column(Modifier.fillMaxSize().padding(padding)) {
-                                WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
-                                Spacer(Modifier.height(16.dp))
-                                if (cards.isEmpty()) {
-                                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("添加图片，或直接使用预设卡面") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
-                                } else {
-                                    val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
-                                    val content: @Composable (DisplayCard) -> Unit = { card ->
-                                        val index = cards.indexOfFirst { it.entry.id == card.entry.id }
-                                        val open = { selected = card.entry.id }
-                                        val sharedFace = if (LocalCardCanShare.current) {
-                                            Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
-                                        } else Modifier
-                                        CardFaceView(card, Modifier.then(sharedFace).fillMaxWidth().clickable(onClick = open).cardAccessibility(
-                                            card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
-                                            hideBalances, index > 0, index >= 0 && index < cards.lastIndex,
-                                            open, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }
-                                        ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) {
-                                            BalanceUiState.Hidden, BalanceUiState.Unbound -> null
-                                            BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
-                                            BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false)
-                                            is BalanceUiState.Available -> state.balance
-                                        }, decorativeFace = true)
-                                    }
-                                    when (profile?.layout ?: "Stack") {
-                                        "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, vm::reorder, content = content) }
-                                        "Carousel" -> WalletCarousel(cards, content = content)
-                                        else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, vm::reorder, content = content) }
+                        val detailIndex = cards.indexOfFirst { it.entry.id == pageId }
+                        val sharedFace = Modifier.sharedElement(
+                            rememberSharedContentState(key = "card:$pageId"), animatedVisibilityScope = this@AnimatedContent
+                        )
+                        CardDetailScreen(card, balance, hideBalances, sharedFace = sharedFace, onToggleBalances = { vm.setHideBalances(!hideBalances) }, onBack = { selected = null },
+                            onBind = { if (card != null) bindingEntry = card.entry.id },
+                            canMoveUp = detailIndex > 0, canMoveDown = detailIndex >= 0 && detailIndex < cards.lastIndex,
+                            onMove = { delta -> if (card != null) vm.move(card.entry.id, delta) },
+                            onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
+                            onRemove = { if (card != null) delete = card })
+                    } else {
+                        walletState.SaveableStateProvider("wallet") {
+                            Scaffold(topBar = {
+                                WalletTopBar(
+                                    title = profile?.name ?: "我的卡包",
+                                    openProfiles = openProfiles,
+                                    addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
+                                    openSettings = { settingsPage = true }
+                                )
+                            }) { padding ->
+                                Column(Modifier.fillMaxSize().padding(padding)) {
+                                    WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
+                                    Spacer(Modifier.height(16.dp))
+                                    if (cards.isEmpty()) {
+                                        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("添加图片，或直接使用预设卡面") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
+                                    } else {
+                                        val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
+                                        val content: @Composable (DisplayCard) -> Unit = { card ->
+                                            val index = cards.indexOfFirst { it.entry.id == card.entry.id }
+                                            val open = { selected = card.entry.id }
+                                            val sharedFace = if (LocalCardCanShare.current) {
+                                                Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
+                                            } else Modifier
+                                            CardFaceView(card, Modifier.then(sharedFace).fillMaxWidth().clickable(onClick = open).cardAccessibility(
+                                                card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
+                                                hideBalances, index > 0, index >= 0 && index < cards.lastIndex,
+                                                open, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }
+                                            ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) {
+                                                BalanceUiState.Hidden, BalanceUiState.Unbound -> null
+                                                BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
+                                                BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false)
+                                                is BalanceUiState.Available -> state.balance
+                                            }, decorativeFace = true)
+                                        }
+                                        when (profile?.layout ?: "Stack") {
+                                            "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, vm::reorder, content = content) }
+                                            "Carousel" -> WalletCarousel(cards, content = content)
+                                            else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, vm::reorder, content = content) }
+                                        }
                                     }
                                 }
                             }
@@ -245,6 +213,75 @@ internal fun editFingerprint(card: DisplayCard): String {
                     }
                 }
             }
+        }
+        if (settingsPage) {
+            PredictiveBackLayer(
+                onBack = { settingsPage = false; true },
+                active = settingsActive
+            ) {
+                WalletSettingsScreen(
+                    hideBalances = hideBalances,
+                    canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
+                    onBack = { settingsPage = false }, toggleBalances = { vm.setHideBalances(!hideBalances) },
+                    openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
+                    rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances
+                )
+            }
+        }
+        if (accountPage) {
+            Box(Modifier.fillMaxSize().then(if (accountActive) Modifier else Modifier.inactiveLayer())) {
+                if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances)
+                else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId)
+            }
+        }
+        if (backupPage) {
+            val backup: com.cardfolio.app.backup.BackupViewModel = viewModel()
+            val state by backup.state.collectAsStateWithLifecycle()
+            PredictiveBackLayer(
+                onBack = { backup.closeScreen(); backupPage = false; true },
+                active = backupActive,
+                predictive = !state.busy
+            ) {
+                com.cardfolio.app.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport, handleBack = false) {
+                    backup.closeScreen(); backupPage = false
+                }
+            }
+        }
+        if (editorMode != 0) {
+            val current = cards.firstOrNull { it.entry.id == editCardId }
+            val currentDigest = remember(current) { current?.let(::editFingerprint) }
+            val validDigest = editDigest?.matches(Regex("[0-9a-f]{64}")) == true
+            val invalid = editorSessionId == null || when (editorMode) {
+                1 -> editCardId != null || editDigest != null || editCard != null
+                2 -> editCardId == null || !validDigest || (editCard != null &&
+                    (editCard?.entry?.id != editCardId || memoryDigest != editDigest))
+                else -> true
+            }
+            val candidate = if (editorMode == 2 && editCard == null && current != null && validDigest && currentDigest == editDigest) current else null
+            LaunchedEffect(editorMode, editCardId, editDigest, candidate) {
+                if (editorMode == 2 && editCard == null && candidate != null) editCard = candidate
+            }
+            val editorCard = editCard ?: candidate
+            if (invalid) {
+                AlertDialog(onDismissRequest = { closeEditor() }, title = { Text("无法恢复编辑状态") },
+                    text = { Text("卡片可能已更改，请重新打开后再编辑。") }, confirmButton = { TextButton(onClick = { closeEditor() }) { Text("确定") } })
+            } else {
+                val draftOnly = editorMode == 2 && editorCard == null
+                val displayedCard = editorCard ?: if (draftOnly) DisplayCard(
+                    WalletEntry(requireNotNull(editCardId), "", "", "", ""), CardFace("", "")
+                ) else null
+                key(editorSessionId) {
+                    CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly) { name, description, category, uri, fit, ratio, corner, crop, done ->
+                        if (draftOnly) { done(false); return@CardEditor }
+                        val savingSessionId = editorSessionId
+                        vm.save(editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y) { success ->
+                            if (success && editorSessionId == savingSessionId) closeEditor()
+                            done(success)
+                        }
+                    }
+                }
+            }
+            error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
         }
     }
     bindingEntry?.let { id -> if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } else AccountBindingDialog(id, vm, cards.firstOrNull { it.entry.id == id }?.showBalance ?: false) { bindingEntry = null } }
@@ -268,7 +305,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
-    error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+    if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
 @Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false) {
@@ -312,36 +349,42 @@ internal fun editFingerprint(card: DisplayCard): String {
         category != existing?.entry?.category.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
         ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
         zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f)
-    fun requestCancel() { if (!isSaving) { if (dirty) confirmDiscard = true else cancel() } }
-    BackHandler { requestCancel() }
+    fun requestCancel(): Boolean {
+        if (isSaving) return false
+        if (dirty) { confirmDiscard = true; return false }
+        cancel()
+        return true
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
-        if (isSaving) return@TextButton
-        isSaving = true
-        save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) { isSaving = false }
-    }) { Text("保存") } }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
-            val model = image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
-            Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-                if (model != null) FaceImage(model, "卡面预览", fit, crop) { updateCrop(it) }
-                else PresetCardFace(name, category, Modifier.fillMaxSize(), "卡面预览")
+    PredictiveBackLayer(onBack = { requestCancel() }) {
+        Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
+            if (isSaving) return@TextButton
+            isSaving = true
+            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop) { isSaving = false }
+        }) { Text("保存") } }) }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
+                val model = image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
+                Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
+                    if (model != null) FaceImage(model, "卡面预览", fit, crop) { updateCrop(it) }
+                    else PresetCardFace(name, category, Modifier.fillMaxSize(), "卡面预览")
+                }
+                if (model == null) Text("未选择图片，将使用预设卡面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("描述") })
+                OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("分类") }, singleLine = true)
+                if (model != null) {
+                    Text("双指缩放，拖动调整位置")
+                    TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
+                    Text("图片适配")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
+                }
+                Text("卡片比例")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to "标准", 1f to "方形", 1.8f to "宽版").forEach { (value, label) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(label) }) } }
+                Text("圆角 ${corner.toInt()} dp")
+                Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
             }
-            if (model == null) Text("未选择图片，将使用预设卡面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true)
-            OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("描述") })
-            OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("分类") }, singleLine = true)
-            if (model != null) {
-                Text("双指缩放，拖动调整位置")
-                TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
-                Text("图片适配")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
-            }
-            Text("卡片比例")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to "标准", 1f to "方形", 1.8f to "宽版").forEach { (value, label) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(label) }) } }
-            Text("圆角 ${corner.toInt()} dp")
-            Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
         }
     }
     if (confirmDiscard) AlertDialog(

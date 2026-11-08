@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WalletCarouselMathTest {
@@ -19,15 +20,19 @@ class WalletCarouselMathTest {
 
     @Test fun visualShrinksAndFadesAroundCenteredCard() {
         assertEquals(CardVisual(1f, 1f, 8f), CarouselMath.visual(0f))
-        assertEquals(CardVisual(.96f, .94f, 4f), CarouselMath.visual(1f))
-        assertEquals(CardVisual(.96f, .94f, 4f), CarouselMath.visual(-1f))
-        assertEquals(CardVisual(.92f, .88f, 1f), CarouselMath.visual(2f))
+        assertEquals(CardVisual(.95f, .94f, 2f), CarouselMath.visual(1f))
+        assertEquals(CardVisual(.95f, .94f, 2f), CarouselMath.visual(-1f))
+        assertEquals(CardVisual(.9f, .88f, 0f), CarouselMath.visual(2f))
     }
 
     @Test fun visualStopsAtFloorForDistantCards() {
-        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(3f))
-        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(40f))
-        assertEquals(CardVisual(.88f, .88f, 1f), CarouselMath.visual(-40f))
+        assertEquals(CardVisual(.85f, .82f, 0f), CarouselMath.visual(3f))
+        assertEquals(CardVisual(.85f, .8f, 0f), CarouselMath.visual(40f))
+        assertEquals(CardVisual(.85f, .8f, 0f), CarouselMath.visual(-40f))
+    }
+
+    @Test fun sideCardsOverlapBehindTheCenteredCard() {
+        assertTrue(CarouselMath.CARD_SPACING_FRACTION < CarouselMath.CARD_WIDTH_FRACTION)
     }
 
     @Test fun overscrollDampsToAQuarterAndCapsAtEighteenDp() {

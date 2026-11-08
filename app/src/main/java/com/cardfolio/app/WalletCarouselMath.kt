@@ -12,7 +12,8 @@ internal enum class CarouselPhase { Idle, Dragging, Snapping, BoundaryResistance
 internal data class CardVisual(val scale: Float, val alpha: Float, val elevationDp: Float)
 
 internal object CarouselMath {
-    const val CARD_WIDTH_FRACTION = 0.84f
+    const val CARD_WIDTH_FRACTION = 0.93f
+    const val CARD_SPACING_FRACTION = 0.82f
     const val SWITCH_FRACTION = 0.28f
     const val BOUNDARY_FACTOR = 0.25f
     const val MAX_BOUNDARY_DP = 18f
@@ -24,9 +25,9 @@ internal object CarouselMath {
     fun visual(distance: Float): CardVisual {
         val magnitude = abs(distance)
         return CardVisual(
-            scale = max(0.88f, 1f - 0.04f * magnitude),
-            alpha = max(0.88f, 1f - 0.06f * magnitude),
-            elevationDp = max(1f, 8f - 4f * magnitude)
+            scale = max(0.85f, 1f - 0.05f * magnitude),
+            alpha = max(0.8f, 1f - 0.06f * magnitude),
+            elevationDp = max(0f, 8f - 6f * magnitude)
         )
     }
 

@@ -91,7 +91,7 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
 
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         val spacingPx = with(LocalDensity.current) {
-            (maxWidth * CarouselMath.CARD_WIDTH_FRACTION).toPx()
+            (maxWidth * CarouselMath.CARD_SPACING_FRACTION).toPx()
         }
         val lastIndex = cards.lastIndex
         val activeIndex by remember(cards) {

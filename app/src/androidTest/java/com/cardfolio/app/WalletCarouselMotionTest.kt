@@ -51,14 +51,16 @@ class WalletCarouselMotionTest {
         return nearest.first
     }
 
-    @Test fun centeredCardUsesEightyFourPercentAndSideCardsStayOutside() {
+    @Test fun centeredCardStacksSideCardsBehindIt() {
         val cards = cards(6)
         compose.setContent { WalletCarousel(cards, Modifier.testTag("carousel"), content()) }
         val root = compose.onNodeWithTag("carousel").fetchSemanticsNode().boundsInRoot
         val centered = compose.onNodeWithTag("motion-0").fetchSemanticsNode().boundsInRoot
         assertEquals(root.center.x, centered.center.x, 2f)
-        assertEquals(root.width * 0.84f, centered.width, 2f)
-        compose.onNodeWithTag("motion-1").assertExists()
+        assertEquals(root.width * CarouselMath.CARD_WIDTH_FRACTION, centered.width, 2f)
+        val side = compose.onNodeWithTag("motion-1").fetchSemanticsNode().boundsInRoot
+        assertTrue("side card is tucked behind the centered card", side.left < centered.right)
+        assertTrue("side card peeks in at the screen edge", side.right >= root.right - 1f)
         compose.onNodeWithTag("motion-2").assertDoesNotExist()
     }
 

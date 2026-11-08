@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
 /** Height of the top shadow band; lists reserve the same amount as top space. */
-val WalletTopFadeHeight = 24.dp
+val WalletTopFadeHeight = 16.dp
 
 /**
  * Fades the top edge of a scrolling surface into the page background so cards
@@ -39,7 +39,7 @@ fun Modifier.walletTopFade(
 ): Modifier {
     val density = LocalDensity.current
     val fadeHeightPx = with(density) { fadeHeight.toPx() }
-    val blurRadiusPx = with(density) { 12.dp.toPx() }
+    val blurRadiusPx = with(density) { 8.dp.toPx() }
     val background = MaterialTheme.colorScheme.background
     val fadeLayer = rememberGraphicsLayer()
     return drawWithContent {

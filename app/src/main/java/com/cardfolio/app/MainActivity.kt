@@ -98,6 +98,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     val library by vm.library.collectAsStateWithLifecycle()
     val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val remoteRefreshing by vm.remoteRefreshing.collectAsStateWithLifecycle()
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
@@ -174,7 +175,9 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     title = profile?.name ?: "我的卡包",
                                     openProfiles = openProfiles,
                                     addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
-                                    openSettings = { settingsPage = true }
+                                    openSettings = { settingsPage = true },
+                                    refreshing = remoteRefreshing,
+                                    onRefresh = if (vm.isRemote) vm::refreshRemote else null
                                 )
                             }) { padding ->
                                 Column(Modifier.fillMaxSize().padding(padding)) {

@@ -98,6 +98,22 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun setRemoteBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?, expectedConnectionId: String?) = launch {
         remoteRepo.setBindings(profileId, entryId, accountIds, displayCurrency, expectedConnectionId)
     }
+    private val _remoteRefreshing = MutableStateFlow(false)
+    val remoteRefreshing = _remoteRefreshing.asStateFlow()
+    fun refreshRemote() {
+        if (!isRemote || !_remoteRefreshing.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                remoteRepo.refresh(profileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: "刷新失败"
+            } finally {
+                _remoteRefreshing.value = false
+            }
+        }
+    }
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {

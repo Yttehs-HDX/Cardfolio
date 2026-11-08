@@ -35,8 +35,8 @@ class WalletPendingReorderTest {
                 Box(Modifier.fillMaxWidth().height(140.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
             val reorder: (List<String>, (Boolean) -> Unit) -> Unit = { _, done -> completion = done; calls++ }
-            if (grid) WalletGrid(shown, reorder, Modifier.testTag("wallet"), content)
-            else WalletStack(shown, false, reorder, Modifier.testTag("wallet"), content)
+            if (grid) WalletGrid(shown, reorder, Modifier.testTag("wallet"), content = content)
+            else WalletStack(shown, false, reorder, Modifier.testTag("wallet"), content = content)
         }
         if (grid) {
             val from = compose.onNodeWithTag("pending-0").fetchSemanticsNode().boundsInRoot.center
@@ -78,8 +78,8 @@ class WalletPendingReorderTest {
                 Box(Modifier.fillMaxWidth().height(140.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
             val reorder: (List<String>, (Boolean) -> Unit) -> Unit = { ids, done -> requests.add(ids); done(true) }
-            if (grid) WalletGrid(cards, reorder, Modifier.testTag("wallet"), content)
-            else WalletStack(cards, false, reorder, Modifier.testTag("wallet"), content)
+            if (grid) WalletGrid(cards, reorder, Modifier.testTag("wallet"), content = content)
+            else WalletStack(cards, false, reorder, Modifier.testTag("wallet"), content = content)
         }
         if (grid) {
             val first = compose.onNodeWithTag("reverse-0").fetchSemanticsNode().boundsInRoot.center

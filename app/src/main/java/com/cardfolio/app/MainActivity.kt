@@ -121,8 +121,11 @@ internal fun editFingerprint(card: DisplayCard): String {
     var editCard by remember { mutableStateOf<DisplayCard?>(null) }
     val memoryDigest = remember(editCard) { editCard?.let(::editFingerprint) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val walletState = rememberSaveableStateHolder()
-    BackHandler(enabled = selected != null) { selected = null }
+    BackHandler(enabled = selected != null || cards.any { it.entry.id == focusedCardId }) {
+        if (selected != null) selected = null else focusedCardId = null
+    }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
@@ -223,13 +226,15 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                                     val content: @Composable (DisplayCard) -> Unit = { card ->
                                         val index = cards.indexOfFirst { it.entry.id == card.entry.id }
-                                        val open = { selected = card.entry.id }
+                                        val focused = card.entry.id == focusedCardId
+                                        val open = { if (focusedCardId == card.entry.id) selected = card.entry.id else focusedCardId = card.entry.id }
+                                        val outline = if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(card.face.corner.dp)) else Modifier
                                         val sharedFace = if (LocalCardCanShare.current) {
                                             Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
                                         } else Modifier
-                                        CardFaceView(card, sharedFace.fillMaxWidth().clickable(onClick = open).cardAccessibility(
+                                        CardFaceView(card, sharedFace.fillMaxWidth().then(outline).clickable(onClick = open).cardAccessibility(
                                             card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
-                                            hideBalances, index > 0, index >= 0 && index < cards.lastIndex,
+                                            hideBalances, focused, index > 0, index >= 0 && index < cards.lastIndex,
                                             open, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }
                                         ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) {
                                             BalanceUiState.Hidden, BalanceUiState.Unbound -> null
@@ -241,7 +246,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     when (profile?.layout ?: "Stack") {
                                         "Grid" -> WalletGrid(cards, vm::reorder, content = content)
                                         "Carousel" -> WalletCarousel(cards, content = content)
-                                        else -> WalletStack(cards, false, vm::reorder, content = content)
+                                        else -> WalletStack(cards, false, vm::reorder, focusedId = focusedCardId, content = content)
                                     }
                                 }
                             }
@@ -271,7 +276,7 @@ internal fun editFingerprint(card: DisplayCard): String {
         }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }) { Text("永久删除") } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text("取消") } })
     }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
-    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
+    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null; focusedCardId = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 

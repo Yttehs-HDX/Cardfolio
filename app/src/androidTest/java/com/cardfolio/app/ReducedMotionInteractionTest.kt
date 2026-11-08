@@ -37,7 +37,7 @@ class ReducedMotionInteractionTest {
             val card: @androidx.compose.runtime.Composable (DisplayCard) -> Unit = {
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(it.entry.id)) { Text(it.entry.name) }
             }
-            if (showStack) WalletStack(cards, false, { ids, done -> order = ids; done(true) }, Modifier.testTag("wallet"), card)
+            if (showStack) WalletStack(cards, false, { ids, done -> order = ids; done(true) }, Modifier.testTag("wallet"), content = card)
             else WalletCarousel(cards, Modifier.testTag("pager"), card)
         }
         compose.onNodeWithTag("wallet").performTouchInput {

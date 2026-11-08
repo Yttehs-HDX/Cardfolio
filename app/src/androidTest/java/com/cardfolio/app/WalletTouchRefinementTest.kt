@@ -56,8 +56,8 @@ class WalletTouchRefinementTest {
             val item: @Composable (DisplayCard) -> Unit = { card ->
                 Box(Modifier.fillMaxWidth().height(140.dp).testTag(card.entry.id)) { Text(card.entry.name) }
             }
-            if (grid) WalletGrid(cards, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), item)
-            else WalletStack(cards, false, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), item)
+            if (grid) WalletGrid(cards, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), content = item)
+            else WalletStack(cards, false, { _, done -> commits++; done(true) }, Modifier.testTag("wallet"), content = item)
         }
         repeat(4) { compose.onNodeWithTag("wallet").performTouchInput { swipeUp(durationMillis = 120) } }
         compose.onNodeWithTag("touch-0").assertDoesNotExist()

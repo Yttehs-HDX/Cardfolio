@@ -32,6 +32,23 @@ class WalletGestureTest {
         }
         compose.runOnIdle { assertEquals(listOf("two", "three", "one"), result) }
     }
+    @Test fun focusedStackCardMakesRoomForItsFullFace() {
+        val cards = listOf("one", "two", "three").map { DisplayCard(WalletEntry(it, it, it, "", ""), CardFace(it, "/missing")) }
+        var focused by mutableStateOf<String?>(null)
+        compose.setContent {
+            WalletStack(cards, false, { _, done -> done(true) }, focusedId = focused) { card ->
+                Box(Modifier.fillMaxWidth().height(180.dp).testTag(card.entry.id)) { Text(card.entry.name) }
+            }
+        }
+        val initial = compose.onNodeWithTag("two").fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { focused = "one" }
+        val expanded = compose.onNodeWithTag("two").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("next card moves down to reveal the focused face", expanded > initial + 100f)
+        compose.runOnIdle { focused = null }
+        val collapsed = compose.onNodeWithTag("two").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("clearing focus restores the compact stack", collapsed < expanded - 100f)
+    }
+
     @Test fun pinchChangesCropAndPanMovesIt() {
         var result = CropTransform()
         compose.setContent {

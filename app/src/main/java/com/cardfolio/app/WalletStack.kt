@@ -32,9 +32,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -61,6 +59,7 @@ fun WalletStack(
     var pointerY by remember { mutableFloatStateOf(0f) }
     var grabOffset by remember { mutableFloatStateOf(0f) }
     var pending by remember { mutableStateOf<List<String>?>(null) }
+    // Stays true after a settle until the next gesture so the preview keeps the animated top instead of the raw pointer.
     var settling by remember { mutableStateOf(false) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val top = remember { Animatable(0f) }
@@ -87,16 +86,11 @@ fun WalletStack(
         }
     }
     suspend fun settleTarget(id: String, height: Int, fallback: Float): Float {
-        val index = order.indexOf(id)
-        if (index < 0) return fallback
-        return withTimeoutOrNull(250) {
-            snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } }
-                .first { info ->
-                    info != null && info.index == index &&
-                        info.size == (if (index == 0) height else peekPx)
-                }
-                ?.let { (it.offset + it.size - height).toFloat() }
-        } ?: fallback
+        // The lazy list lays out the restored order after the first frame resumes; read the slot on the next one.
+        withFrameNanos { }
+        withFrameNanos { }
+        return listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
+            ?.let { (it.offset + it.size - height).toFloat() } ?: fallback
     }
     LaunchedEffect(dragging, settling) {
         if (dragging == null || settling) return@LaunchedEffect
@@ -149,7 +143,7 @@ fun WalletStack(
                             settleJob = scope.launch {
                                 top.snapTo(from)
                                 top.animateTo(settleTarget(id, height, from), spring(stiffness = Spring.StiffnessMediumLow))
-                                dragging = null; settling = false
+                                dragging = null
                                 val latest = latestCards.map { it.entry.id }
                                 if (order.toSet() != latest.toSet()) { order.clear(); order.addAll(latest) }
                             }
@@ -173,7 +167,7 @@ fun WalletStack(
                         settleJob = scope.launch {
                             top.snapTo(from)
                             top.animateTo(settleTarget(id, height, from), spring(stiffness = Spring.StiffnessMediumLow))
-                            dragging = null; settling = false
+                            dragging = null
                             val latest = latestCards.map { it.entry.id }
                             if (order.toSet() != latest.toSet()) { order.clear(); order.addAll(latest) }
                         }

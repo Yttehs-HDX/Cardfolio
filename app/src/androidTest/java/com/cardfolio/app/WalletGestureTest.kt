@@ -126,7 +126,17 @@ class WalletGestureTest {
                 down(Offset(center.x, top + 20f)); advanceEventTime(700); moveBy(Offset(0f, 350f)); cancel()
             }
             compose.onNodeWithTag("stack-drag-preview").assertExists()
-            compose.mainClock.advanceTimeBy(2000)
+            var lastY = Float.NaN
+            var frames = 0
+            while (frames < 300) {
+                compose.mainClock.advanceTimeBy(16)
+                frames++
+                val preview = compose.onAllNodesWithTag("stack-drag-preview").fetchSemanticsNodes()
+                if (preview.isEmpty()) break
+                lastY = preview.first().positionInRoot.y
+            }
+            val peek = with(compose.density) { 52.dp.toPx() }
+            assertTrue("canceled preview lands at the restored front slot, last y=$lastY", lastY < peek)
             compose.onNodeWithTag("stack-drag-preview").assertDoesNotExist()
             compose.runOnIdle { assertTrue("canceled drag must not commit", !committed) }
         } finally { compose.mainClock.autoAdvance = true }

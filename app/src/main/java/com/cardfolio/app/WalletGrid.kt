@@ -148,7 +148,7 @@ fun WalletGrid(
             val card = byId[id]
             if (card != null && draggedWidth > 0) {
                 Box(Modifier.offset { IntOffset((pointer.x - grab.x).roundToInt(), (pointer.y - grab.y).roundToInt()) }
-                    .width(with(density) { draggedWidth.toDp() }).zIndex(1f).clearAndSetSemantics { testTag = "grid-drag-preview" }) { content(card) }
+                    .width(with(density) { draggedWidth.toDp() }).zIndex(1f).clearAndSetSemantics { testTag = "grid-drag-preview" }) { CompositionLocalProvider(LocalCardCanShare provides false) { content(card) } }
             }
         }
     }

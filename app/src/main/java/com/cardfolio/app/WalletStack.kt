@@ -170,7 +170,7 @@ fun WalletStack(
             }
         }
         dragging?.let { id -> byId[id]?.let { card ->
-            Box(Modifier.fillMaxWidth().offset { IntOffset(0, (if (settling) top.value else pointerY - grabOffset).roundToInt()) }.zIndex(1f)) { content(card) }
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, (if (settling) top.value else pointerY - grabOffset).roundToInt()) }.zIndex(1f)) { CompositionLocalProvider(LocalCardCanShare provides false) { content(card) } }
         } }
     }
 }

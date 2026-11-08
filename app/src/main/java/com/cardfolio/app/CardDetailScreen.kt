@@ -20,6 +20,7 @@ fun CardDetailScreen(
     card: DisplayCard?,
     balance: CardBalance?,
     hideBalances: Boolean,
+    sharedFace: Modifier = Modifier,
     onToggleBalances: () -> Unit,
     onBack: () -> Unit,
     onBind: () -> Unit,
@@ -44,7 +45,7 @@ fun CardDetailScreen(
             if (card == null) {
                 Text("卡片暂不可用或已从卡包移除。")
             } else {
-                CardFaceView(card, Modifier.fillMaxWidth(), expanded = true, balance = balance)
+                CardFaceView(card, sharedFace.fillMaxWidth(), expanded = true, balance = balance)
                 Text(card.entry.name, style = MaterialTheme.typography.headlineSmall)
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)

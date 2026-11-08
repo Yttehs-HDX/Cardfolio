@@ -41,7 +41,6 @@ class AccountBindingUiTest {
         try {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
-            compose.onNodeWithContentDescription(id, substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("$id · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id · TWD").performClick()

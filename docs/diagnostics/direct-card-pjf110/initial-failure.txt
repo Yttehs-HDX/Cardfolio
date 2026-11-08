@@ -1,0 +1,38 @@
+/data/app/~~HgEA5k0lBrvMRmfrdgGDyQ==/com.cardfolio.app.safetycheck-QZggbTHlG7GWQmxqZ9SdmA==/base.apk: 1 file pulled, 0 skipped. 39.5 MB/s (19857698 bytes in 0.479s)
+/data/app/~~_l456kWSUutwh7VgBX05lw==/com.cardfolio.app.safetycheck.test-dTg_NBieut_-8xJachsOgw==/base.apk: 1 file pulled, 0 skipped. 36.9 MB/s (1668101 bytes in 0.043s)
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+/data/app/~~hPPB2NHWOvapdYFJ6b1Ctg==/com.cardfolio.app.safetycheck-2Y2MkdvHfBMY-fdN2vmWpw==/base.apk: 1 file pulled, 0 skipped. 38.7 MB/s (19855311 bytes in 0.489s)
+/data/app/~~tFFsrY9NgSuFMtl6t6MeAA==/com.cardfolio.app.safetycheck.test-OHWcjXCOe4YzjBH9XLJDvw==/base.apk: 1 file pulled, 0 skipped. 38.2 MB/s (1664531 bytes in 0.042s)
+instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)
+
+com.cardfolio.app.CardDetailNavigationTest:
+Error in cardOpensDetailSurvivesRecreationAndReturnsToWallet(com.cardfolio.app.CardDetailNavigationTest):
+java.lang.IllegalStateException: No compose hierarchies found in the app. Possible reasons include: (1) the Activity that calls setContent did not launch; (2) setContent was not called; (3) setContent was called before the ComposeTestRule ran. If setContent is called by the Activity, make sure the Activity is launched after the ComposeTestRule runs
+	at androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes(TestOwner.kt:82)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNodes$ui_test_release(SemanticsNodeInteraction.kt:64)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNodes$ui_test_release$default(SemanticsNodeInteraction.kt:59)
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:29)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:347)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.cardfolio.app.CardDetailNavigationTest.cardOpensDetailSurvivesRecreationAndReturnsToWallet(CardDetailNavigationTest.kt:99)
+
+
+Time: 5.418
+There was 1 failure:
+1) cardOpensDetailSurvivesRecreationAndReturnsToWallet(com.cardfolio.app.CardDetailNavigationTest)
+java.lang.IllegalStateException: No compose hierarchies found in the app. Possible reasons include: (1) the Activity that calls setContent did not launch; (2) setContent was not called; (3) setContent was called before the ComposeTestRule ran. If setContent is called by the Activity, make sure the Activity is launched after the ComposeTestRule runs
+	at androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes(TestOwner.kt:82)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNodes$ui_test_release(SemanticsNodeInteraction.kt:64)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNodes$ui_test_release$default(SemanticsNodeInteraction.kt:59)
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:29)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:347)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.cardfolio.app.CardDetailNavigationTest.cardOpensDetailSurvivesRecreationAndReturnsToWallet(CardDetailNavigationTest.kt:99)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+

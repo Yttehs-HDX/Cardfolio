@@ -41,7 +41,6 @@ fun WalletStack(
     expanded: Boolean,
     onReorder: (List<String>, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
-    focusedId: String? = null,
     content: @Composable (DisplayCard) -> Unit
 ) {
     val order = remember { mutableStateListOf<String>() }
@@ -164,7 +163,7 @@ fun WalletStack(
                     Box(Modifier.animateItem().then(if (placeholder) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-                            val height = if (!expanded && !last && id != focusedId) minOf(strip, placeable.height) else placeable.height
+                            val height = if (!expanded && !last) minOf(strip, placeable.height) else placeable.height
                             layout(placeable.width, height) { placeable.place(0, 0) }
                         }) { content(card) }
                 }

@@ -89,7 +89,6 @@ class ImageEditorConcurrencyTest {
             restored.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(originalName, substring = true).performClick()
-            compose.onNodeWithContentDescription(originalName, substring = true).performClick()
             compose.onNodeWithContentDescription("编辑").performClick()
             compose.onNodeWithText("名称").performTextReplacement("My draft $tag")
             if (delayedSave) {

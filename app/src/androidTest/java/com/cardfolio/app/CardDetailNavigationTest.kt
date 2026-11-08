@@ -52,19 +52,6 @@ class CardDetailNavigationTest {
             val restoration = StateRestorationTester(compose)
             restoration.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            val otherBefore = compose.onNodeWithContentDescription("Synthetic other 0", substring = true).fetchSemanticsNode().boundsInRoot.top
-            val cardBefore = compose.onNodeWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNode().boundsInRoot.left
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click() }
-            val cardAfter = compose.onNodeWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNode().boundsInRoot.left
-            org.junit.Assert.assertTrue("focused card moves relative to the others", cardAfter > cardBefore)
-            val otherAfter = compose.onNodeWithContentDescription("Synthetic other 0", substring = true).fetchSemanticsNode().boundsInRoot.top
-            org.junit.Assert.assertTrue("unselected cards move down when a card is focused", otherAfter > otherBefore)
-            compose.onNodeWithText("卡片详情").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsSelected()
-            compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performTouchInput { click() }
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsNotSelected()
-            compose.onNodeWithContentDescription("Synthetic other 0", substring = true).assertIsSelected()
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click() }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click() }
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("编辑").assertIsDisplayed()
@@ -77,9 +64,7 @@ class CardDetailNavigationTest {
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithText("卡片详情").assertDoesNotExist()
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed().assertIsSelected()
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsNotSelected()
+            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed()
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput {
                 down(center); advanceEventTime(700); moveBy(androidx.compose.ui.geometry.Offset(60f, 20f)); cancel()
             }
@@ -88,7 +73,6 @@ class CardDetailNavigationTest {
             compose.onNodeWithTag("layout-option-Carousel").performClick()
             compose.waitUntil(10000) { vm.profile.value?.layout == "Carousel" }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { swipeLeft() }
-            compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performClick()
             compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performClick()
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回卡包").performClick()
@@ -102,9 +86,12 @@ class CardDetailNavigationTest {
                 down(percentOffset(.5f, .08f)); advanceEventTime(700); moveBy(androidx.compose.ui.geometry.Offset(0f, 160f)); cancel()
             }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click(percentOffset(.5f, .08f)) }
+            compose.onNodeWithText("卡片详情").assertIsDisplayed()
+            compose.onNodeWithContentDescription("返回卡包").performClick()
+            compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsDisplayed()
             compose.mainClock.autoAdvance = false
             try {
-                compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performClick()
                 compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performClick()
                 compose.mainClock.advanceTimeBy(48)
                 androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
@@ -146,7 +133,6 @@ class CardDetailNoMotionTest {
         try {
             compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("No motion card", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("No motion card", substring = true).performClick()
             compose.onNodeWithContentDescription("No motion card", substring = true).performClick()
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回卡包").performClick()

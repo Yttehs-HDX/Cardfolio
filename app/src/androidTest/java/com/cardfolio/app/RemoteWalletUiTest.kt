@@ -43,7 +43,6 @@ class RemoteWalletUiTest {
             }
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
-            compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("搜索账户名称").performTextInput("Sample acc")

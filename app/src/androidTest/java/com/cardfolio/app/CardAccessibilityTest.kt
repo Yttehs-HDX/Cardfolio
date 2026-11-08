@@ -27,19 +27,14 @@ class CardAccessibilityTest {
         val actions = mutableListOf<String>()
         var opened = false
         compose.setContent {
-            var focused by remember { mutableStateOf(false) }
-            val toggle = { if (focused) opened = true else focused = true }
+            val toggle = { opened = true }
             Box(Modifier.size(100.dp).testTag("card").clickable(onClick = toggle)
-                .cardAccessibility(card, "工作", 1, true, focused, true, true, toggle,
+                .cardAccessibility(card, "工作", 1, true, true, true, toggle,
                     { actions += "move:$it" }, { actions += "edge:$it" }))
         }
         val node = compose.onNodeWithTag("card")
         node.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("交通卡，交通，卡包 工作，关联账户 1 个")))
-        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "未选中，余额已隐藏"))
-        assertEquals("选中卡片", node.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
-        node.performClick()
-        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已选中，余额已隐藏"))
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "余额已隐藏"))
         assertEquals("查看卡片详情", node.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         node.performClick()
         compose.runOnIdle { org.junit.Assert.assertTrue(opened) }
@@ -52,7 +47,7 @@ class CardAccessibilityTest {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
             Box(Modifier.size(100.dp).testTag("card").cardAccessibility(card, "个人", null, false,
-                false, false, true, {}, {}, {}))
+                false, true, {}, {}, {}))
         }
         val node = compose.onNodeWithTag("card")
         node.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未分类，卡包 个人，关联账户数量暂不可用")))
@@ -63,7 +58,7 @@ class CardAccessibilityTest {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
             CardFaceView(card, Modifier.clickable {}.cardAccessibility(card, "个人", 0, true,
-                false, false, false, {}, {}, {}), expanded = true, decorativeFace = true)
+                false, false, {}, {}, {}), expanded = true, decorativeFace = true)
         }
         compose.onNodeWithText("翻转").assertHasClickAction().performClick()
         compose.onNodeWithText("点击翻回").assertIsDisplayed().assertHasClickAction()

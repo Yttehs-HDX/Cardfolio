@@ -12,6 +12,8 @@ case "$2" in
   credential-deletion) test_class=com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest ;;
   image-safety) test_class=com.cardfolio.app.ImageSafetyTest ;;
   storage) test_class=com.cardfolio.app.AppStorageTest ;;
+  touch) test_class=com.cardfolio.app.WalletTouchRefinementTest ;;
+  gestures) test_class=com.cardfolio.app.WalletGestureTest ;;
   editor) test_class=com.cardfolio.app.ImageEditorConcurrencyTest ;;
   *) echo 'Unknown isolated test.' >&2; exit 1 ;;
 esac

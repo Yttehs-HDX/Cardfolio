@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
@@ -45,6 +47,7 @@ fun WalletStack(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val strip = with(density) { 64.dp.roundToPx() }
     val edge = with(density) { 80.dp.toPx() }
     val maxSpeed = with(density) { 480.dp.toPx() }
@@ -105,6 +108,7 @@ fun WalletStack(
                 val hit = listState.layoutInfo.visibleItemsInfo.lastOrNull { press.position.y >= it.offset && press.position.y < it.offset + it.size }
                 val id = hit?.key as? String
                 if (id != null && id in order) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     dragging = id; pointerY = press.position.y; grabOffset = press.position.y - hit.offset
                     var released = false
                     try {

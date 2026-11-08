@@ -40,6 +40,7 @@ case "$*" in
   'shell am instrument -w -e class com.cardfolio.app.ImageSafetyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.AppStorageTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (3 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.ImageEditorConcurrencyTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
+  'shell am instrument -w -e class com.cardfolio.app.WalletTouchRefinementTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner'|'shell am instrument -w -e class com.cardfolio.app.WalletGestureTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.PortableSnapshotExporterTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (5 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupScreenUiTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (2 tests)';;
   'shell am instrument -w -e class com.cardfolio.app.backup.BackupTransferDeviceTest com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner') echo 'OK (1 test)';;
@@ -199,6 +200,8 @@ if [[ $3 == *installed.apk && ${BAD_CERT:-0} == 1 ]] || [[ $3 == *androidTest* &
             "pinned-images": "com.cardfolio.app.backup.PinnedImageDirectoryTest",
             "credential-cancellation": "com.cardfolio.app.wealthfolio.RemoteCredentialCancellationTest",
             "credential-deletion": "com.cardfolio.app.wealthfolio.RemoteCredentialDeletionTest",
+            "touch": "com.cardfolio.app.WalletTouchRefinementTest",
+            "gestures": "com.cardfolio.app.WalletGestureTest",
         }
         for mode, expected in cases.items():
             with self.subTest(mode=mode):

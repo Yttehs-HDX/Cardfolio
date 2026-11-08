@@ -11,15 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,14 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import java.io.File
 import java.io.DataOutputStream
 import java.io.OutputStream
@@ -90,7 +79,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -121,6 +110,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     var editCard by remember { mutableStateOf<DisplayCard?>(null) }
     val memoryDigest = remember(editCard) { editCard?.let(::editFingerprint) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = selected != null) { selected = null }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
@@ -187,7 +177,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     Column(Modifier.animateContentSize()) {
                         CardFaceView(card, Modifier.fillMaxWidth().clickable { selected = if (selected == card.entry.id) null else card.entry.id }, selected == card.entry.id, when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) { BalanceUiState.Hidden, BalanceUiState.Unbound -> null; BalanceUiState.Loading -> CardBalance("", null, false, loading = true); BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false); is BalanceUiState.Available -> state.balance })
                         AnimatedVisibility(selected == card.entry.id) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 IconButton(onClick = { vm.move(card.entry.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, "上移") }
                                 IconButton(onClick = { vm.move(card.entry.id, 1) }) { Icon(Icons.Default.KeyboardArrowDown, "下移") }
                                 IconButton(onClick = { bindingEntry = card.entry.id }) { Icon(Icons.Default.Link, "绑定账户") }
@@ -198,8 +188,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                     }
                 }
                 when (profile?.layout ?: "Stack") {
-                    "Grid" -> LazyVerticalGrid(GridCells.Adaptive(160.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(cards, key = { it.entry.id }) { card -> Box(Modifier.animateItem()) { content(card) } } }
-                    "Carousel" -> { val pager = rememberPagerState(pageCount = { cards.size }); HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 24.dp), pageSpacing = 12.dp) { content(cards[it]) } }
+                    "Grid" -> WalletGrid(cards, vm::reorder, content = content)
+                    "Carousel" -> WalletCarousel(cards, content = content)
                     else -> WalletStack(cards, selected != null, vm::reorder, content = content)
                 }
             }

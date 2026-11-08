@@ -1,0 +1,15 @@
+/data/app/~~wQfyf78g-JaE-wmltIDkhg==/com.cardfolio.app.safetycheck-koQGGSTaJfE86JUrnT2q1g==/base.apk: 1 file pulled, 0 skipped. 39.9 MB/s (19196671 bytes in 0.459s)
+/data/app/~~OhFUhHPDEO99e3CjJtYI5g==/com.cardfolio.app.safetycheck.test-CNJBQU-Ex6l0ccc729B73w==/base.apk: 1 file pulled, 0 skipped. 33.9 MB/s (1607601 bytes in 0.045s)
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+/data/app/~~MQr-qcbaZTLbhb2ZDcPmVA==/com.cardfolio.app.safetycheck-AwxxPJJBdjvWHxq9AcXV8g==/base.apk: 1 file pulled, 0 skipped. 38.0 MB/s (19196671 bytes in 0.481s)
+/data/app/~~DL40rTTKUobYKvJ9LaEjHw==/com.cardfolio.app.safetycheck.test-BoDGWn2DBOYqTkLVgaKGGg==/base.apk: 1 file pulled, 0 skipped. 32.1 MB/s (1607601 bytes in 0.048s)
+instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.ScopedRestoreTestRunner (target=com.cardfolio.app.safetycheck)
+
+com.cardfolio.app.WalletGestureTest:......
+
+Time: 9.197
+
+OK (6 tests)

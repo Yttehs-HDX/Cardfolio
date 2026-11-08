@@ -1,211 +1,167 @@
 package com.cardfolio.app
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * A vertical wallet stack that browses cards continuously. One card is in the
+ * foreground and fully visible; the remaining cards stay stacked behind it and
+ * expose one narrow band each. A drag moves the stack by any number of cards,
+ * handing the foreground slot to whichever card settles at the top. Tapping an
+ * exposed band brings that card to the foreground.
+ */
 @Composable
 fun WalletStack(
     cards: List<DisplayCard>,
-    onReorder: (List<String>, (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     peekHeight: Dp = 52.dp,
     content: @Composable (DisplayCard) -> Unit
 ) {
-    val order = remember { mutableStateListOf<String>() }
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    if (cards.isEmpty()) {
+        Box(modifier.fillMaxSize())
+        return
+    }
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
-    val peekPx = with(density) { peekHeight.roundToPx() }
-    val edge = with(density) { 80.dp.toPx() }
-    val maxSpeed = with(density) { 480.dp.toPx() }
-    val heights = remember { mutableMapOf<String, Int>() }
-    var viewportHeight by remember { mutableIntStateOf(0) }
-    var dragging by remember { mutableStateOf<String?>(null) }
-    var pointerY by remember { mutableFloatStateOf(0f) }
-    var grabOffset by remember { mutableFloatStateOf(0f) }
-    var pending by remember { mutableStateOf<List<String>?>(null) }
-    // Stays true after a settle until the next gesture so the preview keeps the animated top instead of the raw pointer.
-    var settling by remember { mutableStateOf(false) }
+    val peekPx = with(density) { peekHeight.roundToPx() }.toFloat()
+    val topInsetPx = with(density) { WalletTopFadeHeight.roundToPx() }.toFloat()
+    val topFadeColor = MaterialTheme.colorScheme.background
+    val scope = rememberCoroutineScope()
+    var position by rememberSaveable { mutableFloatStateOf(0f) }
+    var pageHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
-    val top = remember { Animatable(0f) }
-    val latestCards by rememberUpdatedState(cards)
-    val latestReorder by rememberUpdatedState(onReorder)
-    val byId = remember(cards) { cards.associateBy { it.entry.id } }
 
-    LaunchedEffect(cards) {
-        val ids = cards.map { it.entry.id }
-        if (dragging == null && pending == null && order != ids) { order.clear(); order.addAll(ids) }
+    LaunchedEffect(cards.size) {
+        settleJob?.cancel()
+        position = position.coerceIn(0f, cards.lastIndex.toFloat()).roundToInt().toFloat()
     }
-    fun moveToPointer() {
-        val id = dragging ?: return
-        val from = order.indexOf(id)
-        if (from < 0) return
-        val target = listState.layoutInfo.visibleItemsInfo
-            .filter { it.key != id && it.key in order }
-            .minByOrNull { abs((it.offset + it.size / 2f) - pointerY) } ?: return
-        val to = order.indexOf(target.key)
-        if (to < 0 || to == from) return
-        val center = target.offset + target.size / 2f
-        if ((to > from && pointerY >= center) || (to < from && pointerY <= center)) {
-            order.add(to, order.removeAt(from))
-        }
-    }
-    suspend fun settleTarget(id: String, height: Int, fallback: Float): Float {
-        // The lazy list lays out the restored order after the first frame resumes; read the slot on the next one.
-        withFrameNanos { }
-        withFrameNanos { }
-        return listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
-            ?.let { (it.offset + it.size - height).toFloat() } ?: fallback
-    }
-    LaunchedEffect(dragging, settling) {
-        if (dragging == null || settling) return@LaunchedEffect
-        var last = 0L
-        while (dragging != null && !settling) {
-            val now = withFrameNanos { it }
-            if (last != 0L) {
-                val speed = when {
-                    pointerY < edge -> -maxSpeed * ((edge - pointerY) / edge).coerceIn(0f, 1f)
-                    pointerY > viewportHeight - edge -> maxSpeed * ((pointerY - viewportHeight + edge) / edge).coerceIn(0f, 1f)
-                    else -> 0f
-                }
-                val elapsed = (now - last).coerceAtMost(32_000_000L) / 1_000_000_000f
-                if (speed != 0f && listState.scrollBy(speed * elapsed) != 0f) moveToPointer()
-            }
-            last = now
-        }
-    }
-    Box(Modifier.fillMaxSize().onSizeChanged { viewportHeight = it.height }.pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val press = awaitLongPressOrCancellation(down.id)
-            if (press != null && pending == null) {
-                settleJob?.cancel(); settling = false; dragging = null
-                val hit = listState.layoutInfo.visibleItemsInfo.lastOrNull { press.position.y >= it.offset && press.position.y < it.offset + it.size }
-                val id = hit?.key as? String
-                val height = if (id == null) 0 else heights[id] ?: 0
-                if (id != null && id in order && height > 0) {
-                    val initialOrder = order.toList()
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    dragging = id; pointerY = press.position.y
-                    grabOffset = press.position.y - (hit.offset + hit.size - height)
-                    var released = false
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (change.isConsumed) break
-                            if (!change.pressed) { change.consume(); released = true; break }
-                            pointerY += change.positionChange().y
+
+    val moving = position != position.roundToInt().toFloat()
+
+    Box(
+        modifier.fillMaxSize().clipToBounds()
+            .walletTopFade(blurEnabled = moving)
+            .pointerInput(cards.size, peekPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var total = 0f
+                    var startPosition = position
+                    var dragging = false
+                    var page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) break
+                        if (!change.pressed) { change.consume(); break }
+                        total += change.positionChange().y
+                        if (!dragging && abs(total) > viewConfiguration.touchSlop) {
+                            dragging = true
+                            settleJob?.cancel()
+                            startPosition = position
+                            page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
+                        }
+                        if (dragging) {
                             change.consume()
-                            moveToPointer()
-                        }
-                    } finally {
-                        if (!released) {
-                            val ids = latestCards.map { it.entry.id }
-                            order.clear(); order.addAll(ids)
-                            val from = pointerY - grabOffset
-                            settling = true
-                            settleJob = scope.launch {
-                                top.snapTo(from)
-                                top.animateTo(settleTarget(id, height, from), spring(stiffness = Spring.StiffnessMediumLow))
-                                dragging = null
-                                val latest = latestCards.map { it.entry.id }
-                                if (order.toSet() != latest.toSet()) { order.clear(); order.addAll(latest) }
-                            }
+                            position = (startPosition - total / page)
+                                .coerceIn(0f, cards.lastIndex.toFloat())
                         }
                     }
-                    if (released) {
-                        val desired = order.toList()
-                        val current = latestCards.map { it.entry.id }
-                        if (desired.toSet() != current.toSet()) {
-                            order.clear(); order.addAll(current)
-                        } else if (desired != initialOrder) {
-                            pending = desired
-                            latestReorder(desired) { success ->
-                                pending = null
-                                val latest = latestCards.map { it.entry.id }
-                                if (!success || latest != current) { order.clear(); order.addAll(latest) }
-                            }
-                        }
-                        val from = pointerY - grabOffset
-                        settling = true
+                    if (dragging) {
+                        val target = position.roundToInt()
+                            .coerceIn(0, cards.lastIndex).toFloat()
                         settleJob = scope.launch {
-                            top.snapTo(from)
-                            top.animateTo(settleTarget(id, height, from), spring(stiffness = Spring.StiffnessMediumLow))
-                            dragging = null
-                            val latest = latestCards.map { it.entry.id }
-                            if (order.toSet() != latest.toSet()) { order.clear(); order.addAll(latest) }
+                            if (position != target) {
+                                Animatable(position).animateTo(target, tween(220)) { position = value }
+                            }
                         }
                     }
                 }
             }
-        }
-    }) {
-        LazyColumn(modifier = modifier, state = listState, contentPadding = PaddingValues(0.dp)) {
-            itemsIndexed(order.toList(), key = { _, id -> id }) { index, id ->
-                val card = byId[id]
-                if (card != null) {
-                    val placeholder = id == dragging
+    ) {
+        val page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
+        val front = floor(position).toInt().coerceIn(0, cards.lastIndex)
+        val fraction = (position - front).coerceIn(0f, 1f)
+        cards.forEachIndexed { index, card ->
+            val y = topInsetPx + when {
+                index == front -> -fraction * page
+                index > front -> (index - position) * peekPx
+                else -> -page - (front - index) * peekPx
+            }
+            val z = when {
+                index == front -> 0f
+                index > front -> -(index - front).toFloat()
+                else -> -(cards.size + 1).toFloat()
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(0, y.roundToInt()) }
+                    .zIndex(z)
+                    .then(
+                        if (index == front) {
+                            Modifier.onSizeChanged {
+                                if (it.height > 0) pageHeightPx = it.height.toFloat()
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                content(card)
+                if (index != front) {
                     Box(
-                        Modifier
-                            .animateItem()
-                            .zIndex(-index.toFloat())
-                            .semantics { traversalIndex = index.toFloat() }
-                            .then(if (placeholder) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
-                            .cardStackSlot(index, peekPx) { heights[id] = it }
-                    ) {
-                        Box(Modifier.fillMaxWidth()) { content(card) }
-                    }
+                        Modifier.fillMaxSize().clickable {
+                            settleJob?.cancel()
+                            val target = index.toFloat()
+                            settleJob = scope.launch {
+                                Animatable(position).animateTo(target, tween(220)) { position = value }
+                            }
+                        }
+                    )
                 }
             }
         }
-        dragging?.let { id -> byId[id]?.let { card ->
-            Box(Modifier.fillMaxSize().clipToBounds().zIndex(1f)) {
-                Box(Modifier.fillMaxWidth().offset { IntOffset(0, (if (settling) top.value else pointerY - grabOffset).roundToInt()) }
-                    .pointerInput(card.entry.id) {
-                        awaitPointerEventScope {
-                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                        }
-                    }
-                    .testTag("stack-drag-preview")) {
-                    CompositionLocalProvider(LocalCardCanShare provides false) { content(card) }
-                }
-            }
-        } }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(WalletTopFadeHeight)
+                .background(topFadeColor)
+                .zIndex(-0.5f)
+                .pointerInput(Unit) { detectTapGestures { } }
+        )
     }
 }

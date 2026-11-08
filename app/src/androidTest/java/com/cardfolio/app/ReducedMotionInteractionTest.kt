@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -26,24 +25,25 @@ class ReducedMotionInteractionTest {
     private val noMotion = object : MotionDurationScale { override val scaleFactor = 0f }
     @get:Rule val compose = createComposeRule(effectContext = noMotion)
 
-    @Test fun stackReorderCommitsAndPagerStillSwipesWithZeroDurationScale() {
+    @Test fun stackPagingAndPagerSwipesWorkWithZeroDurationScale() {
         val cards = (0 until 4).map {
             val id = "motion-$it"
             DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
         }
-        var order: List<String>? = null
         var showStack by mutableStateOf(true)
         compose.setContent {
             val card: @androidx.compose.runtime.Composable (DisplayCard) -> Unit = {
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(it.entry.id)) { Text(it.entry.name) }
             }
-            if (showStack) WalletStack(cards, { ids, done -> order = ids; done(true) }, Modifier.testTag("wallet"), content = card)
+            if (showStack) WalletStack(cards, Modifier.testTag("wallet"), content = card)
             else WalletCarousel(cards, Modifier.testTag("pager"), card)
         }
+        val page = with(compose.density) { 160.dp.toPx() }
         compose.onNodeWithTag("wallet").performTouchInput {
-            down(Offset(center.x, top + 20f)); advanceEventTime(700); moveTo(Offset(center.x, bottom - 1f)); up()
+            swipe(center, center + Offset(0f, -page * 0.65f), durationMillis = 250)
         }
-        compose.runOnIdle { assertEquals(listOf("motion-1", "motion-2", "motion-3", "motion-0"), order); showStack = false }
+        compose.onNodeWithTag("motion-1").assertIsDisplayed()
+        compose.runOnIdle { showStack = false }
         compose.onNodeWithTag("pager").performTouchInput {
             swipe(percentOffset(.75f, .5f), percentOffset(.25f, .5f), durationMillis = 180)
         }

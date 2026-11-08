@@ -89,7 +89,9 @@ fun WalletGrid(
             last = now
         }
     }
-    Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewportHeight = it.height }.pointerInput(Unit) {
+    Box(Modifier.fillMaxSize().clipToBounds()
+        .walletTopFade(blurEnabled = state.isScrollInProgress)
+        .onSizeChanged { viewportHeight = it.height }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val press = awaitLongPressOrCancellation(down.id)
@@ -137,6 +139,7 @@ fun WalletGrid(
         }
     }) {
         LazyVerticalGrid(GridCells.Adaptive(160.dp), modifier = modifier, state = state,
+            contentPadding = PaddingValues(top = WalletTopFadeHeight, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(order.toList(), key = { it }) { id ->
                 byId[id]?.let { card ->

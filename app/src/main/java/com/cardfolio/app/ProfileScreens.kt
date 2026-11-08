@@ -39,7 +39,7 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
         if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
             val app = LocalContext.current.applicationContext as Application
             val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
-            WalletScreen(wallet) { if (wallet.canSwitchProfile()) profilesOpen = true }
+            WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
             if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
         } else {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

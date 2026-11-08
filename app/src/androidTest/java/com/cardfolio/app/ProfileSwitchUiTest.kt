@@ -41,16 +41,16 @@ class ProfileSwitchUiTest {
         runBlocking {
             db.walletDao().insertProfile(Profile(a, nameA).toEntity())
             db.walletDao().insertProfile(Profile(b, nameB).toEntity())
+            db.walletDao().save(CardFace("fs-$tag", "/missing").toEntity(), WalletEntry(shared, "fs-$tag", shared, "", "").toEntity(), true, a)
+            db.walletDao().addToProfile(b, shared)
             db.walletDao().save(CardFace("fa-$tag", "/missing").toEntity(), WalletEntry(cardA, "fa-$tag", cardA, "", "").toEntity(), true, a)
             db.walletDao().save(CardFace("fb-$tag", "/missing").toEntity(), WalletEntry(cardB, "fb-$tag", cardB, "", "").toEntity(), true, b)
             val accountA = accounts.createAccount(a, "AccountA$tag", AccountCategory.BANK, AccountKind.ASSET, "USD")
             val accountB = accounts.createAccount(b, "AccountB$tag", AccountCategory.BANK, AccountKind.ASSET, "USD")
-            db.walletDao().save(CardFace("fs-$tag", "/missing").toEntity(), WalletEntry(shared, "fs-$tag", shared, "", "").toEntity(), true, a)
-            db.walletDao().addToProfile(b, shared)
-            bindings.bind(a, shared, accountA.id); bindings.bind(b, shared, accountB.id)
+            bindings.bind(a, cardA, accountA.id); bindings.bind(b, cardB, accountB.id)
             events.addSnapshot(a, accountA.id, Instant.now(), Money.parse("123.45", "USD"))
             events.addSnapshot(b, accountB.id, Instant.now(), Money.parse("543.21", "USD"))
-            db.walletDao().setShowBalance(a, shared, true); db.walletDao().setShowBalance(b, shared, true)
+            db.walletDao().setShowBalance(a, cardA, true); db.walletDao().setShowBalance(b, cardB, true)
         }
         fun switch(name: String) {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }

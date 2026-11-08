@@ -39,11 +39,11 @@ class LazyItemZIndexTest {
         LazyColumn(modifier = modifier, state = rememberLazyListState()) {
             itemsIndexed(ids, key = { _, id -> id }) { index, id ->
                 Box(
-                    Modifier.zIndex(-index.toFloat()).layout { measurable, constraints ->
+                    Modifier.zIndex(index.toFloat()).layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-                        val slot = if (index == 0) placeable.height else pitch.roundToPx()
+                        val slot = if (index == ids.lastIndex) placeable.height else pitch.roundToPx()
                         layout(placeable.width, slot) {
-                            placeable.place(0, if (index == 0) 0 else slot - placeable.height)
+                            placeable.place(0, 0)
                         }
                     }
                 ) {
@@ -57,25 +57,25 @@ class LazyItemZIndexTest {
     }
 
     @Test
-    fun lazyZIndexDrawsFrontOnTopAndBandBelow() {
+    fun lazyZIndexDrawsLaterCardOverThePreviousBody() {
         compose.setContent { LazyProbe(listOf("front", "back"), Modifier.fillMaxSize().testTag("probe")) }
         compose.waitForIdle()
         val image = compose.onNodeWithTag("probe").captureToImage().toPixelMap()
-        val y = with(compose.density) { listOf(100.dp.toPx(), 150.dp.toPx(), 210.dp.toPx(), 240.dp.toPx()).map { it.toInt() } }
+        val y = with(compose.density) { listOf(30.dp.toPx(), 60.dp.toPx(), 100.dp.toPx(), 210.dp.toPx()).map { it.toInt() } }
         val x = image.width / 2
         assertEquals(Color.Red, image[x, y[0]])
-        assertEquals(Color.Red, image[x, y[1]])
+        assertEquals(Color.Blue, image[x, y[1]])
         assertEquals(Color.Blue, image[x, y[2]])
         assertEquals(Color.Blue, image[x, y[3]])
     }
 
     @Test
-    fun lazyBandAndCoveredBodyHitTheExpectedCards() {
+    fun lazyHeaderBandAndCoveredBodyHitTheExpectedCards() {
         var tapped: String? = null
         compose.setContent { LazyProbe(listOf("front", "back"), Modifier.fillMaxSize().testTag("probe")) { tapped = it } }
-        compose.onNodeWithTag("probe").performTouchInput { click(Offset(center.x, 100.dp.toPx())) }
+        compose.onNodeWithTag("probe").performTouchInput { click(Offset(center.x, 30.dp.toPx())) }
         compose.runOnIdle { assertEquals("front", tapped) }
-        compose.onNodeWithTag("probe").performTouchInput { click(Offset(center.x, 210.dp.toPx())) }
+        compose.onNodeWithTag("probe").performTouchInput { click(Offset(center.x, 100.dp.toPx())) }
         compose.runOnIdle { assertEquals("back", tapped) }
     }
 }

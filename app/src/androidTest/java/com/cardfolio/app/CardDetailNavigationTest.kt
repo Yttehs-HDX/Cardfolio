@@ -52,7 +52,13 @@ class CardDetailNavigationTest {
             val restoration = StateRestorationTester(compose)
             restoration.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            val otherBefore = compose.onNodeWithContentDescription("Synthetic other 0", substring = true).fetchSemanticsNode().boundsInRoot.top
+            val cardBefore = compose.onNodeWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNode().boundsInRoot.left
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click() }
+            val cardAfter = compose.onNodeWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNode().boundsInRoot.left
+            org.junit.Assert.assertTrue("focused card moves relative to the others", cardAfter > cardBefore)
+            val otherAfter = compose.onNodeWithContentDescription("Synthetic other 0", substring = true).fetchSemanticsNode().boundsInRoot.top
+            org.junit.Assert.assertTrue("unselected cards move down when a card is focused", otherAfter > otherBefore)
             compose.onNodeWithText("卡片详情").assertDoesNotExist()
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).assertIsSelected()
             compose.onNodeWithContentDescription("Synthetic other 0", substring = true).performTouchInput { click() }

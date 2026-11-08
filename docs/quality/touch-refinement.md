@@ -38,6 +38,12 @@ On PJF110, the isolated package passed [settings navigation and preference persi
 
 ## Two-step card selection
 
-A first tap focuses a card in the wallet; the selected card has an outline and its full face is revealed in Stack. Tapping the same card again opens details. Tapping a different card transfers focus. Returning from details retains focus; Back from the wallet clears it. Accessibility semantics expose selected state and distinguish selecting from opening details.
+A first tap focuses a card in the wallet; its full face is revealed in Stack. Grid and Carousel distinguish it through card positions without adding a border. Tapping the same card again opens details. Tapping a different card transfers focus. Returning from details retains focus; Back from the wallet clears it. Accessibility semantics expose selected state and distinguish selecting from opening details.
 
 On PJF110 the isolated package passed [selection, focus transfer and detail navigation](../diagnostics/card-focus-pjf110/detail.txt), [Stack gesture and focused-face layout](../diagnostics/card-focus-pjf110/gestures.txt), [zero Compose duration](../diagnostics/card-focus-pjf110/zero-duration.txt), [card accessibility semantics](../diagnostics/card-focus-pjf110/accessibility.txt) and [editor regression](../diagnostics/card-focus-pjf110/editor.txt). A prior [navigation test](../diagnostics/card-focus-pjf110/initial-timeout.txt) timed out once after reaching Carousel; the isolated app process was stopped without clearing data and later runs passed. The cause of that intermittent timeout has not been proven. An ADB-driven visual inspection confirmed selection and a second tap opening detail; it is not a human finger acceptance test.
+
+## Positional focus refinement
+
+User feedback requested focus without an outline. The outline has been removed. Stack reveals the selected card by changing its position relative to the other cards; Grid and Carousel use a small animated positional offset with a constant horizontal gutter, so the card size does not change during selection. Tapping the same card again still opens detail. Accessibility selected state is unchanged.
+
+On PJF110, [detail and Grid positioning](../diagnostics/card-focus-position-pjf110/detail.txt), [zero Compose duration](../diagnostics/card-focus-position-pjf110/detail-no-motion.txt), [Stack gestures](../diagnostics/card-focus-position-pjf110/gestures.txt), [semantics](../diagnostics/card-focus-position-pjf110/accessibility.txt) and [editor regression](../diagnostics/card-focus-position-pjf110/editor.txt) passed on the isolated package. An ADB-driven visual check showed Stack focus without an outline; that is not a human finger acceptance result. The formal app was not cleared or uninstalled.

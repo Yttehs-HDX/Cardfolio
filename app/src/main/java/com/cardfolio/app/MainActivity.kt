@@ -228,11 +228,20 @@ internal fun editFingerprint(card: DisplayCard): String {
                                         val index = cards.indexOfFirst { it.entry.id == card.entry.id }
                                         val focused = card.entry.id == focusedCardId
                                         val open = { if (focusedCardId == card.entry.id) selected = card.entry.id else focusedCardId = card.entry.id }
-                                        val outline = if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(card.face.corner.dp)) else Modifier
+                                        val isStack = (profile?.layout ?: "Stack") == "Stack"
+                                        val horizontalGutter = if (isStack) 0.dp else 16.dp
+                                        val horizontalShift by animateDpAsState(
+                                            if (focused) horizontalGutter else 0.dp,
+                                            tween(160), label = "card focus horizontal position"
+                                        )
+                                        val verticalOffset by animateDpAsState(
+                                            if (focusedCardId != null && !focused && !isStack) 8.dp else 0.dp,
+                                            tween(160), label = "card focus vertical position"
+                                        )
                                         val sharedFace = if (LocalCardCanShare.current) {
                                             Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
                                         } else Modifier
-                                        CardFaceView(card, sharedFace.fillMaxWidth().then(outline).clickable(onClick = open).cardAccessibility(
+                                        CardFaceView(card, Modifier.padding(start = horizontalShift, end = horizontalGutter - horizontalShift, top = verticalOffset).then(sharedFace).fillMaxWidth().clickable(onClick = open).cardAccessibility(
                                             card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
                                             hideBalances, focused, index > 0, index >= 0 && index < cards.lastIndex,
                                             open, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }

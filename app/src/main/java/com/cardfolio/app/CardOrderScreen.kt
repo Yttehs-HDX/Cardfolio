@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -149,7 +150,7 @@ fun CardOrderScreen(
                     val card = cards.firstOrNull { it.entry.id == id }
                     if (card != null) {
                         val dragging = draggingId == id
-                        var handleRoot by remember { mutableStateOf(Offset.Zero) }
+                        var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                         var startFingerY by remember { mutableFloatStateOf(0f) }
                         var startIndex by remember { mutableIntStateOf(0) }
                         ListItem(
@@ -165,7 +166,7 @@ fun CardOrderScreen(
                                     Modifier
                                         .height(rowHeight)
                                         .width(56.dp)
-                                        .onGloballyPositioned { handleRoot = it.localToRoot(Offset.Zero) }
+                                        .onGloballyPositioned { handleCoords = it }
                                         .pointerInput(id, rowHeightPx) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { down ->
@@ -174,14 +175,15 @@ fun CardOrderScreen(
                                                     dragOffsetPx = 0f
                                                     dragStartOrder = order.toList()
                                                     startIndex = order.indexOf(id)
-                                                    startFingerY = handleRoot.y + down.y
+                                                    startFingerY = handleCoords?.localToRoot(down)?.y ?: return@detectDragGesturesAfterLongPress
                                                     message = null
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDrag = { change, _ ->
                                                     if (draggingId == null) return@detectDragGesturesAfterLongPress
                                                     change.consume()
-                                                    val fingerY = handleRoot.y + change.position.y
+                                                    val fingerY = handleCoords?.localToRoot(change.position)?.y
+                                                        ?: return@detectDragGesturesAfterLongPress
                                                     val fingerDelta = fingerY - startFingerY
                                                     val from = order.indexOf(id)
                                                     if (from < 0) return@detectDragGesturesAfterLongPress

@@ -14,7 +14,8 @@ import java.security.MessageDigest
 
 /** SAF transfer never deletes or replaces a document other than the destination chosen by the user. */
 internal object PortableArchiveTransfer {
-    private const val MAX_ARCHIVE = 600L * 1024 * 1024
+    // Allow the small authenticated-encryption header/tag on top of the plaintext container bound.
+    private const val MAX_ARCHIVE = 600L * 1024 * 1024 + 64L * 1024
     internal data class StagedImport(val file: File, val preview: PortableRestorePrototype.Preview)
     internal data class Digest(val size: Long, val hash: List<Byte>)
 

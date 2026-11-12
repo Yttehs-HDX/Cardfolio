@@ -252,7 +252,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                 active = backupActive,
                 predictive = !state.busy
             ) {
-                com.cardfolio.app.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, handleBack = false) {
+                com.cardfolio.app.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, handleBack = false) {
                     backup.closeScreen(); backupPage = false
                 }
             }

@@ -19,6 +19,17 @@ internal object PortableArchiveTransfer {
     internal data class Digest(val size: Long, val hash: List<Byte>)
 
     suspend fun stageImport(context: Context, uri: Uri): StagedImport = withContext(Dispatchers.IO) {
+        val file = stageCiphertext(context, uri)
+        try {
+            openStaged(context, file, null)
+        } catch (failure: Throwable) {
+            file.delete()
+            throw failure
+        }
+    }
+
+    /** Copies the selected document into private cache without parsing it. */
+    suspend fun stageCiphertext(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
         require(uri.scheme == "content") { "Invalid document URI" }
         val file = File.createTempFile("portable-import-", ".cardfolio", context.cacheDir)
         try {
@@ -28,9 +39,29 @@ internal object PortableArchiveTransfer {
                     output.fd.sync()
                 }
             }
-            StagedImport(file, PortableRestorePrototype.preview(context, file))
+            file
         } catch (failure: Throwable) {
             file.delete()
+            throw failure
+        }
+    }
+
+    /**
+     * Parses a staged document. Encrypted archives are decrypted to a second private file; the
+     * caller owns both files and must delete them. A missing password is reported before any
+     * decryption is attempted.
+     */
+    suspend fun openStaged(context: Context, file: File, password: String?): StagedImport = withContext(Dispatchers.IO) {
+        if (!PortableEncryption.isEncrypted(file)) {
+            return@withContext StagedImport(file, PortableRestorePrototype.preview(context, file))
+        }
+        val secret = password ?: throw PortableEncryption.PasswordRequiredException()
+        val plain = File.createTempFile("portable-plain-", ".cardfolio", context.cacheDir)
+        try {
+            PortableEncryption.decrypt(file, plain, secret)
+            StagedImport(plain, PortableRestorePrototype.preview(context, plain))
+        } catch (failure: Throwable) {
+            plain.delete()
             throw failure
         }
     }

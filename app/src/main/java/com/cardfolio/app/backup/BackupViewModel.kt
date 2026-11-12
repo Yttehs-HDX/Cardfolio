@@ -31,8 +31,9 @@ internal class BackupViewModel @JvmOverloads constructor(
     private var exportFile: File? = null
     private var exportDirectory: File? = null
     private var stagedImport: PortableArchiveTransfer.StagedImport? = null
+    private var pendingEncryptedImport: File? = null
 
-    fun prepareExport() {
+    fun prepareExport(password: String? = null) {
         if (mutableState.value.busy) return
         discardExport()
         mutableState.update { it.copy(busy = true, readyToExport = false, exportCreatedAt = null, message = null) }
@@ -41,13 +42,31 @@ internal class BackupViewModel @JvmOverloads constructor(
             var archive: File? = null
             try {
                 directory = withContext(Dispatchers.IO) { Files.createTempDirectory(app.cacheDir.toPath(), "portable-export-").toFile() }
-                archive = File(directory, "backup.cardfolio")
+                val plain = File(directory, "backup.cardfolio")
                 val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "unknown"
                 val createdAt = System.currentTimeMillis()
-                PortableSnapshotExporter.export(app, db, archive, version, createdAt, settings)
+                PortableSnapshotExporter.export(app, db, plain, version, createdAt, settings)
+                archive = if (password == null) plain else {
+                    val encrypted = File(directory, "backup-encrypted.cardfolio")
+                    PortableEncryption.encrypt(plain, encrypted, password)
+                    val verify = File(directory, "backup-verify.cardfolio")
+                    try {
+                        PortableEncryption.decrypt(encrypted, verify, password)
+                        PortableRestorePrototype.preview(app, verify)
+                    } finally {
+                        verify.delete()
+                    }
+                    plain.delete()
+                    encrypted
+                }
                 exportFile = archive
                 exportDirectory = directory
-                mutableState.update { it.copy(busy = false, readyToExport = true, exportCreatedAt = createdAt, message = "备份已验证，请选择保存位置。") }
+                mutableState.update {
+                    it.copy(
+                        busy = false, readyToExport = true, exportCreatedAt = createdAt,
+                        message = if (password == null) "备份已验证，请选择保存位置。" else "加密备份已验证，请选择保存位置。"
+                    )
+                }
             } catch (failure: CancellationException) {
                 archive?.delete(); directory?.delete()
                 throw failure
@@ -106,17 +125,53 @@ internal class BackupViewModel @JvmOverloads constructor(
 
     fun openImport(uri: Uri) {
         if (mutableState.value.busy) return
-        stagedImport?.file?.delete()
-        stagedImport = null
-        mutableState.update { it.copy(busy = true, preview = null, message = null) }
+        discardImport()
+        mutableState.update { it.copy(busy = true, preview = null, needsPassword = false, message = null) }
+        viewModelScope.launch {
+            var staged: File? = null
+            try {
+                staged = PortableArchiveTransfer.stageCiphertext(app, uri)
+                val opened = PortableArchiveTransfer.openStaged(app, staged, null)
+                stagedImport = opened
+                if (opened.file != staged) staged.delete()
+                mutableState.update { it.copy(busy = false, preview = opened.preview, message = "备份内容已验证。") }
+            } catch (failure: PortableEncryption.PasswordRequiredException) {
+                pendingEncryptedImport = staged
+                mutableState.update { it.copy(busy = false, needsPassword = true, message = "此备份已加密，请输入密码。") }
+            } catch (failure: CancellationException) {
+                staged?.delete()
+                throw failure
+            } catch (failure: Exception) {
+                staged?.delete()
+                mutableState.update { it.copy(busy = false, message = "备份验证失败或格式不受支持，现有数据未修改。") }
+            }
+        }
+    }
+
+    fun unlockImport(password: String) {
+        val encrypted = pendingEncryptedImport ?: return
+        if (password.isEmpty() || mutableState.value.busy) return
+        mutableState.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
             try {
-                val staged = PortableArchiveTransfer.stageImport(app, uri)
-                stagedImport = staged
-                mutableState.update { it.copy(busy = false, preview = staged.preview, message = "备份内容已验证。") }
-            } catch (failure: CancellationException) { throw failure }
-            catch (failure: Exception) {
-                mutableState.update { it.copy(busy = false, message = "备份验证失败或格式不受支持，现有数据未修改。") }
+                val opened = PortableArchiveTransfer.openStaged(app, encrypted, password)
+                encrypted.delete()
+                pendingEncryptedImport = null
+                stagedImport = opened
+                mutableState.update {
+                    it.copy(busy = false, needsPassword = false, preview = opened.preview, message = "加密备份已验证。")
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                val wrong = failure is PortableEncryption.WrongPasswordException
+                mutableState.update {
+                    it.copy(
+                        busy = false,
+                        needsPassword = true,
+                        message = if (wrong) "密码错误或备份已损坏，请重试。" else "备份验证失败或格式不受支持，现有数据未修改。"
+                    )
+                }
             }
         }
     }
@@ -128,17 +183,23 @@ internal class BackupViewModel @JvmOverloads constructor(
         exportDirectory = null
     }
 
+    private fun discardImport() {
+        stagedImport?.file?.delete()
+        stagedImport = null
+        pendingEncryptedImport?.delete()
+        pendingEncryptedImport = null
+    }
+
     fun closeScreen() {
         if (mutableState.value.busy) return
         discardExport()
-        stagedImport?.file?.delete()
-        stagedImport = null
+        discardImport()
         mutableState.value = BackupScreenState()
     }
 
     override fun onCleared() {
         discardExport()
-        stagedImport?.file?.delete()
+        discardImport()
         db.close()
     }
 }

@@ -26,3 +26,13 @@ Instrumentation:
 Not covered by this run: the full sandbox suite, picker/SAF tests, devicecheck tests,
 process-death UI recreation, power-loss durability, and Android 8 device execution.
 The Android 8 image fallback is covered by compilation and code review, not a device.
+
+Rerun after the account-card image-path change and pager-test rounding fix:
+  com.cardfolio.app.AccountCardRenameTest:..
+  com.cardfolio.app.CardEditorSaveTest:....
+  com.cardfolio.app.CardEditorBackTest:..
+  com.cardfolio.app.fx.FxRateRepositoryTest:...
+  com.cardfolio.app.FinanceRepositoryTest:.
+
+  Time: 11.882
+  OK (12 tests)

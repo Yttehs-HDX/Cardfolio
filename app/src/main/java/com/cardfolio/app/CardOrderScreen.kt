@@ -1,22 +1,23 @@
 package com.cardfolio.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -34,6 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -63,10 +68,13 @@ fun CardOrderScreen(
     val latestCards by rememberUpdatedState(cards)
     val latestReorder by rememberUpdatedState(onReorder)
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val rowHeight = 72.dp
-    val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
+    val rowHeightPx = with(density) { rowHeight.toPx() }
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
     var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var dragStartOrder by remember { mutableStateOf<List<String>>(emptyList()) }
     var pending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -90,7 +98,14 @@ fun CardOrderScreen(
         val desired = order.toList()
         val current = latestCards.map { it.entry.id }
         draggingId = null
-        if (desired != current) persist(desired)
+        dragOffsetPx = 0f
+        if (desired.isNotEmpty() && desired != current) persist(desired)
+    }
+
+    fun cancelDrag() {
+        if (dragStartOrder.isNotEmpty()) { order.clear(); order.addAll(dragStartOrder) }
+        draggingId = null
+        dragOffsetPx = 0f
     }
 
     fun moveBy(id: String, delta: Int) {
@@ -103,6 +118,9 @@ fun CardOrderScreen(
         persist(order.toList())
     }
 
+    val commitDrag by rememberUpdatedState(::commit)
+    val cancelDragState by rememberUpdatedState(::cancelDrag)
+
     Scaffold(topBar = {
         TopAppBar(title = { Text("卡片排序") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") }
@@ -110,7 +128,7 @@ fun CardOrderScreen(
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Text(
-                "长按右侧手柄拖动卡片。顺序只影响卡包展示，不会改动卡片内容。",
+                "长按右侧手柄拖动排序；其他卡片会实时让位，手柄支持无障碍上移/下移。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -141,40 +159,40 @@ fun CardOrderScreen(
                                     Modifier
                                         .height(rowHeight)
                                         .width(56.dp)
+                                        .pointerInput(id, rowHeightPx) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    if (pending || order.isEmpty()) return@detectDragGesturesAfterLongPress
+                                                    draggingId = id
+                                                    dragOffsetPx = 0f
+                                                    dragStartOrder = order.toList()
+                                                    message = null
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDrag = { change, amount ->
+                                                    if (draggingId == null) return@detectDragGesturesAfterLongPress
+                                                    change.consume()
+                                                    dragOffsetPx += amount.y
+                                                    val from = order.indexOf(id)
+                                                    if (from < 0) return@detectDragGesturesAfterLongPress
+                                                    val target = (from + (dragOffsetPx / rowHeightPx).roundToInt())
+                                                        .coerceIn(0, order.lastIndex)
+                                                    if (target != from) {
+                                                        order.add(target, order.removeAt(from))
+                                                        dragOffsetPx -= (target - from) * rowHeightPx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                },
+                                                onDragEnd = { commitDrag() },
+                                                onDragCancel = { cancelDragState() },
+                                            )
+                                        }
                                         .testTag("drag-handle-$id")
                                         .semantics {
                                             contentDescription = "拖动排序"
                                             customActions = listOf(
                                                 CustomAccessibilityAction("上移") { moveBy(id, -1); true },
                                                 CustomAccessibilityAction("下移") { moveBy(id, 1); true },
-                                            )
-                                        }
-                                        .pointerInput(id) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    if (!pending) {
-                                                        draggingId = id
-                                                        dragY = 0f
-                                                        message = null
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    }
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    if (!pending) dragY += amount.y
-                                                },
-                                                onDragEnd = {
-                                                    val from = order.indexOf(id)
-                                                    val target = (from + (dragY / rowHeightPx).roundToInt())
-                                                        .coerceIn(0, order.lastIndex.coerceAtLeast(0))
-                                                    if (from >= 0 && target != from) {
-                                                        order.add(target, order.removeAt(from))
-                                                        commit()
-                                                    } else {
-                                                        draggingId = null
-                                                    }
-                                                },
-                                                onDragCancel = { draggingId = null; dragY = 0f },
                                             )
                                         }
                                 ) {
@@ -185,12 +203,30 @@ fun CardOrderScreen(
                                     )
                                 }
                             },
-                            modifier = Modifier.height(rowHeight)
-                                .offset { IntOffset(0, if (dragging) dragY.roundToInt() else 0) }
-                                .animateItem()
-                                .zIndex(if (dragging) 1f else 0f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight)
+                                .offset { IntOffset(0, if (dragging) dragOffsetPx.roundToInt() else 0) }
+                                .then(if (dragging) Modifier else Modifier.animateItem())
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer {
+                                    shadowElevation = if (dragging) 8.dp.toPx() else 0f
+                                    scaleX = if (dragging) 1.01f else 1f
+                                    scaleY = if (dragging) 1.01f else 1f
+                                }
+                                .background(if (dragging) MaterialTheme.colorScheme.surface else Color.Transparent)
+                                .drawBehind {
+                                    if (!dragging && id != order.lastOrNull()) {
+                                        val stroke = 1.dp.toPx()
+                                        drawLine(
+                                            color = dividerColor,
+                                            start = Offset(0f, size.height - stroke / 2f),
+                                            end = Offset(size.width, size.height - stroke / 2f),
+                                            strokeWidth = stroke,
+                                        )
+                                    }
+                                },
                         )
-                        if (id != order.lastOrNull()) HorizontalDivider()
                     }
                 }
             }

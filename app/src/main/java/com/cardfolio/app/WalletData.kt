@@ -36,6 +36,7 @@ data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     overlay.showAccountName, overlay.showAmount, overlay.accountNameX, overlay.accountNameY, overlay.amountX, overlay.amountY)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category)
+internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, displayCurrency)
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY))

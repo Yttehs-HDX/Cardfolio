@@ -2,6 +2,7 @@ package com.cardfolio.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,7 +10,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCard
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,30 +109,59 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
 private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit, open: (String) -> Unit, create: () -> Unit, hideBalances: Boolean) {
     val shown = state.items.filter { state.showArchived || !it.account.archived }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("显示已归档账户")
-            Switch(checked = state.showArchived, onCheckedChange = toggleArchived)
+        if (state.items.isNotEmpty()) {
+            ListItem(
+                headlineContent = { Text("显示已归档账户") },
+                supportingContent = { Text("归档账户保留历史，但不参与余额汇总") },
+                trailingContent = { Switch(checked = state.showArchived, onCheckedChange = toggleArchived) },
+                modifier = Modifier.toggleable(value = state.showArchived, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggleArchived),
+            )
+            HorizontalDivider()
         }
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("暂无账户", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = create) { Text("新建账户") }
+                    Text("创建账户后可以记录快照、交易和卡面余额。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilledTonalButton(onClick = create) { Text("新建账户") }
                 }
             }
-            else -> LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 items(shown, key = { it.account.id }) { item ->
-                    Card(Modifier.fillMaxWidth().clickable { open(item.account.id) }) {
-                        Column(Modifier.padding(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(item.account.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (item.account.archived) Text("已归档", style = MaterialTheme.typography.labelMedium)
-                            }
-                            Text("${categoryName(item.account.category)} · ${kindName(item.account.kind)} · ${item.account.currencyCode}")
-                            Text(if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.bodyLarge)
-                        }
+                    Card(
+                        onClick = { open(item.account.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(item.account.name, style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("${categoryName(item.account.category)} · ${kindName(item.account.kind)} · ${item.account.currencyCode}") },
+                            leadingContent = {
+                                Icon(
+                                    categoryIcon(item.account.category),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            trailingContent = {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (item.account.archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    if (item.account.archived) Text("已归档", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        )
                     }
                 }
             }
@@ -127,22 +172,120 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
 @Composable
 private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, hideBalances: Boolean, edit: () -> Unit, openLedger: () -> Unit, createCard: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
     val account = item.account
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(account.name, style = MaterialTheme.typography.headlineMedium)
-        Text(if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用", style = MaterialTheme.typography.headlineSmall)
-        Text("${categoryName(account.category)} · ${kindName(account.kind)} · ${account.currencyCode}")
-        Text(if (account.archived) "已归档" else "使用中")
-        if (account.note.isNotBlank()) Text(account.note)
-        HorizontalDivider()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(categoryIcon(account.category), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(account.name, style = MaterialTheme.typography.headlineSmall)
+                }
+                Text(
+                    if (hideBalances) "余额已隐藏" else item.balance?.format() ?: item.balanceError ?: "余额不可用",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Text(
+                    "${categoryName(account.category)} · ${kindName(account.kind)} · ${account.currencyCode}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (account.archived) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            "已归档",
+                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                if (account.note.isNotBlank()) Text(account.note, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
         Text("已绑定卡片", style = MaterialTheme.typography.titleMedium)
-        if (names.isEmpty()) Text("尚未绑定卡片") else names.forEach { Text(it) }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = openLedger, enabled = !saving) { Text("余额与历史") }
-        OutlinedButton(onClick = createCard, enabled = !saving && !account.archived) { Text("添加账户卡") }
-        OutlinedButton(onClick = edit, enabled = !saving) { Text("编辑") }
-        OutlinedButton(onClick = changeArchive, enabled = !saving) { Text(if (account.archived) "恢复账户" else "归档账户") }
-        TextButton(onClick = delete, enabled = !saving, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("删除账户") }
+        if (names.isEmpty()) {
+            Text("尚未绑定卡片", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                names.forEach { name ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+            AccountAction("余额与历史", "快照、收入、支出和调整", Icons.AutoMirrored.Filled.ReceiptLong, !saving, openLedger)
+            HorizontalDivider()
+            AccountAction("添加账户卡", "把账户做成一张卡面", Icons.Default.AddCard, !saving && !account.archived, createCard)
+            HorizontalDivider()
+            AccountAction("编辑", "修改名称、类别、币种或备注", Icons.Default.Edit, !saving, edit)
+            HorizontalDivider()
+            AccountAction(
+                if (account.archived) "恢复账户" else "归档账户",
+                if (account.archived) "恢复后可以继续记账" else "保留历史，不再参与汇总",
+                if (account.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                !saving,
+                changeArchive,
+            )
+            HorizontalDivider()
+            AccountAction("删除账户", "删除账户、账本和绑定，无法撤销", Icons.Default.Delete, !saving, delete, destructive = true)
+        }
     }
+}
+
+@Composable
+private fun AccountAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit, destructive: Boolean = false) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        colors = if (destructive) {
+            ListItemDefaults.colors(
+                headlineColor = MaterialTheme.colorScheme.error,
+                leadingIconColor = MaterialTheme.colorScheme.error,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            )
+        } else {
+            ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+        },
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
+    )
+}
+
+private fun categoryIcon(category: AccountCategory) = when (category) {
+    AccountCategory.CASH -> Icons.Default.Payments
+    AccountCategory.BANK -> Icons.Default.AccountBalance
+    AccountCategory.CREDIT_CARD -> Icons.Default.CreditCard
+    AccountCategory.INVESTMENT -> Icons.AutoMirrored.Filled.TrendingUp
+    AccountCategory.OTHER -> Icons.Default.Category
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,21 +293,39 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
 private fun AccountEditor(draft: AccountDraft, saving: Boolean, creating: Boolean, change: (AccountDraft) -> Unit) {
     var categoryMenu by remember { mutableStateOf(false) }
     var kindMenu by remember { mutableStateOf(false) }
+    var currencyPicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("账户名称") }, singleLine = true)
         ExposedDropdownMenuBox(expanded = categoryMenu, onExpandedChange = { if (!saving) categoryMenu = it }) {
-            OutlinedTextField(categoryName(draft.category), {}, Modifier.menuAnchor().fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text("账户类别") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryMenu) })
+            OutlinedTextField(categoryName(draft.category), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text("账户类别") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryMenu) })
             ExposedDropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                 AccountCategory.entries.forEach { category -> DropdownMenuItem(text = { Text(categoryName(category)) }, onClick = { change(draft.copy(category = category)); categoryMenu = false }) }
             }
         }
         ExposedDropdownMenuBox(expanded = kindMenu, onExpandedChange = { if (!saving) kindMenu = it }) {
-            OutlinedTextField(kindName(draft.kind), {}, Modifier.menuAnchor().fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text("资产或负债") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindMenu) })
+            OutlinedTextField(kindName(draft.kind), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text("资产或负债") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindMenu) })
             ExposedDropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
                 AccountKind.entries.forEach { kind -> DropdownMenuItem(text = { Text(kindName(kind)) }, onClick = { change(draft.copy(kind = kind)); kindMenu = false }) }
             }
         }
-        OutlinedTextField(draft.currency, { change(draft.copy(currency = it.uppercase(Locale.ROOT))) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("货币代码（ISO 4217）") }, supportingText = { Text("例如 TWD、EUR、JPY。有账本记录的账户不能更改币种。") }, singleLine = true)
+        OutlinedTextField(
+            draft.currency,
+            { change(draft.copy(currency = it.uppercase(Locale.ROOT).take(3))) },
+            Modifier.fillMaxWidth(),
+            enabled = !saving,
+            label = { Text("货币代码（ISO 4217）") },
+            supportingText = { Text("例如 TWD、EUR、JPY。有账本记录的账户不能更改币种。") },
+            trailingIcon = {
+                IconButton(enabled = !saving, onClick = { currencyPicker = true }) {
+                    Icon(Icons.Default.ArrowDropDown, "选择常见货币")
+                }
+            },
+            singleLine = true,
+        )
+        if (currencyPicker) CurrencyPickerDialog(current = draft.currency, onDismiss = { currencyPicker = false }) { code ->
+            change(draft.copy(currency = code))
+            currencyPicker = false
+        }
         OutlinedTextField(draft.note, { change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("备注（可选）") })
         if (creating) Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = draft.addCard, onCheckedChange = { change(draft.copy(addCard = it)) }, enabled = !saving)
@@ -182,3 +343,33 @@ private fun categoryName(category: AccountCategory) = when (category) {
     AccountCategory.OTHER -> "其他"
 }
 private fun kindName(kind: AccountKind) = when (kind) { AccountKind.ASSET -> "资产"; AccountKind.LIABILITY -> "负债" }
+
+private val COMMON_CURRENCY_CODES = listOf(
+    "CNY", "TWD", "HKD", "USD", "EUR", "JPY", "GBP", "KRW", "SGD", "AUD", "CAD", "CHF",
+)
+
+private fun currencyName(code: String): String =
+    runCatching { java.util.Currency.getInstance(code).getDisplayName(java.util.Locale.SIMPLIFIED_CHINESE) }.getOrDefault(code)
+
+@Composable
+private fun CurrencyPickerDialog(current: String, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择货币") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                COMMON_CURRENCY_CODES.forEach { code ->
+                    ListItem(
+                        headlineContent = { Text("$code · ${currencyName(code)}") },
+                        trailingContent = if (code == current) {
+                            ({ Icon(Icons.Default.Check, contentDescription = "当前货币") })
+                        } else null,
+                        modifier = Modifier.clickable { onSelect(code) },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}

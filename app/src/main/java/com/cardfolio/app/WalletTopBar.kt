@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -25,7 +24,7 @@ fun WalletTopBar(
     onRefresh: (() -> Unit)? = null
 ) {
     val titleContent: @Composable () -> Unit = {
-        Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         IconButton(onClick = openProfiles) { Icon(Icons.Default.People, "切换卡包") }

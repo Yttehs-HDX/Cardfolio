@@ -1,11 +1,23 @@
 package com.cardfolio.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +54,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal val LocalCardElevation = compositionLocalOf { 8.dp }
+internal val LocalCardElevation = compositionLocalOf { 4.dp }
 
 @Composable
 fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, content: @Composable (DisplayCard) -> Unit) {
@@ -97,8 +109,9 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
         val activeIndex by remember(cards) {
             derivedStateOf { offset.value.roundToInt().coerceIn(0, cards.lastIndex) }
         }
-        Box(
-            Modifier.fillMaxWidth()
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.fillMaxWidth()
                 .pointerInput(spacingPx) {
                     if (spacingPx <= 0f) return@pointerInput
                     val slopPx = 8.dp.toPx()
@@ -220,6 +233,37 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                         CompositionLocalProvider(LocalCardElevation provides 0.dp) { content(card) }
                     }
                 }
+            }
+            }
+            Spacer(Modifier.height(14.dp))
+            CarouselIndicator(cards.size, activeIndex)
+        }
+    }
+}
+
+@Composable
+private fun CarouselIndicator(count: Int, active: Int) {
+    if (count <= 1) return
+    if (count > 8) {
+        Text(
+            "${active + 1} / $count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(count) { index ->
+                val width by animateDpAsState(if (index == active) 18.dp else 6.dp, label = "dot-$index")
+                Box(
+                    Modifier
+                        .height(6.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(
+                            if (index == active) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        )
+                )
             }
         }
     }

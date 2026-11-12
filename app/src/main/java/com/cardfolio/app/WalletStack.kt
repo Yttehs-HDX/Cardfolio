@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +42,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+internal val LocalCardScrim = compositionLocalOf { 0f }
 
 /**
  * A vertical wallet stack that browses cards continuously. One card is in the
@@ -63,7 +70,14 @@ fun WalletStack(
     val scope = rememberCoroutineScope()
     var position by rememberSaveable { mutableFloatStateOf(0f) }
     var pageHeightPx by remember { mutableFloatStateOf(0f) }
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
+
+    // Shrink the exposed edges when the stack would otherwise run past the viewport.
+    val minPeekPx = with(density) { 28.dp.roundToPx() }.toFloat()
+    val fittedPeekPx = if (cards.size > 1 && viewportHeightPx > 0f && pageHeightPx > 0f) {
+        ((viewportHeightPx - topInsetPx - pageHeightPx) / (cards.size - 1)).coerceIn(minPeekPx, peekPx)
+    } else peekPx
 
     LaunchedEffect(cards.size) {
         settleJob?.cancel()
@@ -74,6 +88,7 @@ fun WalletStack(
 
     Box(
         modifier.fillMaxSize().clipToBounds()
+            .onSizeChanged { viewportHeightPx = it.height.toFloat() }
             .walletTopFade(blurEnabled = moving)
             .pointerInput(cards.size, peekPx) {
                 awaitEachGesture {
@@ -118,17 +133,24 @@ fun WalletStack(
         cards.forEachIndexed { index, card ->
             val y = topInsetPx + when {
                 index == front -> -fraction * page
-                index > front -> (index - position) * peekPx
-                else -> -page - (front - index) * peekPx
+                index > front -> (index - position) * fittedPeekPx
+                else -> -page - (front - index) * fittedPeekPx
             }
             val z = when {
                 index == front -> 0f
                 index > front -> -(index - front).toFloat()
                 else -> -(cards.size + 1).toFloat()
             }
+            val scrim by animateFloatAsState(
+                targetValue = if (index == front) 0f else 0.42f,
+                animationSpec = tween(durationMillis = 180),
+                label = "stack-scrim-$index",
+            )
             Box(
                 Modifier
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
+                    .align(Alignment.TopCenter)
                     .offset { IntOffset(0, y.roundToInt()) }
                     .zIndex(z)
                     .then(
@@ -141,7 +163,7 @@ fun WalletStack(
                         }
                     )
             ) {
-                content(card)
+                CompositionLocalProvider(LocalCardScrim provides scrim) { content(card) }
                 if (index != front) {
                     Box(
                         Modifier.fillMaxSize().clickable {

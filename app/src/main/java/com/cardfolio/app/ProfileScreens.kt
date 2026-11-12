@@ -1,9 +1,15 @@
 package com.cardfolio.app
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,15 +67,52 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
     var name by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = close, title = { Text("卡包") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("卸载应用可能删除本地卡片与财务数据，请先导出备份。")
-            TextButton(enabled = !busy, onClick = { if (canChange()) openBackup() }) { Text("备份与恢复") }
+            Text(
+                "卸载应用可能删除本地卡片与财务数据，请先导出备份。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ListItem(
+                headlineContent = { Text("备份与恢复") },
+                leadingContent = { Icon(Icons.Default.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable(enabled = !busy) { if (canChange()) openBackup() },
+                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            )
+            HorizontalDivider()
             selection.profiles.forEach { profile ->
-                TextButton(enabled = !busy && profile.id != selection.current?.id, onClick = { if (canChange()) { controller.select(profile.id); close() } }) {
-                    Text(profile.name + " · " + profile.sourceType + if (profile.id == selection.current?.id) " ✓" else "")
-                }
-                Row {
-                    TextButton(modifier = Modifier.semantics { contentDescription = "重命名卡包 ${profile.name}" }, enabled = !busy, onClick = { name = profile.name; nameFor = profile }) { Text("重命名") }
-                    if (profile.id != "default") TextButton(modifier = Modifier.semantics { contentDescription = "删除卡包 ${profile.name}" }, enabled = !busy, onClick = { deleting = profile }) { Text("删除") }
+                val current = profile.id == selection.current?.id
+                ListItem(
+                    headlineContent = { Text(profile.name) },
+                    supportingContent = { Text(if (current) "${profile.sourceType} · 当前卡包" else profile.sourceType) },
+                    leadingContent = {
+                        Icon(
+                            if (profile.sourceType == "WEALTHFOLIO") Icons.Default.Cloud else Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    trailingContent = if (current) ({ Icon(Icons.Default.Check, contentDescription = "当前卡包", tint = MaterialTheme.colorScheme.primary) }) else null,
+                    modifier = Modifier.clickable(enabled = !busy && !current) {
+                        if (canChange()) {
+                            controller.select(profile.id)
+                            close()
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                )
+                Row(Modifier.padding(start = 56.dp)) {
+                    TextButton(
+                        modifier = Modifier.semantics { contentDescription = "重命名卡包 ${profile.name}" },
+                        enabled = !busy,
+                        onClick = { name = profile.name; nameFor = profile },
+                    ) { Text("重命名") }
+                    if (profile.id != "default") {
+                        TextButton(
+                            modifier = Modifier.semantics { contentDescription = "删除卡包 ${profile.name}" },
+                            enabled = !busy,
+                            onClick = { deleting = profile },
+                        ) { Text("删除") }
+                    }
                 }
             }
         }

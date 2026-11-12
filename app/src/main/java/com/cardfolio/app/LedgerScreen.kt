@@ -9,6 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,10 +20,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardfolio.app.finance.*
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable fun LedgerScreen(account: FinancialAccount, onBack: () -> Unit, hideBalances: Boolean = false, profileId: String, vm: LedgerViewModel = viewModel(key = "ledger:$profileId", factory = ProfileViewModelFactory(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application, profileId))) {
     val state by vm.state.collectAsStateWithLifecycle()
     var revoke by remember { mutableStateOf<BalanceEvent?>(null) }
@@ -34,7 +41,13 @@ import kotlinx.coroutines.withContext
                 Text(when (draft.kind) { LedgerKind.SNAPSHOT -> "余额快照"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }, style = MaterialTheme.typography.titleLarge)
                 if (draft.kind == LedgerKind.SNAPSHOT) Text("快照是绝对余额，会改变后续余额的计算基准。最新快照之前及同一时间的交易不会重复计入；修改历史快照可能影响历史余额。")
                 OutlinedTextField(draft.amount, { vm.change(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), visualTransformation = if (hideBalances) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, enabled = !state.saving, label = { Text("金额（${account.currencyCode}）") }, singleLine = true)
-                OutlinedTextField(draft.time, { vm.change(draft.copy(time = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("生效时间") }, supportingText = { Text("本地时间：yyyy-MM-dd HH:mm:ss") }, singleLine = true)
+                DateTimeField(
+                    value = draft.time,
+                    label = "生效时间",
+                    supporting = "本地时间：yyyy-MM-dd HH:mm:ss",
+                    enabled = !state.saving,
+                    onValueChange = { vm.change(draft.copy(time = it)) },
+                )
                 OutlinedTextField(draft.note, { vm.change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("备注") })
                 val preview by produceState<Pair<Money, Money>?>(null, draft, state.snapshots, state.transactions, account) {
                     value = withContext(Dispatchers.Default) { runCatching {
@@ -65,19 +78,100 @@ import kotlinx.coroutines.withContext
                 value = withContext(Dispatchers.Default) { runCatching { BalanceCalculator.calculate(account, state.snapshots, state.transactions, Instant.now()).format() }.getOrElse { "余额不可用" } }
             }
             val events = remember(state.snapshots, state.transactions) { (state.snapshots + state.transactions).sortedWith(compareByDescending<BalanceEvent> { it.occurredAt }.thenByDescending { it.recordedAt }.thenByDescending { it.id }) }
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(account.name, style = MaterialTheme.typography.titleLarge) }
-                item { Text(if (hideBalances) "余额已隐藏" else "当前余额：${current ?: "加载中"}") }
-                item { if (account.archived) Text("账户已归档，只能查看历史。") else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { LedgerKind.entries.forEach { kind -> TextButton(onClick = { vm.create(kind) }) { Text(when(kind) { LedgerKind.SNAPSHOT -> "设置余额"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }) } } } }
-                item { OutlinedTextField(state.queryTime, vm::queryTime, Modifier.fillMaxWidth(), label = { Text("历史时点") }, supportingText = { Text("本地时间：yyyy-MM-dd HH:mm:ss") }, singleLine = true) }
-                item { Row { Button(onClick = vm::query) { Text("查询余额") }; state.queryBalance?.let { Text(if (hideBalances) "余额已隐藏" else it.format(), Modifier.padding(12.dp)) } } }
-                state.success?.let { message -> item { Text(message) } }
-                item { Text("历史记录", style = MaterialTheme.typography.titleMedium) }
+            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(account.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (hideBalances) "余额已隐藏" else current ?: "加载中…",
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                            Text(
+                                if (account.archived) "已归档 · 仅可查看历史" else "当前余额",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                item {
+                    if (account.archived) {
+                        Text("账户已归档，只能查看历史。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LedgerKind.entries.forEach { kind ->
+                                AssistChip(
+                                    onClick = { vm.create(kind) },
+                                    label = { Text(when (kind) { LedgerKind.SNAPSHOT -> "设置余额"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }) },
+                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("查询历史余额", style = MaterialTheme.typography.titleMedium)
+                            DateTimeField(
+                                value = state.queryTime,
+                                label = "历史时点",
+                                supporting = "本地时间：yyyy-MM-dd HH:mm:ss",
+                                enabled = true,
+                                onValueChange = vm::queryTime,
+                            )
+                            Button(onClick = vm::query, modifier = Modifier.fillMaxWidth()) { Text("查询余额") }
+                            state.queryBalance?.let {
+                                Text(
+                                    if (hideBalances) "余额已隐藏" else "该时点余额：${it.format()}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            state.success?.let { message ->
+                                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                item { Text("历史记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
                 if (state.loading) item { CircularProgressIndicator() }
-                else if (events.isEmpty()) item { Text("暂无记录") }
+                else if (events.isEmpty()) item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                        Text("还没有余额记录", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "记录一次余额快照，或添加一笔收入或支出。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 items(events, key = { it.javaClass.simpleName + it.id }) { event ->
                     val editable = event !is Transaction || event.kind in listOf(TransactionKind.INCOME, TransactionKind.EXPENSE, TransactionKind.ADJUSTMENT)
-                    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) { Column(Modifier.padding(16.dp)) {
                         val title = when (event) { is BalanceSnapshot -> "余额快照"; is Transaction -> when(event.kind) { TransactionKind.INCOME -> "收入"; TransactionKind.EXPENSE -> "支出"; TransactionKind.ADJUSTMENT -> "调整"; else -> event.kind.name } }
                         Text("$title · ${if (hideBalances) "••••" else event.amount.format()}${if (event.deletedAt != null) " · 已撤销" else ""}")
                         Text(ledgerTime(event.occurredAt))
@@ -92,4 +186,73 @@ import kotlinx.coroutines.withContext
     }
     revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text("撤销记录？") }, text = { Text("撤销后余额会按剩余有效记录重新计算。") }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }) { Text("确认撤销") } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text("取消") } }) }
     state.error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+}
+
+private val ledgerPickerFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateTimeField(
+    value: String,
+    label: String,
+    supporting: String,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+) {
+    var pickingDate by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
+    fun current(): LocalDateTime =
+        runCatching { LocalDateTime.parse(value.trim(), ledgerPickerFormat) }.getOrNull() ?: LocalDateTime.now()
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        label = { Text(label) },
+        supportingText = { Text(supporting) },
+        trailingIcon = {
+            IconButton(enabled = enabled, onClick = { pickingDate = true }) {
+                Icon(Icons.Default.EditCalendar, contentDescription = "选择日期和时间")
+            }
+        },
+        singleLine = true,
+    )
+    if (pickingDate) {
+        val initial = current()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = initial.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickingDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val date = state.selectedDateMillis
+                        ?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                        ?: initial.toLocalDate()
+                    onValueChange(ledgerPickerFormat.format(LocalDateTime.of(date, initial.toLocalTime())))
+                    pickingDate = false
+                    pickingTime = true
+                }) { Text("下一步") }
+            },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("取消") } },
+        ) { DatePicker(state = state) }
+    }
+    if (pickingTime) {
+        val initial = current()
+        val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickingTime = false },
+            title = { Text("选择时间") },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val date = current().toLocalDate()
+                    onValueChange(ledgerPickerFormat.format(LocalDateTime.of(date, LocalTime.of(state.hour, state.minute))))
+                    pickingTime = false
+                }) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("取消") } },
+        )
+    }
 }

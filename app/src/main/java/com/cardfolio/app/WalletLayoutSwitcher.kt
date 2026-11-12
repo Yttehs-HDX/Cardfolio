@@ -11,7 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -46,7 +50,7 @@ fun WalletLayoutSwitcher(layout: String, onChange: (String) -> Unit, modifier: M
     var direction by remember { mutableIntStateOf(1) }
     fun step(delta: Int) { direction = delta; latestChange(latestCurrent.step(delta).value) }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text("卡片样式", style = MaterialTheme.typography.labelLarge)
+        Text("卡片样式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
             OutlinedButton(
                 modifier = Modifier.testTag("layout-switcher").semantics {
@@ -87,8 +91,25 @@ fun WalletLayoutSwitcher(layout: String, onChange: (String) -> Unit, modifier: M
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 WalletLayout.entries.forEach { item ->
-                    DropdownMenuItem(text = { Text(item.value) }, modifier = Modifier.testTag("layout-option-${item.value}"),
-                        onClick = { menuOpen = false; direction = if (item.ordinal >= current.ordinal) 1 else -1; if (item != current) onChange(item.value) })
+                    DropdownMenuItem(
+                        text = { Text(item.value) },
+                        modifier = Modifier.testTag("layout-option-${item.value}"),
+                        leadingIcon = {
+                            Icon(
+                                when (item) {
+                                    WalletLayout.Stack -> Icons.Default.ViewAgenda
+                                    WalletLayout.Grid -> Icons.Default.GridView
+                                    WalletLayout.Carousel -> Icons.Default.ViewCarousel
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        trailingIcon = if (item == current) {
+                            ({ Icon(Icons.Default.Check, contentDescription = "当前样式", tint = MaterialTheme.colorScheme.primary) })
+                        } else null,
+                        onClick = { menuOpen = false; direction = if (item.ordinal >= current.ordinal) 1 else -1; if (item != current) onChange(item.value) },
+                    )
                 }
             }
         }

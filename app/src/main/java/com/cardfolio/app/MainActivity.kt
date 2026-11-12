@@ -30,9 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,14 +55,6 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
             }
             CardfolioTheme(darkTheme = dark, dynamicColor = appearance.dynamicColor) {
-                val view = LocalView.current
-                LaunchedEffect(dark) {
-                    val window = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
-                    WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = !dark
-                        isAppearanceLightNavigationBars = !dark
-                    }
-                }
                 Surface(Modifier.fillMaxSize()) { CardfolioRoot() }
             }
         }

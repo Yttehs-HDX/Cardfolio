@@ -1,5 +1,6 @@
 package com.cardfolio.app
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,10 +12,13 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 /**
  * Branded fallback for Android 8–11. Android 12+ keeps Material You dynamic color.
@@ -126,6 +130,16 @@ fun CardfolioTheme(
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         darkTheme -> CardfolioDarkColors
         else -> CardfolioLightColors
+    }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        val activity = context as? Activity
+        SideEffect {
+            val window = activity?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
+        }
     }
     MaterialTheme(colorScheme = colors, typography = CardfolioTypography, shapes = CardfolioShapes, content = content)
 }

@@ -186,8 +186,12 @@ class PortableRestorePrototypeTest {
                     val cards = JsonParser.parseString(String(bytes)).asJsonObject
                     cards.getAsJsonArray("faces").forEach { element ->
                         val face = element.asJsonObject
-                        listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY")
-                            .forEach(face::remove)
+                        listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY",
+                            "overlayTextScale", "overlayTextColor").forEach(face::remove)
+                    }
+                    cards.getAsJsonArray("entries").forEach { element ->
+                        val entry = element.asJsonObject
+                        listOf("cardKind", "network").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }
@@ -219,11 +223,26 @@ class PortableRestorePrototypeTest {
 
     @Test fun versionElevenArchiveGetsANullDisplayCurrency() = runBlocking {
         val legacy = rewrite(archive(), "version-eleven.cardfolio", schemaVersion = 11) { name, bytes ->
-            if (name.endsWith("profiles.json")) {
-                val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
-                profiles.toString().toByteArray()
-            } else bytes
+            when {
+                name.endsWith("cards.json") -> {
+                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                    cards.getAsJsonArray("faces").forEach { element ->
+                        val face = element.asJsonObject
+                        listOf("overlayTextScale", "overlayTextColor").forEach(face::remove)
+                    }
+                    cards.getAsJsonArray("entries").forEach { element ->
+                        val entry = element.asJsonObject
+                        listOf("cardKind", "network").forEach(entry::remove)
+                    }
+                    cards.toString().toByteArray()
+                }
+                name.endsWith("profiles.json") -> {
+                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
+                    profiles.toString().toByteArray()
+                }
+                else -> bytes
+            }
         }
         val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
@@ -264,6 +283,23 @@ class PortableRestorePrototypeTest {
             ).use {
                 assertTrue(it.moveToFirst()); assertEquals("a", it.getString(0))
                 assertTrue(it.moveToNext()); assertEquals("a2", it.getString(0))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun overlayStyleRoundTripsThroughBackup() = runBlocking {
+        source.openHelper.writableDatabase.execSQL(
+            "UPDATE faces SET overlayTextScale=1.3, overlayTextColor=4294954319 WHERE id='face'"
+        )
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, archive())
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query(
+                "SELECT overlayTextScale,overlayTextColor FROM faces WHERE id='face'"
+            ).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1.3, it.getDouble(0), 0.0)
+                assertEquals(4294954319L, it.getLong(1))
             }
         } finally { restored.close() }
     }

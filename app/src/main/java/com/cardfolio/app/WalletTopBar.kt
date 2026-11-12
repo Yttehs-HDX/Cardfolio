@@ -1,5 +1,6 @@
 package com.cardfolio.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -32,10 +33,18 @@ fun WalletTopBar(
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     layoutAction: @Composable () -> Unit = {},
+    onBalanceClick: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val titleContent: @Composable () -> Unit = {
-        Column {
+        Column(
+            Modifier.then(
+                if (onBalanceClick != null) Modifier.clickable(
+                    onClickLabel = "切换余额显示",
+                    onClick = onBalanceClick,
+                ) else Modifier
+            )
+        ) {
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(

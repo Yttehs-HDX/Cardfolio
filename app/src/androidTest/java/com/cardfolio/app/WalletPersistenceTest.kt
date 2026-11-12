@@ -44,7 +44,8 @@ class WalletPersistenceTest {
         dao.insertProfile(Profile("p", "Personal").toEntity())
         val face = CardFace("face", "", overlay = CardOverlaySettings(
             showAccountName = false, showAmount = true,
-            accountNameX = .1f, accountNameY = .2f, amountX = .8f, amountY = .9f
+            accountNameX = .1f, accountNameY = .2f, amountX = .8f, amountY = .9f,
+            textScale = 1.3f, textColor = 0xFFFFFFFFL,
         ))
         dao.save(face.toEntity(), WalletEntry("one", face.id, "One", "", "").toEntity(), true, "p")
         val card = dao.cards("p").first().single().face
@@ -56,6 +57,8 @@ class WalletPersistenceTest {
             assertEquals(.2f, row.accountNameY, 0f)
             assertEquals(.8f, row.amountX, 0f)
             assertEquals(.9f, row.amountY, 0f)
+            assertEquals(1.3f, row.overlayTextScale, 0f)
+            assertEquals(0xFFFFFFFFL, row.overlayTextColor)
         }
     }
 
@@ -104,4 +107,25 @@ class WalletPersistenceTest {
         org.junit.Assert.assertFalse(java.io.File(stored).exists())
     }
 
+
+    @Test fun cardMetadataSurvivesArtEdit() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(null, "Everyday", "", "", null, "Crop", 1.586f, 20)
+        val card = dao.cards("p").first().single()
+        repository.updateMetadata(card.entry.id, CardKind.BOTH, "Visa")
+        val tagged = dao.cards("p").first().single().toDisplayCard()
+        assertEquals(CardKind.BOTH, tagged.entry.cardKind)
+        assertEquals("Visa", tagged.entry.network)
+        repository.save(tagged, "Everyday", "", "", null, "Crop", 1.586f, 20, zoom = 1.4f)
+        val edited = dao.cards("p").first().single().toDisplayCard()
+        assertEquals(CardKind.BOTH, edited.entry.cardKind)
+        assertEquals("Visa", edited.entry.network)
+        repository.updateMetadata(edited.entry.id, CardKind.ACCOUNT, "Visa")
+        val account = dao.cards("p").first().single().toDisplayCard()
+        assertEquals(CardKind.ACCOUNT, account.entry.cardKind)
+        org.junit.Assert.assertNull(account.entry.network)
+    }
 }

@@ -57,4 +57,21 @@ class WalletTopBarTest {
             }
         }
     }
+
+    @Test fun tappingTitleTogglesBalanceVisibility() {
+        var toggled = false
+        compose.setContent {
+            MaterialTheme {
+                WalletTopBar(
+                    title = "余额已隐藏",
+                    openProfiles = {},
+                    addCard = {},
+                    openSettings = {},
+                    onBalanceClick = { toggled = true },
+                )
+            }
+        }
+        compose.onNodeWithText("余额已隐藏").performClick()
+        compose.runOnIdle { assertTrue(toggled) }
+    }
 }

@@ -16,6 +16,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.cardfolio.app.AppStorage
 import com.cardfolio.app.CURRENT_PROFILE
+import com.cardfolio.app.CardKind
 import com.cardfolio.app.DataSafetyCoordinator
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
@@ -76,8 +77,8 @@ internal object PortableRestorePrototype {
     private fun b(name: String) = Field(name, Type.BOOLEAN)
     private val tables = listOf(
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
-        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"))),
-        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"))),
+        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true))),
+        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true))),
         Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
         Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
@@ -424,7 +425,9 @@ internal object PortableRestorePrototype {
         val parseTables = tables.map { table ->
             when {
                 schemaVersion == 10 && table.sqlName == "faces" -> table.copy(fields = table.fields.take(8))
+                schemaVersion <= 13 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(2))
                 schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
+                schemaVersion <= 12 && table.sqlName == "entries" -> table.copy(fields = table.fields.take(5))
                 else -> table
             }
         }
@@ -458,6 +461,16 @@ internal object PortableRestorePrototype {
         }
         if (schemaVersion <= 11) {
             rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("displayCurrency" to null) }
+        }
+        if (schemaVersion <= 12) {
+            rows["entries"] = rows.getValue("entries").map { row ->
+                row + ("cardKind" to if (row["category"] == "Account") "ACCOUNT" else "PAYMENT") + ("network" to null)
+            }
+        }
+        if (schemaVersion <= 13) {
+            rows["faces"] = rows.getValue("faces").map { row ->
+                row + ("overlayTextScale" to 1.0) + ("overlayTextColor" to null)
+            }
         }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
         val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
@@ -590,7 +603,13 @@ internal object PortableRestorePrototype {
             require(row.real("accountNameX") in 0.0..1.0 && row.real("accountNameY") in 0.0..1.0)
             require(row.real("amountX") in 0.0..1.0 && row.real("amountY") in 0.0..1.0)
         }
-        cards.values.forEach { require(it.string("faceId") in faces) { "Card face is missing" } }
+        cards.values.forEach { row ->
+            require(row.string("faceId") in faces) { "Card face is missing" }
+            require(row.string("cardKind") in CardKind.entries.map { it.name }) { "Invalid card kind" }
+            (row["network"] as? String)?.let { network ->
+                require(network.isNotBlank() && network.length <= 32 && network.none(Char::isISOControl)) { "Invalid card network" }
+            }
+        }
         memberships.values.forEach { row ->
             require(row.string("profileId") in profiles && row.string("entryId") in cards)
             require(row.long("position") in 0..1000000)

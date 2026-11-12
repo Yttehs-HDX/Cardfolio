@@ -121,8 +121,10 @@ internal fun editFingerprint(card: DisplayCard): String {
     val lastSaveResult by vm.lastSaveResult.collectAsStateWithLifecycle()
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(false) }
+    var orderPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    var metadataCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
@@ -143,8 +145,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val walletState = rememberSaveableStateHolder()
     val editorActive = editorMode != 0
-    val overlayOpen = editorActive || backupPage || accountPage || settingsPage
-    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive
+    val overlayOpen = editorActive || backupPage || accountPage || settingsPage || orderPage
+    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage
     val accountActive = accountPage && !backupPage && !editorActive
     val backupActive = backupPage && !editorActive
     // Consume predictive progress without driving the page transition. Seeking a
@@ -183,14 +185,12 @@ internal fun editFingerprint(card: DisplayCard): String {
                                 is BalanceUiState.Available -> state.balance
                             }
                         }
-                        val detailIndex = cards.indexOfFirst { it.entry.id == pageId }
                         val sharedFace = Modifier.sharedElement(
                             rememberSharedContentState(key = "card:$pageId"), animatedVisibilityScope = this@AnimatedContent
                         )
                         CardDetailScreen(card, balance, hideBalances, sharedFace = sharedFace, onToggleBalances = { vm.setHideBalances(!hideBalances) }, onBack = { selected = null },
                             onBind = { if (card != null) bindingEntry = card.entry.id },
-                            canMoveUp = detailIndex > 0, canMoveDown = detailIndex >= 0 && detailIndex < cards.lastIndex,
-                            onMove = { delta -> if (card != null) vm.move(card.entry.id, delta) },
+                            onEditMetadata = { if (card != null) metadataCardId = card.entry.id },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card })
                     } else {
@@ -202,6 +202,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     openProfiles = openProfiles,
                                     addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
                                     openSettings = { settingsPage = true },
+                                    onBalanceClick = { vm.setHideBalances(!hideBalances) },
                                     refreshing = remoteRefreshing,
                                     onRefresh = if (vm.isRemote) vm::refreshRemote else null,
                                     layoutAction = {
@@ -239,24 +240,22 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     } else {
                                         val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                                         val content: @Composable (DisplayCard) -> Unit = { card ->
-                                            val index = cards.indexOfFirst { it.entry.id == card.entry.id }
                                             val open = { selected = card.entry.id }
                                             val sharedFace = if (LocalCardCanShare.current) {
                                                 Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
                                             } else Modifier
                                             CardFaceView(card, Modifier.then(sharedFace).fillMaxWidth().clickable(onClick = open).cardAccessibility(
                                                 card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
-                                                hideBalances, index > 0, index >= 0 && index < cards.lastIndex,
-                                                open, { vm.move(card.entry.id, it) }, { vm.moveToEdge(card.entry.id, it) }
+                                                hideBalances, open
                                             ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) {
                                                 BalanceUiState.Hidden, BalanceUiState.Unbound -> null
                                                 BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
                                                 BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance("账户", null, false)
                                                 is BalanceUiState.Available -> state.balance
-                                            }, decorativeFace = true)
+                                            }, decorativeFace = true, onBalanceClick = { vm.setHideBalances(!hideBalances) })
                                         }
                                         when (profile?.layout ?: "Stack") {
-                                            "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, vm::reorder, content = content) }
+                                            "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
                                             "Carousel" -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
                                             else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, content = content) }
                                         }
@@ -268,7 +267,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                 }
             }
         }
-        if (settingsPage) {
+        AnimatedVisibility(
+            visible = settingsPage,
+            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
+        ) {
             PredictiveBackLayer(
                 onBack = { settingsPage = false; true },
                 active = settingsActive
@@ -278,18 +281,36 @@ internal fun editFingerprint(card: DisplayCard): String {
                     canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
                     onBack = { settingsPage = false }, toggleBalances = { vm.setHideBalances(!hideBalances) },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
+                    openOrder = { orderPage = true },
                     rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
                     openProfiles = { settingsPage = false; openProfiles() },
                 )
             }
         }
-        if (accountPage) {
+        AnimatedVisibility(
+            visible = accountPage,
+            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
+        ) {
             Box(Modifier.fillMaxSize().then(if (accountActive) Modifier else Modifier.inactiveLayer())) {
                 if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances)
                 else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId)
             }
         }
-        if (backupPage) {
+        AnimatedVisibility(
+            visible = orderPage,
+            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
+        ) {
+            PredictiveBackLayer(onBack = { orderPage = false; true }, active = orderPage) {
+                CardOrderScreen(cards, onBack = { orderPage = false }, onReorder = vm::reorder)
+            }
+        }
+        AnimatedVisibility(
+            visible = backupPage,
+            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
+        ) {
             val backup: com.cardfolio.app.backup.BackupViewModel = viewModel()
             val state by backup.state.collectAsStateWithLifecycle()
             PredictiveBackLayer(
@@ -329,10 +350,10 @@ internal fun editFingerprint(card: DisplayCard): String {
                     val previewBalance = editorCard?.let { card -> if (hideBalances || !card.showBalance) null else balances[card.entry.id] }
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
                         previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
-                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, fit, ratio, corner, crop, overlay, done ->
+                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, fit, ratio, corner, crop, overlay, kind, network, done ->
                         if (draftOnly) { done(false); return@CardEditor }
                         val savingSessionId = editorSessionId ?: return@CardEditor
-                        vm.save(savingSessionId, editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay) { success ->
+                        vm.save(savingSessionId, editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay, kind, network) { success ->
                             if (success) closeEditor()
                             done(success)
                         }
@@ -340,6 +361,14 @@ internal fun editFingerprint(card: DisplayCard): String {
                 }
             }
             error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+        }
+    }
+    metadataCardId?.let { id ->
+        cards.firstOrNull { it.entry.id == id }?.let { card ->
+            CardMetadataDialog(card.entry, onDismiss = { metadataCardId = null }) { kind, network ->
+                vm.updateMetadata(id, kind, network)
+                metadataCardId = null
+            }
         }
     }
     bindingEntry?.let { id ->
@@ -409,7 +438,7 @@ private fun LibraryThumbnail(card: DisplayCard) {
     }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, onBalanceClick: (() -> Unit)? = null) {
     var internalFlipped by remember(card.entry.id) { mutableStateOf(false) }
     val isFlipped = flipped ?: internalFlipped
     val angle by animateFloatAsState(if (isFlipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
@@ -431,7 +460,8 @@ private fun LibraryThumbnail(card: DisplayCard) {
                             settings = card.face.overlay,
                             textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
                             shadow = card.face.imagePath.isNotBlank(),
-                            modifier = Modifier.matchParentSize()
+                            modifier = Modifier.matchParentSize(),
+                            onAmountClick = onBalanceClick,
                         )
                     }
                     if (expanded && flipped == null) TextButton(onClick = { setFlipped(true) }, modifier = Modifier.align(Alignment.TopEnd)) { Text("翻转", color = presetOnContainer) }
@@ -448,11 +478,13 @@ private fun LibraryThumbnail(card: DisplayCard) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, (Boolean) -> Unit) -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var category by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.category.orEmpty()) }
+    var cardKind by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.cardKind ?: CardKind.PAYMENT) }
+    var network by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.network.orEmpty()) }
     var image by rememberSaveable(existing?.entry?.id) { mutableStateOf<Uri?>(null) }
     var fit by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.face?.fit ?: "Crop") }
     var ratio by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.ratio ?: 1.586f) }
@@ -467,14 +499,17 @@ private fun LibraryThumbnail(card: DisplayCard) {
     var accountNameY by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.accountNameY) }
     var amountX by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.amountX) }
     var amountY by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.amountY) }
-    val overlay = CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY)
+    var textScale by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.textScale) }
+    var textColor by rememberSaveable(existing?.entry?.id) { mutableStateOf(initialOverlay.textColor) }
+    val overlay = CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, textScale, textColor)
     val crop = CropTransform(zoom, cropX, cropY)
     fun updateCrop(value: CropTransform) { zoom = value.zoom; cropX = value.x; cropY = value.y }
     var localSaving by remember { mutableStateOf(false) }
     val isSaving = saving || localSaving
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val dirty = name != existing?.entry?.name.orEmpty() || description != existing?.entry?.description.orEmpty() ||
-        category != existing?.entry?.category.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
+        category != existing?.entry?.category.orEmpty() || cardKind != (existing?.entry?.cardKind ?: CardKind.PAYMENT) ||
+        network != existing?.entry?.network.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
         ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
         zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f) ||
         overlay != initialOverlay
@@ -489,7 +524,7 @@ private fun LibraryThumbnail(card: DisplayCard) {
         Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
             if (isSaving) return@TextButton
             localSaving = true
-            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay) { localSaving = false }
+            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }) { localSaving = false }
         }) { Text("保存") } }) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
@@ -520,6 +555,8 @@ private fun LibraryThumbnail(card: DisplayCard) {
                             accountNameY = updated.accountNameY
                             amountX = updated.amountX
                             amountY = updated.amountY
+                            textScale = updated.textScale
+                            textColor = updated.textColor
                         },
                         testTagPrefix = "editor-card-info"
                     )
@@ -529,10 +566,18 @@ private fun LibraryThumbnail(card: DisplayCard) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("描述") })
                 OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("分类") }, singleLine = true)
+                HorizontalDivider()
+                Text("卡片类型与卡组织", style = MaterialTheme.typography.titleSmall)
+                CardMetadataFields(
+                    kind = cardKind,
+                    network = network,
+                    onKindChange = { cardKind = it },
+                    onNetworkChange = { network = it },
+                )
                 if (model != null) {
-                    Text("双指缩放，拖动调整位置")
+                    Text("双指缩放，拖动调整位置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
-                    Text("图片适配")
+                    Text("图片适配", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
                 }
                 HorizontalDivider()
@@ -546,6 +591,25 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     Text("显示金额", Modifier.weight(1f))
                     Switch(checked = showAmount, onCheckedChange = null)
                 }
+                Text("快速对齐", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "底部对齐" to listOf(0f, 1f, 1f, 1f),
+                        "顶部对齐" to listOf(0f, 0f, 1f, 0f),
+                        "左侧堆叠" to listOf(0f, 0f, 0f, 1f),
+                        "右侧堆叠" to listOf(1f, 0f, 1f, 1f),
+                        "居中" to listOf(0.5f, 0.18f, 0.5f, 0.8f),
+                    ).forEach { (label, points) ->
+                        FilterChip(
+                            selected = accountNameX == points[0] && accountNameY == points[1] && amountX == points[2] && amountY == points[3],
+                            onClick = {
+                                accountNameX = points[0]; accountNameY = points[1]
+                                amountX = points[2]; amountY = points[3]
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
                         accountNameX = 0f
@@ -554,14 +618,35 @@ private fun LibraryThumbnail(card: DisplayCard) {
                         amountY = 1f
                     }) { Text("恢复默认位置") }
                 }
+                Text("文字大小", style = MaterialTheme.typography.titleSmall)
+                Text("${"%.0f".format(textScale * 100)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(value = textScale, onValueChange = { textScale = it.coerceIn(0.7f, 1.5f) }, valueRange = 0.7f..1.5f)
+                Text("文字颜色", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        null to "自动",
+                        0xFFFFFFFFL to "白色",
+                        0xFF111111L to "黑色",
+                        0xFFFFD54FL to "金色",
+                        0xFFFFCDD2L to "浅红",
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = textColor == value,
+                            onClick = { textColor = value },
+                            label = { Text(label) },
+                        )
+                    }
+                }
                 if (previewBalance == null) Text(
                     if (balanceGloballyHidden) "全局余额已隐藏，预览使用占位文本。" else "当前未绑定账户，预览使用占位文本。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text("绑定账户并开启「显示卡面余额」后，账户信息才会显示在卡包中。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("卡片比例")
+                Text("卡片比例", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to "标准", 1f to "方形", 1.8f to "宽版").forEach { (value, label) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(label) }) } }
+                Text("比例 ${"%.2f".format(ratio)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(value = ratio, onValueChange = { ratio = it.coerceIn(1f, 2f) }, valueRange = 1f..2f)
                 Text("圆角 ${corner.toInt()} dp")
                 Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
             }

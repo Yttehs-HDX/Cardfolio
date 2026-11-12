@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +49,7 @@ fun WalletSettingsScreen(
     toggleBalances: () -> Unit,
     openAccounts: () -> Unit,
     openLibrary: () -> Unit,
+    openOrder: () -> Unit,
     rename: () -> Unit,
     openBackup: () -> Unit,
     retry: () -> Unit,
@@ -67,7 +70,12 @@ fun WalletSettingsScreen(
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             ListItem(
                 headlineContent = { Text("隐藏所有余额") },
-                supportingContent = { Text(if (hideBalances) "余额已隐藏" else "余额显示已开启") },
+                supportingContent = {
+                    Text(
+                        if (hideBalances) "余额已隐藏" else "余额显示已开启",
+                        modifier = Modifier.testTag("settings-balance-state"),
+                    )
+                },
                 leadingContent = {
                     Icon(
                         if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -83,6 +91,7 @@ fun WalletSettingsScreen(
             SettingRow("切换卡包", "Manual 与 Wealthfolio 账户", Icons.Default.People, openProfiles)
             SettingRow("账户管理", "创建、编辑与绑定账户", Icons.Default.AccountBalanceWallet, openAccounts)
             SettingRow("卡片素材库", "复用卡片或永久删除", Icons.Default.PhotoLibrary, openLibrary)
+            SettingRow("卡片排序", "拖动调整卡包内卡片顺序", Icons.Default.DragHandle, openOrder)
             SettingRow("重命名卡包", "修改当前卡包的名称", Icons.Default.Edit, rename)
             HorizontalDivider()
             SectionHeader("外观")

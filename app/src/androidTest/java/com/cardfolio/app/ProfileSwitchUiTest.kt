@@ -64,6 +64,7 @@ class ProfileSwitchUiTest {
             compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
             fun setPrivacy(hidden: Boolean) {
                 compose.openWalletMenu("设置")
+                compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
                 val toggle = compose.onNodeWithText("隐藏所有余额")
                 if (hidden) toggle.performClick() else {
                     if (compose.onAllNodesWithText("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) toggle.performClick()

@@ -49,18 +49,18 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("Sample investment · EUR").assertDoesNotExist()
             compose.onNodeWithText("Sample account · USD").performClick()
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!
                 db.remoteDao().replaceCache(connection, emptyList(), 2000, true)
             }
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("隐藏所有余额").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("余额已隐藏").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 未在本次结果中，显示缓存").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
             runBlocking { db.remoteDao().recordFailure("$id-connection", "AUTH", 2000) }
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额 · 缓存（认证失败）").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Sample account · USD").performClick()
             compose.onNodeWithText("Sample investment · EUR").performClick()
@@ -87,7 +87,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("Other account · USD").performClick()
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.openWalletMenu("设置")
             compose.onNodeWithText("账户管理").performClick()

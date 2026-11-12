@@ -41,7 +41,7 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
         db.withTransaction {
             val dao = db.financeDao()
             val bindings = RoomAccountBindingRepository(db, dao, RoomBalanceEventRepository(db, dao))
-            db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "Account").toEntity(), true, profileId)
+            db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "Account", CardKind.ACCOUNT).toEntity(), true, profileId)
             bindings.bind(profileId, entryId, accountId)
         }
         return entryId

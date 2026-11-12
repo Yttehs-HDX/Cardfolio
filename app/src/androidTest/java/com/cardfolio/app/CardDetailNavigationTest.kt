@@ -56,8 +56,9 @@ class CardDetailNavigationTest {
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
             compose.onNodeWithContentDescription("编辑").assertIsDisplayed()
             compose.onNodeWithContentDescription("绑定账户").assertIsDisplayed()
-            compose.onNodeWithText("上移").assertIsNotEnabled()
-            compose.onNodeWithText("下移").assertIsEnabled()
+            compose.onNodeWithContentDescription("编辑卡片信息").assertIsDisplayed().performClick()
+            compose.onNodeWithText("消费卡用于刷卡或展示；账户卡代表账户本身；既用于刷卡又代表账户的卡，请选择“两者都是”。").assertIsDisplayed()
+            compose.onNodeWithText("取消").performClick()
             compose.onNodeWithText("翻转").performClick()
             compose.onNodeWithText("点击翻回").assertIsDisplayed()
             restoration.emulateSavedInstanceStateRestore()
@@ -99,7 +100,7 @@ class CardDetailNavigationTest {
                 // Re-open and leave while the shared-element transition is still running.
                 repeat(5) {
                     compose.onAllNodesWithContentDescription("Synthetic detail card", substring = true).onFirst().performClick()
-                    compose.mainClock.advanceTimeBy(16)
+                    compose.mainClock.advanceTimeBy(48)
                     compose.onNodeWithContentDescription("返回卡包").performClick()
                     compose.mainClock.advanceTimeBy(16)
                 }

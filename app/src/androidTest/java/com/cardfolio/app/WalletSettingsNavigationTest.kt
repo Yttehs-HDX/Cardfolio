@@ -45,12 +45,14 @@ class WalletSettingsNavigationTest {
             compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(10000) { !vm.hideBalances.value }
             compose.openWalletMenu("设置")
+            compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
             listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
             compose.onNodeWithText("隐藏所有余额").assertIsOff().performClick()
             compose.waitUntil(10000) { vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == true } }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.openWalletMenu("设置")
-            compose.onNodeWithText("余额已隐藏").assertIsDisplayed()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("settings-balance-state", useUnmergedTree = true).assertTextEquals("余额已隐藏")
             compose.onNodeWithText("隐藏所有余额").assertIsOn().performClick()
             compose.waitUntil(10000) { !vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == false } }
             compose.onNodeWithContentDescription("返回卡包").performClick()
@@ -65,13 +67,13 @@ class WalletSettingsNavigationTest {
         compose.setContent {
             MaterialTheme {
                 WalletSettingsScreen(false, true, { actions += "back" }, { actions += "privacy" },
-                    { actions += "accounts" }, { actions += "library" }, { actions += "rename" },
+                    { actions += "accounts" }, { actions += "library" }, { actions += "order" }, { actions += "rename" },
                     { actions += "backup" }, { actions += "retry" }, appearance = appearance)
             }
         }
-        listOf("隐藏所有余额", "账户管理", "卡片素材库", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
+        listOf("隐藏所有余额", "账户管理", "卡片素材库", "卡片排序", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
             compose.onNodeWithText(it).performScrollTo().performClick()
         }
-        assertEquals(listOf("privacy", "accounts", "library", "rename", "retry", "backup"), actions)
+        assertEquals(listOf("privacy", "accounts", "library", "order", "rename", "retry", "backup"), actions)
     }
 }

@@ -133,7 +133,7 @@ internal fun aggregateCardBalance(
     if (total == null) {
         return mixedFallback(accountName, count, statuses, notes, unavailable, archived, syncedAt, dataTime, present)
     }
-    val conversionNote = "已按汇率折算" + if (rates?.stale == true) "（缓存汇率）" else ""
+    val conversionNote = "已按汇率折算"
     return CardBalance(
         accountName = accountName,
         amount = total,

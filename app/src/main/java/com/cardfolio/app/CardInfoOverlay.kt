@@ -1,5 +1,6 @@
 package com.cardfolio.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ internal fun CardInfoOverlay(
     modifier: Modifier = Modifier,
     editable: Boolean = false,
     onSettingsChange: ((CardOverlaySettings) -> Unit)? = null,
+    onAmountClick: (() -> Unit)? = null,
     testTagPrefix: String = "card-info",
 ) {
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
@@ -69,17 +71,19 @@ internal fun CardInfoOverlay(
         val containerWidth = constraints.maxWidth.toFloat()
         val containerHeight = constraints.maxHeight.toFloat()
         val textShadow = if (shadow) Shadow(Color.Black.copy(alpha = .72f), Offset(0f, 2f), 5f) else null
+        val scale = settings.textScale.coerceIn(0.7f, 1.5f)
+        val resolvedColor = settings.textColor?.let { Color(it.toInt()) } ?: textColor
         val nameStyle = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.4.sp,
             shadow = textShadow
-        )
+        ).scaled(scale)
         val amountStyle = (when {
             compact -> MaterialTheme.typography.titleSmall
             large -> MaterialTheme.typography.titleLarge
             else -> MaterialTheme.typography.titleMedium
-        }).copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = textShadow)
-        val captionStyle = MaterialTheme.typography.labelSmall.copy(shadow = textShadow)
+        }).copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = textShadow).scaled(scale)
+        val captionStyle = MaterialTheme.typography.labelSmall.copy(shadow = textShadow).scaled(scale)
         val maxContentWidth = (maxWidth - inset * 2).coerceAtLeast(0.dp)
         val change = onSettingsChange
 
@@ -96,7 +100,7 @@ internal fun CardInfoOverlay(
             ) {
                 Text(
                     text = accountName + if (archived) " · 已归档" else "",
-                    color = textColor.copy(alpha = .92f),
+                    color = resolvedColor.copy(alpha = .92f),
                     style = nameStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -114,12 +118,13 @@ internal fun CardInfoOverlay(
                 insetPx = insetPx,
                 editable = editable,
                 onMove = { x, y -> change?.invoke(settings.copy(amountX = x, amountY = y)) },
+                onClick = onAmountClick,
                 testTag = "$testTagPrefix-amount"
             ) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = amountText,
-                        color = textColor,
+                        color = resolvedColor,
                         style = amountStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -128,7 +133,7 @@ internal fun CardInfoOverlay(
                     if (statusText != null) {
                         Text(
                             text = statusText,
-                            color = textColor.copy(alpha = .78f),
+                            color = resolvedColor.copy(alpha = .78f),
                             style = captionStyle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -138,7 +143,7 @@ internal fun CardInfoOverlay(
                     if (noteText != null) {
                         Text(
                             text = noteText,
-                            color = textColor.copy(alpha = .78f),
+                            color = resolvedColor.copy(alpha = .78f),
                             style = captionStyle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -160,6 +165,7 @@ private fun PositionedCardLabel(
     insetPx: Float,
     editable: Boolean,
     onMove: (Float, Float) -> Unit,
+    onClick: (() -> Unit)? = null,
     testTag: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -190,6 +196,12 @@ private fun PositionedCardLabel(
                 )
             }
             .then(drag)
+            .then(
+                if (onClick != null) Modifier.clickable(
+                    onClickLabel = "切换余额显示",
+                    onClick = onClick,
+                ) else Modifier
+            )
             .testTag(testTag)
     ) {
         Column(content = content)
@@ -219,3 +231,6 @@ private fun Modifier.cardLabelDrag(onDrag: (Float, Float) -> Unit): Modifier = p
         }
     }
 }
+
+private fun androidx.compose.ui.text.TextStyle.scaled(scale: Float) =
+    if (fontSize.value.isFinite()) copy(fontSize = (fontSize.value * scale).sp) else this

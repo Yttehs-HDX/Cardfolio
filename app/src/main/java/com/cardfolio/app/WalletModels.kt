@@ -9,10 +9,14 @@ data class CardOverlaySettings(
     val accountNameX: Float = 0f,
     val accountNameY: Float = 1f,
     val amountX: Float = 1f,
-    val amountY: Float = 1f
+    val amountY: Float = 1f,
+    val textScale: Float = 1f,
+    val textColor: Long? = null,
 ) {
     fun isValid(): Boolean = listOf(accountNameX, accountNameY, amountX, amountY)
-        .all { it.isFinite() && it in 0f..1f }
+        .all { it.isFinite() && it in 0f..1f } &&
+        textScale.isFinite() && textScale in 0.7f..1.5f &&
+        (textColor == null || textColor in 0..0xFFFFFFFFL)
 }
 
 /** A blank [imagePath] means the card renders with the built-in preset face. */
@@ -27,6 +31,14 @@ data class CardFace(
     val offsetY: Float = 0f,
     val overlay: CardOverlaySettings = CardOverlaySettings()
 )
-data class WalletEntry(val id: String, val faceId: String, val name: String, val description: String, val category: String)
+data class WalletEntry(
+    val id: String,
+    val faceId: String,
+    val name: String,
+    val description: String,
+    val category: String,
+    val cardKind: CardKind = CardKind.PAYMENT,
+    val network: String? = null,
+)
 data class Profile(val id: String, val name: String, val layout: String = "Stack", val sourceType: ProfileSource = ProfileSource.MANUAL)
 data class DisplayCard(val entry: WalletEntry, val face: CardFace, val showBalance: Boolean = false, val displayCurrency: String? = null)

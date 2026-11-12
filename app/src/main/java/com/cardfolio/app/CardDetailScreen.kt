@@ -1,10 +1,13 @@
 package com.cardfolio.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -28,10 +31,8 @@ fun CardDetailScreen(
     onToggleBalances: () -> Unit,
     onBack: () -> Unit,
     onBind: () -> Unit,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMove: (Int) -> Unit,
     onEdit: () -> Unit,
+    onEditMetadata: () -> Unit,
     onRemove: () -> Unit
 ) {
     var flipped by remember(card?.entry?.id) { mutableStateOf(false) }
@@ -56,13 +57,28 @@ fun CardDetailScreen(
                 Text(card.entry.name, style = MaterialTheme.typography.headlineSmall)
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)
+                val network = card.entry.network?.takeIf { card.entry.cardKind.acceptsNetwork }
+                val metadataSummary = if (card.entry.cardKind.acceptsNetwork) {
+                    "${card.entry.cardKind.label} · ${network ?: "未填写卡组织"}"
+                } else card.entry.cardKind.label
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                ) {
+                    ListItem(
+                        headlineContent = { Text("卡片信息") },
+                        supportingContent = { Text(metadataSummary) },
+                        leadingContent = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+                        modifier = Modifier.clickable(onClick = onEditMetadata).semantics { contentDescription = "编辑卡片信息" },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
                 DetailActionRow(
                     first = { modifier -> FilledTonalButton(onClick = onEdit, modifier = modifier.semantics { contentDescription = "编辑" }) { Text("编辑") } },
                     second = { modifier -> FilledTonalButton(onClick = onBind, modifier = modifier.semantics { contentDescription = "绑定账户" }) { Text("绑定账户") } },
-                )
-                DetailActionRow(
-                    first = { modifier -> OutlinedButton(onClick = { onMove(-1) }, enabled = canMoveUp, modifier = modifier) { Text("上移") } },
-                    second = { modifier -> OutlinedButton(onClick = { onMove(1) }, enabled = canMoveDown, modifier = modifier) { Text("下移") } },
                 )
                 TextButton(onClick = onRemove, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("从卡包移除") }
             }

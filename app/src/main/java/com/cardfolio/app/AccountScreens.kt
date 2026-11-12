@@ -5,6 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -69,11 +76,22 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
             )
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
-                when (page) {
-                    AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
-                    is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
-                        else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
-                    is AccountPage.Edit -> AccountEditor(state.draft, state.saving, page.id == null, vm::changeDraft)
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInHorizontally(tween(260)) { it / 8 }) togetherWith
+                            (fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { -it / 8 })
+                    },
+                    label = "account-page",
+                ) { target ->
+                    Box(Modifier.fillMaxSize()) {
+                        when (target) {
+                            AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
+                            is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                                else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
+                            is AccountPage.Edit -> AccountEditor(state.draft, state.saving, target.id == null, vm::changeDraft)
+                        }
+                    }
                 }
                 if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
@@ -237,7 +255,7 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
         ) {
             AccountAction("余额与历史", "快照、收入、支出和调整", Icons.AutoMirrored.Filled.ReceiptLong, !saving, openLedger)
             HorizontalDivider()
-            AccountAction("添加账户卡", "把账户做成一张卡面", Icons.Default.AddCard, !saving && !account.archived, createCard)
+            AccountAction("添加账户卡", "一个账户可以有多张卡面", Icons.Default.AddCard, !saving && !account.archived, createCard)
             HorizontalDivider()
             AccountAction("编辑", "修改名称、类别、币种或备注", Icons.Default.Edit, !saving, edit)
             HorizontalDivider()

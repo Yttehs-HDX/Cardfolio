@@ -16,6 +16,7 @@ import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,8 @@ class MigrationTest {
                 assertEquals(1f, it.face.zoom, 0f)
                 assertEquals(0f, it.face.offsetX, 0f)
                 assertEquals(0f, it.face.offsetY, 0f)
+                assertEquals(CardKind.PAYMENT, CardKind.fromStorage(it.entry.cardKind))
+                assertNull(it.entry.network)
             }
             assertEquals(ProfileSource.MANUAL.name, db.walletDao().profile("default").first()!!.sourceType)
         } finally { db.close(); context.deleteDatabase(name) }

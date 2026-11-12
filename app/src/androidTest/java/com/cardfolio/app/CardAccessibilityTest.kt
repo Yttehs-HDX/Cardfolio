@@ -22,15 +22,13 @@ import org.junit.Test
 class CardAccessibilityTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun announcesStateAndExposesReorderWithoutDrag() {
+    @Test fun announcesStateAndOpensDetail() {
         val card = DisplayCard(WalletEntry("id", "face", "交通卡", "", "交通"), CardFace("face", "/missing"), showBalance = true)
-        val actions = mutableListOf<String>()
         var opened = false
         compose.setContent {
             val toggle = { opened = true }
             Box(Modifier.size(100.dp).testTag("card").clickable(onClick = toggle)
-                .cardAccessibility(card, "工作", 1, true, true, true, toggle,
-                    { actions += "move:$it" }, { actions += "edge:$it" }))
+                .cardAccessibility(card, "工作", 1, true, toggle))
         }
         val node = compose.onNodeWithTag("card")
         node.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("交通卡，交通，卡包 工作，关联账户 1 个")))
@@ -38,27 +36,20 @@ class CardAccessibilityTest {
         assertEquals("查看卡片详情", node.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         node.performClick()
         compose.runOnIdle { org.junit.Assert.assertTrue(opened) }
-        val entries = node.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        compose.runOnIdle { listOf("上移", "下移", "移至开头", "移至末尾").forEach { label -> entries.single { it.label == label }.action() } }
-        assertEquals(listOf("move:-1", "move:1", "edge:true", "edge:false"), actions)
     }
 
     @Test fun boundariesAndUnknownBindingsAreRepresentedHonestly() {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
-            Box(Modifier.size(100.dp).testTag("card").cardAccessibility(card, "个人", null, false,
-                false, true, {}, {}, {}))
+            Box(Modifier.size(100.dp).testTag("card").cardAccessibility(card, "个人", null, false, {}))
         }
-        val node = compose.onNodeWithTag("card")
-        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未分类，卡包 个人，关联账户数量暂不可用")))
-        val entries = node.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(setOf("下移", "移至末尾"), entries.map { it.label }.toSet())
+        compose.onNodeWithTag("card")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未分类，卡包 个人，关联账户数量暂不可用")))
     }
     @Test fun expandedCardKeepsAccessibleFlipButton() {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
-            CardFaceView(card, Modifier.clickable {}.cardAccessibility(card, "个人", 0, true,
-                false, false, {}, {}, {}), expanded = true, decorativeFace = true)
+            CardFaceView(card, Modifier.clickable {}.cardAccessibility(card, "个人", 0, true, {}), expanded = true, decorativeFace = true)
         }
         compose.onNodeWithText("翻转").assertHasClickAction().performClick()
         compose.onNodeWithText("点击翻回").assertIsDisplayed().assertHasClickAction()

@@ -50,13 +50,9 @@ class WealthfolioBalanceProvider(
             val minor = value.setScale(digits, RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact()
             Money.fromMinorUnits(minor, currency)
         }.getOrNull()
-        val cacheStatus = when {
-            connection.lastFailure == "AUTH" -> "缓存（认证失败）"
-            connection.lastFailure != null -> "缓存（刷新失败）"
-            stale -> "未在本次结果中，显示缓存"
-            else -> "缓存"
-        }
-        val label = listOfNotNull(valueType, cacheStatus).joinToString(" · ").ifEmpty { null }
+        // Cache/debug state stays on the connection screen; card faces show only the
+        // value type the user understands.
+        val label = valueType
         val note = if (connection.authMode != "REST" && type in setOf("SECURITIES", "CRYPTOCURRENCY") && value != null) {
             "资产市值暂不支持"
         } else null

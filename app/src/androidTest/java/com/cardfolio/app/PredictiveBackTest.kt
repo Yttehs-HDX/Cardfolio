@@ -40,6 +40,19 @@ class PredictiveBackTest {
         compose.runOnIdle { assertEquals(0, covered); assertEquals(1, top) }
     }
 
+    @Test fun coveredLayerDoesNotSwallowTheActiveLayerBelow() {
+        var backs = 0
+        compose.setContent {
+            MaterialTheme {
+                PredictiveBackLayer(onBack = { backs++; true }) { Text("active") }
+                PredictiveBackLayer(onBack = { backs += 100; true }, active = false) { Text("covered") }
+            }
+        }
+        compose.onNodeWithText("active").assertExists()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { assertEquals(1, backs) }
+    }
+
     @Test fun disabledPredictiveBackIsSwallowed() {
         var backs = 0
         compose.setContent { MaterialTheme { PredictiveBackLayer(onBack = { backs++; true }, predictive = false) { Text("busy") } } }

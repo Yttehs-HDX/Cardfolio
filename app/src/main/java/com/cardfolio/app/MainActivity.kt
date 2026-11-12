@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.DataOutputStream
 import java.io.OutputStream
@@ -170,13 +172,31 @@ internal fun editFingerprint(card: DisplayCard): String {
     val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage
     val accountActive = accountPage && !backupPage && !editorActive
     val backupActive = backupPage && !editorActive
-    // Consume predictive progress without driving the page transition. Seeking a
-    // SeekableTransitionState here races the enter animation and shared-element
-    // transition and can leave the card detail page stuck; the normal exit
-    // animation starts once the back gesture commits.
+    val detailTransition = remember { SeekableTransitionState<String?>(selected) }
+    val detailPageTransition = rememberTransition(detailTransition, label = "card page")
+    LaunchedEffect(selected) {
+        if (detailTransition.targetState != selected) detailTransition.animateTo(selected)
+    }
+    val backScope = rememberCoroutineScope()
+    val detailSettled = detailTransition.currentState == selected && detailTransition.targetState == selected
+    // Only scrub once the enter/shared-element transition has settled. Seeking
+    // while it is running races the shared element set-up and can leave the card
+    // detail page stuck; an early gesture falls back to the ordinary exit.
     PredictiveBackHandler(enabled = selected != null && !overlayOpen) { events ->
-        events.collect { }
-        selected = null
+        val id = selected ?: return@PredictiveBackHandler
+        if (!detailSettled) {
+            events.collect { }
+            selected = null
+            return@PredictiveBackHandler
+        }
+        try {
+            events.collect { detailTransition.seekTo(it.progress, targetState = null) }
+            selected = null
+            detailTransition.snapTo(null)
+        } catch (cancellation: CancellationException) {
+            backScope.launch { detailTransition.animateTo(id) }
+            throw cancellation
+        }
     }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
@@ -191,8 +211,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
             SharedTransitionLayout {
-                AnimatedContent(
-                    targetState = selected,
+                detailPageTransition.AnimatedContent(
                     transitionSpec = { fadeIn(tween(durationMillis = 90, delayMillis = 50)) togetherWith fadeOut(tween(70)) },
                     contentKey = { it == null }
                 ) { pageId ->
@@ -318,8 +337,8 @@ internal fun editFingerprint(card: DisplayCard): String {
             exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
         ) {
             Box(Modifier.fillMaxSize().then(if (accountActive) Modifier else Modifier.inactiveLayer())) {
-                if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances)
-                else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId)
+                if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances, active = accountActive)
+                else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId, active = accountActive)
             }
         }
         AnimatedVisibility(
@@ -559,7 +578,7 @@ private fun LibraryThumbnail(card: DisplayCard) {
         return true
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
-    PredictiveBackLayer(onBack = { requestCancel() }) {
+    PredictiveBackLayer(onBack = { requestCancel() }, predictive = !isSaving) {
         Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
             if (isSaving) return@TextButton
             localSaving = true

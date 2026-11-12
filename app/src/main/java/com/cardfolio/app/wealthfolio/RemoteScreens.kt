@@ -1,6 +1,5 @@
 package com.cardfolio.app.wealthfolio
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +34,7 @@ import com.cardfolio.app.WalletViewModel
 private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun RemoteSetupScreen(back: () -> Unit, complete: (String) -> Unit, vm: RemoteViewModel = viewModel()) {
+@Composable fun RemoteSetupScreen(back: () -> Unit, complete: (String) -> Unit, active: Boolean = true, vm: RemoteViewModel = viewModel()) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var remoteProfileId by rememberSaveable { mutableStateOf("") }
@@ -51,8 +50,8 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     val selectedRestProfile = restProfiles.firstOrNull { it.id == selectedProfileId }
     val createdProfile by vm.createdProfile.collectAsStateWithLifecycle()
     LaunchedEffect(createdProfile) { createdProfile?.let { id -> token = ""; password = ""; proof = ""; vm.clearRestProfiles(); complete(id); vm.consumeCreatedProfile() } }
-    BackHandler { if (!busy) back() }
-    Scaffold(topBar = {
+    val screen: @Composable () -> Unit = {
+        Scaffold(topBar = {
         TopAppBar(
             title = { Text("添加 Wealthfolio") },
             navigationIcon = { IconButton(onClick = back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
@@ -83,11 +82,17 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
             }) { Text(if (busy) "正在连接…" else "测试连接并保存") }
         }
     }
+    }
+    PredictiveBackLayer(
+        onBack = { if (busy) false else { back(); true } },
+        active = active,
+        predictive = !busy,
+    ) { screen() }
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("连接失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun RemoteAccountsScreen(profileId: String, back: () -> Unit, hideBalances: Boolean, vm: RemoteViewModel = viewModel(key = "remote:$profileId")) {
+@Composable fun RemoteAccountsScreen(profileId: String, back: () -> Unit, hideBalances: Boolean, active: Boolean = true, vm: RemoteViewModel = viewModel(key = "remote:$profileId")) {
     val connection by remember(profileId) { vm.connection(profileId) }.collectAsStateWithLifecycle(initialValue = null)
     val accounts by remember(profileId) { vm.accounts(profileId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val connections by remember(profileId) { vm.connections(profileId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -250,11 +255,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
             }
         }
     }
-    if (canLeave) PredictiveBackLayer(onBack = { back(); true }) { screen() }
-    else {
-        BackHandler { }
-        screen()
-    }
+    PredictiveBackLayer(onBack = { back(); true }, active = active, predictive = canLeave) { screen() }
     if (chooseProfile) AlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text("选择远程 Profile") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("REST Profile 在解锁时验证身份；MCP 不回显身份。切换后使用各自的缓存和卡面绑定。")

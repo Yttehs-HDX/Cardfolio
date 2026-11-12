@@ -1,17 +1,15 @@
 package com.cardfolio.app
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,58 +47,89 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: String, vm: AccountViewModel = viewModel(key = "account:$profileId", factory = ProfileViewModelFactory(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application, profileId))) {
+fun AccountScreen(
+    onBack: () -> Unit,
+    hideBalances: Boolean = false,
+    profileId: String,
+    active: Boolean = true,
+    vm: AccountViewModel = viewModel(key = "account:$profileId", factory = ProfileViewModelFactory(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application, profileId)),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     var ledgerId by rememberSaveable { mutableStateOf<String?>(null) }
     val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
-    if (ledgerId != null && ledgerAccount != null) { LedgerScreen(ledgerAccount, onBack = { ledgerId = null }, hideBalances = hideBalances, profileId = profileId); return }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    fun back() {
-        if (state.saving) return
-        if (state.page is AccountPage.Edit && state.draft != state.initialDraft) confirmDiscard = true
-        else if (!vm.back()) onBack()
+    fun back(): Boolean {
+        if (state.saving) return false
+        if (state.page is AccountPage.Edit && state.draft != state.initialDraft) { confirmDiscard = true; return false }
+        if (vm.back()) return true
+        onBack()
+        return true
     }
     val page = state.page
-    val selected = (page as? AccountPage.Detail)?.let { detail -> state.items.firstOrNull { it.account.id == detail.id } }
-    val rootBack = state.page == AccountPage.ListPage && !state.saving
-    val screen: @Composable () -> Unit = {
-        Scaffold(topBar = {
-            TopAppBar(
-                title = { Text(when (page) { AccountPage.ListPage -> "账户"; is AccountPage.Detail -> "账户详情"; is AccountPage.Edit -> if (page.id == null) "新建账户" else "编辑账户" }) },
-                navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
-                actions = {
-                    if (page == AccountPage.ListPage) IconButton(onClick = vm::create, enabled = !state.saving) { Icon(Icons.Default.Add, "新建账户") }
-                    if (page is AccountPage.Edit) TextButton(onClick = vm::save, enabled = !state.saving) { Text("保存") }
-                }
-            )
-        }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                AnimatedContent(
-                    targetState = page,
-                    transitionSpec = {
-                        (fadeIn(tween(180)) + slideInHorizontally(tween(260)) { it / 8 }) togetherWith
-                            (fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { -it / 8 })
-                    },
-                    label = "account-page",
-                ) { target ->
-                    Box(Modifier.fillMaxSize()) {
-                        when (target) {
-                            AccountPage.ListPage -> AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
-                            is AccountPage.Detail -> if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
-                                else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
-                            is AccountPage.Edit -> AccountEditor(state.draft, state.saving, target.id == null, vm::changeDraft)
-                        }
-                    }
-                }
-                if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+    val detailId = when (page) {
+        is AccountPage.Detail -> page.id
+        is AccountPage.Edit -> page.id
+        AccountPage.ListPage -> null
+    }
+    // Keep the leaving page composed while its exit animation runs.
+    var retainedDetailId by remember { mutableStateOf<String?>(null) }
+    var retainedEdit by remember { mutableStateOf<AccountPage.Edit?>(null) }
+    var retainedLedger by remember { mutableStateOf<FinancialAccount?>(null) }
+    SideEffect {
+        if (detailId != null) retainedDetailId = detailId
+        if (page is AccountPage.Edit) retainedEdit = page
+        if (ledgerAccount != null) retainedLedger = ledgerAccount
+    }
+    val shownDetailId = detailId ?: retainedDetailId
+    val editingPage = (page as? AccountPage.Edit) ?: retainedEdit
+    val shownLedger = ledgerAccount ?: retainedLedger
+    val selected = shownDetailId?.let { id -> state.items.firstOrNull { it.account.id == id } }
+    val ledgerOpen = ledgerId != null && ledgerAccount != null
+    val pageEnter = fadeIn(tween(180)) + slideInHorizontally(tween(260)) { it / 8 }
+    val pageExit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 8 }
+    Box(Modifier.fillMaxSize()) {
+        PredictiveBackLayer(
+            onBack = ::back,
+            active = active && !ledgerOpen && page == AccountPage.ListPage,
+            predictive = !state.saving,
+        ) {
+            AccountPageScaffold("账户", state.saving, { back() }, onCreate = vm::create) {
+                AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
             }
         }
-    }
-    if (rootBack) PredictiveBackLayer(onBack = { onBack(); true }) { screen() }
-    else {
-        BackHandler { back() }
-        screen()
+        AnimatedVisibility(visible = detailId != null, enter = pageEnter, exit = pageExit) {
+            PredictiveBackLayer(
+                onBack = ::back,
+                active = active && !ledgerOpen && page is AccountPage.Detail,
+                predictive = !state.saving,
+            ) {
+                AccountPageScaffold("账户详情", state.saving, { back() }) {
+                    if (selected != null) AccountDetail(selected, state.boundNames[selected.account.id].orEmpty(), state.saving, hideBalances, { vm.edit(selected.account.id) }, { ledgerId = selected.account.id }, { vm.createAccountCard(selected.account.id) }, { confirmation = if (selected.account.archived) "restore" else "archive" }, { confirmation = "delete" })
+                    else if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Text("账户不存在或已删除", Modifier.align(Alignment.Center))
+                }
+            }
+        }
+        AnimatedVisibility(visible = page is AccountPage.Edit, enter = pageEnter, exit = pageExit) {
+            val editing = editingPage
+            if (editing != null) {
+                PredictiveBackLayer(
+                    onBack = ::back,
+                    active = active && !ledgerOpen && page is AccountPage.Edit,
+                    predictive = !state.saving,
+                ) {
+                    AccountPageScaffold(if (editing.id == null) "新建账户" else "编辑账户", state.saving, { back() }, onSave = vm::save) {
+                        AccountEditor(state.draft, state.saving, editing.id == null, vm::changeDraft)
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = ledgerOpen, enter = pageEnter, exit = pageExit) {
+            val account = shownLedger
+            if (account != null) {
+                LedgerScreen(account, onBack = { ledgerId = null }, hideBalances = hideBalances, profileId = profileId, active = active && ledgerOpen)
+            }
+        }
     }
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未保存的更改？") },
@@ -120,6 +149,33 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
     }
     state.error?.let { error ->
         AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(error) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }, dismissButton = if (state.page == AccountPage.ListPage) ({ TextButton(onClick = vm::retry) { Text("重试") } }) else null)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountPageScaffold(
+    title: String,
+    saving: Boolean,
+    onBack: () -> Unit,
+    onCreate: (() -> Unit)? = null,
+    onSave: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(title) },
+            navigationIcon = { IconButton(onClick = onBack, enabled = !saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            actions = {
+                if (onCreate != null) IconButton(onClick = onCreate, enabled = !saving) { Icon(Icons.Default.Add, "新建账户") }
+                if (onSave != null) TextButton(onClick = onSave, enabled = !saving) { Text("保存") }
+            },
+        )
+    }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            content()
+            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        }
     }
 }
 

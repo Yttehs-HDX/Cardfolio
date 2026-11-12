@@ -45,7 +45,9 @@ internal fun PredictiveBackLayer(
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    if (!active || !predictive) BackHandler { }
+    // A covered layer stays composed while a layer above it is on top; it must not
+    // register a fallback that could swallow the gesture during that layer's exit.
+    if (active && !predictive) BackHandler { }
     PredictiveBackHandler(enabled = active && predictive) { events ->
         try {
             events.collect { progress.snapTo(it.progress) }

@@ -1,6 +1,14 @@
 package com.cardfolio.app
 
 import android.app.Application
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,27 +41,36 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     var remoteSetup by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     val current = selection.current
-    if (backupOpen) {
-        val backup: BackupViewModel = viewModel()
-        val backupState by backup.state.collectAsStateWithLifecycle()
-        BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport) { backup.closeScreen(); backupOpen = false }
-    } else if (remoteSetup) {
-        com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) })
-    } else if (current == null || busy) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    } else key(current.id) {
-        if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
-            val app = LocalContext.current.applicationContext as Application
-            val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
-            WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
-            if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
-        } else {
-            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(current.name, style = MaterialTheme.typography.headlineSmall)
-                Text("${current.sourceType} 暂未支持连接")
-                Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
+    val overlayOpen = backupOpen || remoteSetup
+    val layerEnter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 }
+    val layerExit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
+            if (current == null || busy) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else key(current.id) {
+                if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
+                    val app = LocalContext.current.applicationContext as Application
+                    val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
+                    WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
+                    if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
+                } else {
+                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(current.name, style = MaterialTheme.typography.headlineSmall)
+                        Text("${current.sourceType} 暂未支持连接")
+                        Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
+                    }
+                    if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
+                }
             }
-            if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
+        }
+        AnimatedVisibility(visible = backupOpen, enter = layerEnter, exit = layerExit) {
+            val backup: BackupViewModel = viewModel()
+            val backupState by backup.state.collectAsStateWithLifecycle()
+            BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, handleBack = backupOpen) { backup.closeScreen(); backupOpen = false }
+        }
+        AnimatedVisibility(visible = remoteSetup, enter = layerEnter, exit = layerExit) {
+            com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) }, active = remoteSetup)
         }
     }
     error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }

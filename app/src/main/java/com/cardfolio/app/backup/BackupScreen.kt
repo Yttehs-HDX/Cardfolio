@@ -1,7 +1,6 @@
 package com.cardfolio.app.backup
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -19,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.cardfolio.app.PredictiveBackLayer
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -60,8 +60,8 @@ internal fun BackupScreen(
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) openImport(uri)
     }
-    if (handleBack) BackHandler { if (!state.busy) close() }
-    Scaffold(topBar = {
+    val screen: @Composable () -> Unit = {
+        Scaffold(topBar = {
         TopAppBar(title = { Text("备份与恢复") }, navigationIcon = {
             IconButton(enabled = !state.busy, onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
         })
@@ -205,6 +205,15 @@ internal fun BackupScreen(
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    }
+    if (handleBack) {
+        PredictiveBackLayer(
+            onBack = { if (state.busy) false else { close(); true } },
+            predictive = !state.busy,
+        ) { screen() }
+    } else {
+        screen()
     }
     if (confirmExport) AlertDialog(
         onDismissRequest = { confirmExport = false },

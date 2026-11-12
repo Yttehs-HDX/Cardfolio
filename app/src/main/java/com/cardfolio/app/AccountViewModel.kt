@@ -34,6 +34,44 @@ data class AccountDraft(
     val addCard: Boolean = false
 )
 
+internal fun restoreAccountDraft(savedState: SavedStateHandle, prefix: String): AccountDraft? {
+    val name = savedState.get<String>("${prefix}_name") ?: return null
+    val category = savedState.get<String>("${prefix}_category")
+        ?.let { runCatching { AccountCategory.valueOf(it) }.getOrNull() } ?: AccountCategory.BANK
+    val kind = savedState.get<String>("${prefix}_kind")
+        ?.let { runCatching { AccountKind.valueOf(it) }.getOrNull() } ?: AccountKind.ASSET
+    return AccountDraft(
+        name = name,
+        category = category,
+        kind = kind,
+        currency = savedState.get<String>("${prefix}_currency") ?: "",
+        note = savedState.get<String>("${prefix}_note") ?: "",
+        addCard = savedState.get<Boolean>("${prefix}_addCard") ?: false,
+    )
+}
+
+internal fun persistAccountDraft(savedState: SavedStateHandle, prefix: String, draft: AccountDraft) {
+    savedState["${prefix}_name"] = draft.name
+    savedState["${prefix}_category"] = draft.category.name
+    savedState["${prefix}_kind"] = draft.kind.name
+    savedState["${prefix}_currency"] = draft.currency
+    savedState["${prefix}_note"] = draft.note
+    savedState["${prefix}_addCard"] = draft.addCard
+}
+
+internal fun encodeAccountPage(page: AccountPage): String = when (page) {
+    AccountPage.ListPage -> "list"
+    is AccountPage.Detail -> "detail:${page.id}"
+    is AccountPage.Edit -> "edit:${page.id.orEmpty()}"
+}
+
+internal fun decodeAccountPage(value: String?): AccountPage = when {
+    value == null || value == "list" -> AccountPage.ListPage
+    value.startsWith("detail:") -> AccountPage.Detail(value.removePrefix("detail:"))
+    value.startsWith("edit:") -> AccountPage.Edit(value.removePrefix("edit:").ifEmpty { null })
+    else -> AccountPage.ListPage
+}
+
 data class AccountItem(val account: FinancialAccount, val balance: Money?, val balanceError: String? = null)
 data class AccountUiState(
     val loading: Boolean = true,
@@ -163,58 +201,20 @@ class AccountViewModel(
     }
 
     private fun restoreState(): AccountUiState {
-        val draft = restoreDraft(KEY_DRAFT) ?: AccountDraft()
+        val draft = restoreAccountDraft(savedState, KEY_DRAFT) ?: AccountDraft()
         return AccountUiState(
-            page = decodePage(savedState.get<String>(KEY_PAGE)),
+            page = decodeAccountPage(savedState.get<String>(KEY_PAGE)),
             draft = draft,
-            initialDraft = restoreDraft(KEY_INITIAL) ?: draft,
+            initialDraft = restoreAccountDraft(savedState, KEY_INITIAL) ?: draft,
             showArchived = savedState.get<Boolean>(KEY_SHOW_ARCHIVED) ?: false,
         )
     }
 
-    private fun restoreDraft(prefix: String): AccountDraft? {
-        val name = savedState.get<String>("${prefix}_name") ?: return null
-        val category = savedState.get<String>("${prefix}_category")
-            ?.let { runCatching { AccountCategory.valueOf(it) }.getOrNull() } ?: AccountCategory.BANK
-        val kind = savedState.get<String>("${prefix}_kind")
-            ?.let { runCatching { AccountKind.valueOf(it) }.getOrNull() } ?: AccountKind.ASSET
-        return AccountDraft(
-            name = name,
-            category = category,
-            kind = kind,
-            currency = savedState.get<String>("${prefix}_currency") ?: "",
-            note = savedState.get<String>("${prefix}_note") ?: "",
-            addCard = savedState.get<Boolean>("${prefix}_addCard") ?: false,
-        )
-    }
-
     private fun persistState(state: AccountUiState) {
-        savedState[KEY_PAGE] = encodePage(state.page)
+        savedState[KEY_PAGE] = encodeAccountPage(state.page)
         savedState[KEY_SHOW_ARCHIVED] = state.showArchived
-        persistDraft(KEY_DRAFT, state.draft)
-        persistDraft(KEY_INITIAL, state.initialDraft)
-    }
-
-    private fun persistDraft(prefix: String, draft: AccountDraft) {
-        savedState["${prefix}_name"] = draft.name
-        savedState["${prefix}_category"] = draft.category.name
-        savedState["${prefix}_kind"] = draft.kind.name
-        savedState["${prefix}_currency"] = draft.currency
-        savedState["${prefix}_note"] = draft.note
-        savedState["${prefix}_addCard"] = draft.addCard
-    }
-
-    private fun encodePage(page: AccountPage): String = when (page) {
-        AccountPage.ListPage -> "list"
-        is AccountPage.Detail -> "detail:${page.id}"
-        is AccountPage.Edit -> "edit:${page.id.orEmpty()}"
-    }
-
-    private fun decodePage(value: String?): AccountPage = when {
-        value == null || value == "list" -> AccountPage.ListPage
-        value.startsWith("detail:") -> AccountPage.Detail(value.removePrefix("detail:"))
-        value.startsWith("edit:") -> AccountPage.Edit(value.removePrefix("edit:").ifEmpty { null })
-        else -> AccountPage.ListPage
+        persistAccountDraft(savedState, KEY_DRAFT, state.draft)
+        persistAccountDraft(savedState, KEY_INITIAL, state.initialDraft)
     }
 
     private companion object {

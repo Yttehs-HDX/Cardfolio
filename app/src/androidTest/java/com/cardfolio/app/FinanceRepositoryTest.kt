@@ -16,7 +16,10 @@ import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -487,6 +490,24 @@ class FinanceRepositoryTest {
         assertNull(db.financeDao().account("p", account.id))
         assertTrue(db.financeDao().snapshots(account.id).isEmpty())
         assertTrue(db.financeDao().bindings("p", account.id).isEmpty())
+    }
+
+    @Test fun concurrentWritesStayProfileScoped() = runBlocking {
+        createProfile("a"); createProfile("b")
+        val accountA = createAccount("a", "A")
+        val accountB = createAccount("b", "B")
+        coroutineScope {
+            repeat(25) { index ->
+                launch(Dispatchers.IO) {
+                    events.addTransaction("a", accountA.id, day(index.toLong()), Money.parse("1.00", "USD"), TransactionKind.ADJUSTMENT)
+                    events.addTransaction("b", accountB.id, day(index.toLong()), Money.parse("2.00", "USD"), TransactionKind.ADJUSTMENT)
+                }
+            }
+        }
+        assertEquals(Money.parse("25.00", "USD"), events.balance("a", accountA.id, day(100)))
+        assertEquals(Money.parse("50.00", "USD"), events.balance("b", accountB.id, day(100)))
+        assertEquals(25, events.observeTransactions("a", accountA.id).first().size)
+        assertEquals(25, events.observeTransactions("b", accountB.id).first().size)
     }
 
     private fun openDatabase(): WalletDatabase =

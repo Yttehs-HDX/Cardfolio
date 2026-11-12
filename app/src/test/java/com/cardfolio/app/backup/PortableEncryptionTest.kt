@@ -2,6 +2,7 @@ package com.cardfolio.app.backup
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,6 +66,26 @@ class PortableEncryptionTest {
             failed = true
         }
         assertTrue(failed)
+    }
+
+    @Test
+    fun encryptedContainerStillValidatesAfterDecryption() = runBlocking {
+        val plain = temp("plain-archive").also { it.delete() }
+        val ciphertext = temp("encrypted-archive")
+        val decrypted = temp("decrypted-archive")
+        val names = listOf("cards", "profiles", "accounts", "ledger", "bindings", "remote", "preferences")
+        val sources: List<PortableContainer.EntrySource> = names.map { name: String ->
+            val bytes = """{"$name":[]}""".toByteArray()
+            PortableContainer.EntrySource("cardfolio-backup/data/$name.json") { bytes.inputStream() }
+        }
+        PortableContainer.write(plain, "test", 1_000, 10, emptyMap<String, Int>(), sources)
+
+        PortableEncryption.encrypt(plain, ciphertext, password)
+        PortableEncryption.decrypt(ciphertext, decrypted, password)
+
+        val manifest = PortableContainer.validate(decrypted)
+        assertEquals(10, manifest.schemaVersion)
+        assertEquals(plain.readBytes().size, decrypted.readBytes().size)
     }
 
     @Test

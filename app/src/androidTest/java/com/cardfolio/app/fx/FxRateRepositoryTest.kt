@@ -57,6 +57,28 @@ class FxRateRepositoryTest {
         }
     }
 
+    @Test fun retriesAfterFailureAndLoadsFreshRates() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "fx-${UUID.randomUUID()}.preferences_pb")
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { file }
+        try {
+            val source = Source(failure = true)
+            val repository = FxRateRepository(settings, source) { 1_000L }
+            repository.refreshIfNeeded()
+            assertNull(repository.rates.value)
+
+            source.failure = false
+            repository.refreshIfNeeded()
+            assertNotNull(repository.rates.value)
+            assertFalse(repository.rates.value!!.stale)
+            assertEquals(BigDecimal("7.5"), repository.rates.value?.perEur?.get("CNY"))
+            assertEquals(2, source.calls)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
     @Test fun noCacheAndNoNetworkLeavesRatesUnavailable() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "fx-${UUID.randomUUID()}.preferences_pb")

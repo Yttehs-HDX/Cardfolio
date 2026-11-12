@@ -1,0 +1,28 @@
+2026-11-12 targeted verification
+
+JVM unit tests:
+  :app:testDebugUnitTest :app:testSandboxUnitTest
+  BUILD SUCCESSFUL
+  testDebugUnitTest:     tests=138 skipped=0 failures=0 errors=0
+  testSandboxUnitTest:   tests=138 skipped=0 failures=0 errors=0
+
+Emulator: Medium_Phone, Android 37, hardware ranchu, freshly wiped before install.
+Sandbox APKs installed with tools/testing/install-sandbox.sh emulator-5554.
+
+Instrumentation:
+  adb -s emulator-5554 shell am instrument -w \
+    -e class 'com.cardfolio.app.AccountCardRenameTest,com.cardfolio.app.FinanceRepositoryTest#concurrentWritesStayProfileScoped,com.cardfolio.app.fx.FxRateRepositoryTest,com.cardfolio.app.CardEditorSaveTest,com.cardfolio.app.CardEditorBackTest' \
+    com.cardfolio.app.sandbox.test/com.cardfolio.app.SandboxTestRunner
+
+  com.cardfolio.app.AccountCardRenameTest:..
+  com.cardfolio.app.FinanceRepositoryTest:.
+  com.cardfolio.app.fx.FxRateRepositoryTest:...
+  com.cardfolio.app.CardEditorSaveTest:....
+  com.cardfolio.app.CardEditorBackTest:..
+
+  Time: 11.727
+  OK (12 tests)
+
+Not covered by this run: the full sandbox suite, picker/SAF tests, devicecheck tests,
+process-death UI recreation, power-loss durability, and Android 8 device execution.
+The Android 8 image fallback is covered by compilation and code review, not a device.

@@ -2,6 +2,8 @@
 
 A separate read-only review examined the isolated test paths, experimental export and preview, and a proposed workspace activation design. The reviewer did not operate the device. Test evidence is in [data safety verification](data-safety-verification.md).
 
+> **Status update 2026-11-12.** The findings below describe the pre-integration prototype and are retained as history. Restore into the current workspace is now implemented and wired to the backup screen: it stages a private copy, validates the container and images, writes a durable restore journal, replaces rows in one Room transaction, and completes or rolls back preferences on the next start. Backup export now supports optional AES-256-GCM encryption. Android 8 image validation now uses a sampled `BitmapFactory` fallback instead of rejecting every wallet with images. The remote-URL path allowlist remains an intentional fail-closed policy.
+
 ## Critical
 
 No confirmed Critical issue was found in the current app entry points.

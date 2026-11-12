@@ -15,15 +15,32 @@ cardfolio-backup/
   images/<uuid>
 ```
 
-The manifest has `format: "cardfolio-backup"`, `version: 1`, `appVersion`, `createdAt` (Unix milliseconds), `schemaVersion`, record `counts`, and a `files` map. Each file map entry contains the uncompressed byte `size` and `sha256`. The manifest does not hash itself. SHA-256 detects accidental changes; it does not authenticate the archive. The file is **not encrypted** and may contain sensitive financial information.
+The manifest has `format: "cardfolio-backup"`, `version: 1`, `appVersion`, `createdAt` (Unix milliseconds), `schemaVersion`, record `counts`, and a `files` map. Each file map entry contains the uncompressed byte `size` and `sha256`. The manifest does not hash itself. SHA-256 detects accidental changes; it does not authenticate the archive.
+
+Archives are **unencrypted by default** and may contain sensitive financial information. The backup screen can wrap the whole plaintext ZIP in an optional encrypted container; see [Encryption](#encryption).
 
 The data files are JSON objects containing arrays. Cards have `entries` and `faces`; a face's `image` is an archive UUID, not a device path. Each face also carries `showAccountName`, `showAmount` and the normalized positions `accountNameX`, `accountNameY`, `amountX`, `amountY` (0 is the left/top edge, 1 is the right/bottom edge). Profiles have `profiles` and `memberships`, including position, visibility, balance-display flags and the optional card-level `displayCurrency`. One membership may have several local or remote account bindings, so `bindings` and `remote.bindings` are keyed by account as well as profile/entry/connection. Accounts, ledger and bindings carry manual accounts, snapshots, transactions and card-account links. Remote metadata carries connections, cached accounts, selections and card bindings. Preferences include only the selected profile and the hide-balances flag. Passwords, tokens, cookies, FX cache and Keystore keys are not read into the export.
 
 The current exporter writes schema 12. The importer accepts schema 10 through 12 and requires the exact fields understood by its parser. A schema 10 face has no overlay fields, so both labels are enabled and both positions use the bottom-left/bottom-right defaults; schema 10/11 memberships have no `displayCurrency`, so the card sums same-currency accounts and asks for a target when currencies differ. These record contracts are still experimental. The archive parser rejects duplicate or unexpected paths, duplicate fields, unsupported container versions, invalid hashes, malformed UTF-8, unpaired Unicode surrogates, ZIP64, comments and multi-disk archives. Limits include 600 MiB compressed, 512 MiB uncompressed, 128 MiB per image, 16 MiB per JSON file, 10,000 rows per table, 50,000 rows total, 1 MiB per text value and 8 MiB of total decoded text. These limits can reject a valid larger wallet.
 
-The remote URL policy rejects credentials, query strings and fragments, and accepts only root, `/mcp`, `/wealthfolio`, and `/wealthfolio/mcp` paths (including `/wealthfolio/`). Other valid reverse-proxy paths fail the whole export instead of silently dropping metadata. Remote cache currency strings are preserved; manual ledger currencies must be supported ISO currencies. Image validation currently requires Android 9 or later when an image is present. PNG chunks and checksums are checked; other images are decoded with Android's partial-image rejection, which is not a proof that every byte of every format is valid.
+The remote URL policy rejects credentials, query strings and fragments, and accepts only root, `/mcp`, `/wealthfolio`, and `/wealthfolio/mcp` paths (including `/wealthfolio/`). Other valid reverse-proxy paths fail the whole export instead of silently dropping metadata. Remote cache currency strings are preserved; manual ledger currencies must be supported ISO currencies. On Android 9 and later, PNG chunks and checksums are checked and other images are decoded with Android's partial-image rejection. Android 8 uses the PNG structural check plus a sampled `BitmapFactory` decode; that fallback rejects undecodable files but cannot detect every truncated non-PNG stream the way `ImageDecoder` can. No decoder proves that every byte of every format is valid.
 
 Export prepares and validates a private snapshot before invoking the system's create-document picker. The destination is checked for existing content and read back after writing; a provider that does not permit those checks is rejected. Failed provider writes can leave an incomplete external document. The app does not delete it automatically.
+
+## Encryption
+
+Encryption is optional and selected per export. The entire plaintext ZIP is encrypted as one stream, so the manifest, counts, record files and image bytes are all confidential. The file header is:
+
+```text
+"CFE1" | version(1) | PBKDF2 iterations(4, big-endian)
+salt length(1) | salt | nonce length(1) | nonce | AES-256-GCM ciphertext + 128-bit tag
+```
+
+The key is derived with PBKDF2-HMAC-SHA256 from the user password, a fresh 16-byte salt and 210,000 iterations. A fresh 12-byte nonce is generated per export. The header bytes are authenticated as AES-GCM additional data. The password is never stored in the archive, app preferences or logs; losing it makes the archive unrecoverable. A wrong password, truncated ciphertext or modified header/tag fails closed and the temporary output is deleted. Encrypted archives are limited to the same 600 MiB container bound as plaintext archives.
+
+The exporter builds and validates the plaintext archive, encrypts it, then decrypts the result to a private temporary file and runs the normal container/record/image preview before offering it for saving. Import detects the `CFE1` header, asks for the password, decrypts to a private temporary file and runs the same preview. The staged plaintext and ciphertext are removed when the backup screen closes or the ViewModel is cleared; restored data does not retain the archive.
+
+Unencrypted v1 archives remain readable and do not prompt for a password.
 
 ## Restore
 

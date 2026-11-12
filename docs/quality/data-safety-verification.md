@@ -2,7 +2,16 @@
 
 ## Status
 
-The app has an experimental, unencrypted portable export and archive preview. Restore into a usable application workspace is not implemented. Do not use the export as the only copy of data or as a migration plan. The remaining risks and supported limits are in [the review](data-safety-review.md) and [format document](../architecture/portable-backup-v1.md).
+**Updated 2026-11-12.** The current app exposes export, encrypted or unencrypted, archive preview, and restore into the current workspace. Restore uses a private staged archive and a durable journal; it is documented in [portable backup v1](../architecture/portable-backup-v1.md). The sections below record the earlier isolated-prototype runs and the data-loss incident investigation; they do not describe every current code path. The newest verification in this change set is the JVM unit suite, which covers encryption round-trip/tamper/wrong-password handling and saved-state draft round-trips. Restore and encryption have not yet been re-run as a full instrumented device suite.
+
+Do not treat this file's older "restore not implemented" statements as current. The remaining risks and supported limits are in [the review](data-safety-review.md) and [format document](../architecture/portable-backup-v1.md).
+
+## 2026-11-12 targeted verification
+
+- JVM suites `:app:testDebugUnitTest` and `:app:testSandboxUnitTest` passed: 138 tests each, 0 failures. They include AES-GCM round-trip, wrong-password/tamper rejection, encrypted-container validation, saved-state draft round-trips, account-page round-trips, and the existing finance/FX/container suites.
+- A freshly wiped Medium_Phone emulator (Android 37, `ranchu`) ran 12 targeted instrumentation tests: account-card template refresh/custom-image preservation, concurrent writes across two profiles, FX failure/retry/cache behavior, and card-editor save/back behavior. All passed. Raw output is in [2026-11-12-targeted-tests.txt](../diagnostics/2026-11-12-targeted-tests.txt).
+- `:app:assembleRelease` succeeded with R8 and resource shrinking; no keystore was supplied, so the output is unsigned. The debug APK was built and installed over the PJF110 production package with the matching debug certificate; install and first-install timestamps confirmed data retention.
+- Not covered: the full sandbox suite, SAF picker tests, devicecheck tests, process-death UI recreation, power-loss durability, and Android 8 device execution. The Android 8 image fallback is compiled and reviewed but not exercised on an API 26/27 device.
 
 ## Isolation on an emulator
 

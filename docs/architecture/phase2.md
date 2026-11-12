@@ -1,6 +1,6 @@
 # Phase 2 架构设计：本地账户与余额
 
-状态：Phase 2.2.1 已实现 Manual 账户管理与卡面绑定。Phase 2.1 已实现。本轮包含金额领域、余额引擎、Manual 账户归属、AccountBinding、Room v3、Repository 和测试。账户管理和绑定界面已接入；余额卡片、Wealthfolio Provider 和网络客户端不在本轮范围。
+状态：本文保留 Phase 2 的设计与验收记录。余额卡片、Wealthfolio Provider、远程客户端、账户卡和进程恢复均已在后续阶段实现；当前实现状态以第 12 节和 `README.md` 为准。
 
 ## 1. 目标与范围
 
@@ -416,14 +416,14 @@ ANDROID_SERIAL=emulator-5554 \
 
 迁移测试说明：仓库历史上没有提交 v1 和 v2 的 schema JSON，因此测试用原始 SQLite DDL 构造 v1 和 v2 数据库，再让 Room 执行真实迁移。v3 schema JSON 已提交。迁移测试断言数据保留、表和索引存在，并通过 Repository 在迁移后的数据库上创建账户和交易，验证实体映射可用。`MIGRATION_2_3` 的 SQL 与导出的 `3.json` 逐列一致。
 
-## 12. 分步实施状态
+## 12. 分步实施状态（2026-11-12 更新）
 
-1. 已实现：Room v3 实体、`MIGRATION_2_3`、schema 导出和迁移测试。
+1. 已实现：Room v3 实体、`MIGRATION_2_3`、schema 导出和迁移测试；当前 schema 为 v12。
 2. 已实现：`Money` 和 `BalanceCalculator`，纯单元测试。
 3. 已实现：账户、事件、绑定 Repository，Profile 隔离和约束测试。
-4. 未实现：`BalanceProvider` 接入和 ViewModel 余额暴露。
-5. 未实现：账户管理、绑定、余额显示和隐藏余额 UI。
-6. 未实现：Phase 3 连接、远程账户映射、缓存和 Wealthfolio 客户端。实现前先核对目标 Wealthfolio 版本的官方 API、认证和响应模型。
+4. 已实现：`BalanceProvider` 及 `ManualBalanceProvider`、`WealthfolioBalanceProvider`，`WalletViewModel` 消费统一余额流。
+5. 已实现：账户管理、绑定、余额显示、全局隐藏、账户卡、账本历史，以及通过 `SavedStateHandle` 恢复账户/账本编辑草稿。
+6. 已实现：Wealthfolio REST/MCP 连接、远程账户映射、Room 缓存、刷新和远程卡面绑定。服务端仍限制 MCP 50 条无分页、信用卡欠款和仅 OIDC 登录，见 `docs/integrations/wealthfolio.md`。
 
 ## 13. 未决事项
 
@@ -439,19 +439,19 @@ Room v4 在 `financial_accounts` 增加非空 `note`，v3→v4 迁移保留账�
 
 账户界面使用 ViewModel 管理列表、详情、编辑和保存状态；卡片绑定由本地 Repository 维护。账户显示使用余额计算器，不在卡面上显示余额。数据库独立实例启用多实例失效通知，使账户和绑定变化同步到界面。
 
-本阶段不提供交易编辑界面、卡面余额覆盖层或远程连接。账户编辑草稿不跨进程死亡恢复。
+本阶段当时不提供交易编辑界面、卡面余额覆盖层或远程连接；这些能力已在后续阶段实现。账户编辑草稿现在通过 `SavedStateHandle` 跨进程死亡恢复。
 
 ## Phase 2.2.2：Manual 余额管理
 
 账户详情可进入余额与历史页面，使用既有快照和交易 Repository 写入事件。收入和支出分别转换为正、负金额，调整保留输入符号。查询和预览使用 BalanceCalculator，快照发生时刻的交易不计入快照之后。归档账户的事件新增、修改和撤销均被 Repository 拒绝。Room schema 仍为 v4。
 
-时间以设备本地时区输入，格式为 `yyyy-MM-dd HH:mm:ss`。歧义或不存在的本地时间会被拒绝。账本草稿由 ViewModel 保留，进程终止后不会恢复。
+时间以设备本地时区输入，格式为 `yyyy-MM-dd HH:mm:ss`。歧义或不存在的本地时间会被拒绝。账本草稿由 ViewModel 保留，并已通过 `SavedStateHandle` 在进程终止后恢复。
 
-## Phase 2.2.3：进行中
+## Phase 2.2.3：已实现（记录）
 
 Room v5 为 profile_entries 增加默认关闭的 showBalance，v4→v5 保留已有数据。默认 Profile 的余额展示由 ViewModel 批量订阅账户、绑定和事件，并通过 BalanceCalculator 计算；渲染组件不访问数据库。DataStore 保存全局隐藏偏好，隐藏优先于单卡设置。Android 13 及以上禁用最近任务截图；旧版在展示金融页面或余额时启用 FLAG_SECURE。
 
-跨进程测试使用独立测试数据库，验证已保存账户、绑定、快照、交易和计算结果；未提交草稿不属于此验证。支持 Manual Profile 的创建、切换、重命名和删除，显示不同类型并拒绝操作未支持的远程 Profile。余额查询失败显示不可用并提供重试入口。尚未提供 BalanceProvider；Wealthfolio 连接前必须核实目标版本的官方 API、认证和响应模型。
+跨进程测试使用独立测试数据库，验证已保存账户、绑定、快照、交易和计算结果；账户与账本编辑草稿现在通过 `SavedStateHandle` 恢复。支持 Manual Profile 的创建、切换、重命名和删除。余额查询失败显示不可用并提供重试入口。`BalanceProvider` 已由 Manual 和 Wealthfolio 两种实现接入。
 
 验证记录：API 37 模拟器 Debug 构建、35 项单元测试和 40 项仪器测试通过；PJF110 上账户绑定、余额显示和全局隐藏交互测试通过。真机测试使用唯一测试账户和卡面并在结束时删除；未覆盖多 Profile、Account Card 或三种布局的完整人工验收。跨进程验收使用独立数据库与两次仪器进程，中间强制停止并重新启动应用。
 

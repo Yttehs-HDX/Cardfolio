@@ -1,0 +1,55 @@
+package com.cardfolio.app
+
+import androidx.lifecycle.SavedStateHandle
+import com.cardfolio.app.finance.AccountCategory
+import com.cardfolio.app.finance.AccountKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SavedStatePersistenceTest {
+    @Test
+    fun accountDraftRoundTripsThroughSavedState() {
+        val handle = SavedStateHandle()
+        val draft = AccountDraft(
+            name = "旅行账户",
+            category = AccountCategory.INVESTMENT,
+            kind = AccountKind.LIABILITY,
+            currency = "JPY",
+            note = "仅用于测试",
+            addCard = true,
+        )
+
+        persistAccountDraft(handle, "draft", draft)
+
+        assertEquals(draft, restoreAccountDraft(handle, "draft"))
+        assertNull(restoreAccountDraft(handle, "missing"))
+    }
+
+    @Test
+    fun accountPageRoundTrips() {
+        assertEquals(AccountPage.ListPage, decodeAccountPage(encodeAccountPage(AccountPage.ListPage)))
+        assertEquals(AccountPage.Detail("abc"), decodeAccountPage(encodeAccountPage(AccountPage.Detail("abc"))))
+        assertEquals(AccountPage.Edit("abc"), decodeAccountPage(encodeAccountPage(AccountPage.Edit("abc"))))
+        assertEquals(AccountPage.Edit(null), decodeAccountPage(encodeAccountPage(AccountPage.Edit(null))))
+        assertEquals(AccountPage.ListPage, decodeAccountPage("unknown"))
+    }
+
+    @Test
+    fun ledgerDraftRoundTripsAndClears() {
+        val handle = SavedStateHandle()
+        val draft = LedgerDraft(
+            id = "snapshot-1",
+            kind = LedgerKind.EXPENSE,
+            amount = "12.34",
+            time = "2026-11-12 10:00:00",
+            note = "午餐",
+        )
+
+        persistLedgerDraft(handle, draft)
+        assertEquals(draft, restoreLedgerDraft(handle))
+
+        persistLedgerDraft(handle, null)
+        assertNull(restoreLedgerDraft(handle))
+    }
+}

@@ -1,6 +1,6 @@
-> 数据保护：卸载应用可能删除本地卡片与财务数据。备份文件未加密；恢复会替换当前设备上的全部数据。请先导出并妥善保管备份。不要对正式安装运行仪器测试。
+> 数据保护：卸载应用可能删除本地卡片与财务数据。备份默认未加密，也可选择密码加密；恢复会替换当前设备上的全部数据。请先导出并妥善保管备份和密码。不要对正式安装运行仪器测试。
 
-卡包切换界面提供导出、预览和恢复；文件未加密，包含敏感财务信息。恢复会整体替换当前数据，远程连接恢复后需要重新认证。
+卡包切换界面提供导出、预览和恢复；未加密文件包含敏感财务信息，建议选择密码加密。恢复会整体替换当前数据，远程连接恢复后需要重新认证。
 
 # Cardfolio
 
@@ -36,7 +36,16 @@ PJF110 真机验收使用独立的 `com.cardfolio.app.safetycheck`，通过 `-Pc
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试需要已连接设备或运行中的模拟器。最低支持 Android 8.0（API 26）。
 
-Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出 unsigned APK。分发前需要在本地提供 keystore 和签名配置。
+Release 构建支持可选签名和 R8 压缩。在项目根目录创建不纳入版本控制的 `keystore.properties`：
+
+```properties
+storeFile=/absolute/or/relative/path/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+四个字段都存在时，`./gradlew :app:assembleRelease` 会使用该签名并启用 R8/资源收缩；否则仍产出 unsigned APK。`*.jks`、`*.keystore` 和 `keystore.properties` 已在 `.gitignore` 中排除。
 
 仓库的 Nix flake 提供最小空开发环境，运行 `nix develop` 进入。它不安装 JDK 或 Android SDK，构建前仍需自行提供这些工具。
 
@@ -49,7 +58,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 - 每个 Profile 独立保存名称、卡片顺序、余额显示设置及 Stack、Grid、Carousel 布局。
 - 点击卡片展开操作，翻转查看描述。Stack 以垂直堆叠展示：一张卡片占据前景并完整显示，其余卡片压在其后，每张只露出顶部一条边缘；向上拖动前景卡片时下一张从堆叠中逐渐露出，松手后停在最近的一张。一次拖动可以连续穿过几张卡片，向下拖动则返回；点击露出的边缘可直接切换到该卡片。卡片顺序也可以在详情页用上下按钮调整。Stack 和 Grid 顶部保留一点列表留白，卡片不会贴顶；顶部边缘会渐隐，滚动或滑动时叠加模糊，避免卡片在裁切处生硬消失；Android 12 以下只保留渐隐。Grid 列表底部也保留空间，最后一张卡片不会贴底。
 - 支持 Android 预测性返回手势：设置、账户列表、备份与编辑器随手指回退；卡片详情使用稳定的普通返回动画，账户详情/编辑与账本二级页使用普通返回。
-- 备份可导出为未加密的 `.cardfolio` 文件；恢复前验证容器、记录和图片，然后整体替换当前工作区。远程连接凭据不进入备份，恢复后需要重新认证。
+- 备份可导出为 `.cardfolio` 文件，默认未加密，也可使用密码加密；加密使用 AES-256-GCM 和 PBKDF2-HMAC-SHA256，密码不保存在应用中，丢失后无法恢复。恢复前验证容器、记录和图片，然后整体替换当前工作区。远程连接凭据不进入备份，恢复后需要重新认证。
 - 账户详情提供快照、收入、支出、调整和历史余额查询。
 - 跟随系统明暗模式，Android 12 及以上使用动态配色。
 
@@ -61,7 +70,7 @@ Release 构建目前没有配置签名，`./gradlew :app:assembleRelease` 产出
 
 Compose 界面通过 ViewModel 操作 Repository。Room v12 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序、可见性和合计币种保存在关联表；账户信息的显隐和归一化位置保存在 `faces` 表。DataStore 保存全局余额隐藏状态、当前 Profile 和汇率缓存。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
-金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
+金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary`、`BalanceProvider` 和 Repository 接口；Manual 与 Wealthfolio 余额分别由 `ManualBalanceProvider` 和 `WealthfolioBalanceProvider` 提供。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
 Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保存。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。Manual Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。Wealthfolio Profile 支持 REST 密码会话或 MCP 只读令牌，绑定本地卡面，并保留上次成功缓存。REST 会话具有服务器账户的普通权限，应用只调用读取和必要认证接口。连接与协议限制见 [集成文档](docs/integrations/wealthfolio.md)，本地账本见 [架构文档](docs/architecture/phase2.md)。
 
@@ -69,19 +78,18 @@ Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保�
 
 ## 已知限制
 
-- 图片按视口尺寸解码，较高倍数放大时可能模糊。
+- 图片按视口尺寸解码，并按缩放级别提升到 2560px 上限；超过该倍数后仍可能模糊。
 - Stack 的连续翻页、取消和点击边缘切换在 PJF110 有自动化覆盖，仍需要检查其他屏幕尺寸、刷新率和复杂连续操作。
-- 拖动已翻转的卡片时，拖动浮层显示正面图像，松手后恢复列表中的翻转状态。
-- 保存进行中旋转设备，或退出后立即重新进入编辑页，保存按钮状态可能不同步；当前没有完整的保存状态恢复。
-- 多列 Grid 的操作行在窄单元格上可能溢出；PJF110 的单列布局未出现该问题。
+- 保存进行中旋转设备会保持禁用状态；进程被系统终止时，未提交的编辑内容会丢失，已提交的数据不受影响。
 - 多 Profile 的编辑与切换交错场景尚需更广泛的并发压力测试；余额查询失败后的重试尚未进行故障注入端到端测试。
-- 账户卡模板中的名称写入生成的图片；账户改名后需要编辑卡面才能同步模板文字。
+- 账户改名会刷新仍与旧模板像素一致的生成账户卡；如果图片已被自定义，则保留自定义图片，避免覆盖用户素材。
 - 卡面账户信息的显隐和位置属于卡面本身，同一卡面被多个条目或 Profile 复用时共享同一布局。Stack 中只有前景卡片完整显示，堆叠在后的卡片只露出顶部条带，其账户信息会被遮挡，这是预期行为；切换前景卡片后该卡片的信息完整可见。图片卡面使用白色文字和阴影，极亮的卡面图片上对比度可能不足。
 - 多账户合计的汇率来自 Frankfurter 的欧洲央行参考汇率，仅供展示参考；请求只包含币种代码，不包含账户或金额。汇率缓存 24 小时，离线时使用上次缓存并标注；没有缓存时显示各币种小计。不同币种的卡片需要先选择合计币种。远程卡片只使用当前选中的远程连接，其他连接的绑定会保留但不会参与显示。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
-- 恢复是整体替换而不是合并；事务失败时原数据保持不变。恢复会在修改前写入恢复日志，先写入偏好再替换数据：偏好写入失败会在替换前中止，事务失败会回滚偏好。中断后下次启动会清理未引用的图片、被替换连接的凭据，并根据是否已提交恢复或回滚偏好。日志损坏或磁盘持续写入失败时无法自动完成，需要重新恢复。
-- Release 构建尚未配置签名。
-- 账户与账本编辑草稿在配置变更时由 ViewModel 保持，进程被系统终止后尚不能恢复。`BalanceProvider` 尚未实现。
+- 恢复是整体替换而不是合并；事务失败时原数据保持不变。恢复会在修改前写入恢复日志，先写入偏好再替换数据：偏好写入失败会在替换前中止，事务失败会回滚偏好。中断后下次启动会清理未引用的图片、被替换连接的凭据，并根据是否已提交恢复或回滚偏好。日志损坏或磁盘持续写入失败时无法自动完成，需要重新恢复。导入接受数据 schema 10–12。
+- 不启用 Android 自动备份（`allowBackup=false`），也没有定时备份；请手动导出并保管备份。加密备份的密码丢失后无法恢复。
+- 仓库不包含 release keystore；提供本地 `keystore.properties` 后 `assembleRelease` 会签名并启用 R8，否则只能产出 unsigned APK。
+- 账户与账本编辑草稿在配置变更和进程终止后通过 `SavedStateHandle` 恢复；保存中的瞬时进度不持久化。余额由 `BalanceProvider` 的 Manual/Wealthfolio 实现提供。
 - Wealthfolio MCP 账户列表最多返回 50 条且无分页；页面会提示截断。REST 可读取完整账户列表，并显示完整估值中的原币现金或不含现金的投资市值；信用卡欠款仍不可用。REST 响应超过 2 MB 会被拒绝，账户搜索仅覆盖本地已加载数据。MCP 未提供 Profile 列表或身份回显，需填写并核对 ID。REST 密码登录不支持仅启用 OIDC 的服务器。
 
 ## 真机验收清单

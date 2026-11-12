@@ -27,6 +27,37 @@ internal fun parseLedgerTime(value: String): Instant {
 
 enum class LedgerKind { SNAPSHOT, INCOME, EXPENSE, ADJUSTMENT }
 data class LedgerDraft(val id: String? = null, val kind: LedgerKind = LedgerKind.SNAPSHOT, val amount: String = "", val time: String = ledgerTime(Instant.now()), val note: String = "")
+
+private const val LEDGER_DRAFT_ID = "ledger.draft.id"
+private const val LEDGER_DRAFT_KIND = "ledger.draft.kind"
+private const val LEDGER_DRAFT_AMOUNT = "ledger.draft.amount"
+private const val LEDGER_DRAFT_TIME = "ledger.draft.time"
+private const val LEDGER_DRAFT_NOTE = "ledger.draft.note"
+
+internal fun restoreLedgerDraft(savedState: SavedStateHandle): LedgerDraft? {
+    val kind = savedState.get<String>(LEDGER_DRAFT_KIND)
+        ?.let { runCatching { LedgerKind.valueOf(it) }.getOrNull() } ?: return null
+    return LedgerDraft(
+        id = savedState.get<String>(LEDGER_DRAFT_ID),
+        kind = kind,
+        amount = savedState.get<String>(LEDGER_DRAFT_AMOUNT) ?: "",
+        time = savedState.get<String>(LEDGER_DRAFT_TIME) ?: ledgerTime(Instant.now()),
+        note = savedState.get<String>(LEDGER_DRAFT_NOTE) ?: "",
+    )
+}
+
+internal fun persistLedgerDraft(savedState: SavedStateHandle, draft: LedgerDraft?) {
+    if (draft == null) {
+        listOf(LEDGER_DRAFT_ID, LEDGER_DRAFT_KIND, LEDGER_DRAFT_AMOUNT, LEDGER_DRAFT_TIME, LEDGER_DRAFT_NOTE)
+            .forEach { savedState.remove<String>(it) }
+    } else {
+        savedState[LEDGER_DRAFT_ID] = draft.id
+        savedState[LEDGER_DRAFT_KIND] = draft.kind.name
+        savedState[LEDGER_DRAFT_AMOUNT] = draft.amount
+        savedState[LEDGER_DRAFT_TIME] = draft.time
+        savedState[LEDGER_DRAFT_NOTE] = draft.note
+    }
+}
 data class LedgerState(val account: FinancialAccount? = null, val loading: Boolean = true, val snapshots: List<BalanceSnapshot> = emptyList(), val transactions: List<Transaction> = emptyList(), val draft: LedgerDraft? = null, val saving: Boolean = false, val error: String? = null, val queryTime: String = ledgerTime(Instant.now()), val queryBalance: Money? = null, val success: String? = null)
 
 class LedgerViewModel(
@@ -125,47 +156,20 @@ class LedgerViewModel(
     private fun message(e: Throwable): String = when (e) { is MoneyOverflowException -> "金额超出支持范围"; is MoneyParseException -> "金额格式或小数位不正确"; is java.time.DateTimeException -> "时间格式应为 yyyy-MM-dd HH:mm:ss"; else -> e.message ?: "操作失败" }
 
     private fun restoreState(): LedgerState = LedgerState(
-        draft = restoreDraft(),
+        draft = restoreLedgerDraft(savedState),
         queryTime = savedState.get<String>(KEY_QUERY_TIME) ?: ledgerTime(Instant.now()),
     )
-
-    private fun restoreDraft(): LedgerDraft? {
-        val kind = savedState.get<String>(KEY_DRAFT_KIND)
-            ?.let { runCatching { LedgerKind.valueOf(it) }.getOrNull() } ?: return null
-        return LedgerDraft(
-            id = savedState.get<String>(KEY_DRAFT_ID),
-            kind = kind,
-            amount = savedState.get<String>(KEY_DRAFT_AMOUNT) ?: "",
-            time = savedState.get<String>(KEY_DRAFT_TIME) ?: ledgerTime(Instant.now()),
-            note = savedState.get<String>(KEY_DRAFT_NOTE) ?: "",
-        )
-    }
 
     private fun persistState(state: LedgerState) {
         if (state.account != null) savedState[KEY_ACCOUNT] = state.account.id
         else if (restoredAccountId == null) savedState.remove<String>(KEY_ACCOUNT)
         savedState[KEY_QUERY_TIME] = state.queryTime
-        val draft = state.draft
-        if (draft == null) {
-            listOf(KEY_DRAFT_ID, KEY_DRAFT_KIND, KEY_DRAFT_AMOUNT, KEY_DRAFT_TIME, KEY_DRAFT_NOTE)
-                .forEach { savedState.remove<String>(it) }
-        } else {
-            savedState[KEY_DRAFT_ID] = draft.id
-            savedState[KEY_DRAFT_KIND] = draft.kind.name
-            savedState[KEY_DRAFT_AMOUNT] = draft.amount
-            savedState[KEY_DRAFT_TIME] = draft.time
-            savedState[KEY_DRAFT_NOTE] = draft.note
-        }
+        persistLedgerDraft(savedState, state.draft)
     }
 
     private companion object {
         const val KEY_ACCOUNT = "ledger.account"
         const val KEY_QUERY_TIME = "ledger.queryTime"
-        const val KEY_DRAFT_ID = "ledger.draft.id"
-        const val KEY_DRAFT_KIND = "ledger.draft.kind"
-        const val KEY_DRAFT_AMOUNT = "ledger.draft.amount"
-        const val KEY_DRAFT_TIME = "ledger.draft.time"
-        const val KEY_DRAFT_NOTE = "ledger.draft.note"
     }
 
     override fun onCleared() { db.close() }

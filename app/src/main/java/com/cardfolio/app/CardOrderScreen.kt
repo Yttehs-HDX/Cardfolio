@@ -29,11 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -146,6 +149,9 @@ fun CardOrderScreen(
                     val card = cards.firstOrNull { it.entry.id == id }
                     if (card != null) {
                         val dragging = draggingId == id
+                        var handleRoot by remember { mutableStateOf(Offset.Zero) }
+                        var startFingerY by remember { mutableFloatStateOf(0f) }
+                        var startIndex by remember { mutableIntStateOf(0) }
                         ListItem(
                             headlineContent = { Text(card.entry.name) },
                             supportingContent = {
@@ -159,27 +165,33 @@ fun CardOrderScreen(
                                     Modifier
                                         .height(rowHeight)
                                         .width(56.dp)
+                                        .onGloballyPositioned { handleRoot = it.localToRoot(Offset.Zero) }
                                         .pointerInput(id, rowHeightPx) {
                                             detectDragGesturesAfterLongPress(
-                                                onDragStart = {
+                                                onDragStart = { down ->
                                                     if (pending || order.isEmpty()) return@detectDragGesturesAfterLongPress
                                                     draggingId = id
                                                     dragOffsetPx = 0f
                                                     dragStartOrder = order.toList()
+                                                    startIndex = order.indexOf(id)
+                                                    startFingerY = handleRoot.y + down.y
                                                     message = null
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
-                                                onDrag = { change, amount ->
+                                                onDrag = { change, _ ->
                                                     if (draggingId == null) return@detectDragGesturesAfterLongPress
                                                     change.consume()
-                                                    dragOffsetPx += amount.y
+                                                    val fingerY = handleRoot.y + change.position.y
+                                                    val fingerDelta = fingerY - startFingerY
                                                     val from = order.indexOf(id)
                                                     if (from < 0) return@detectDragGesturesAfterLongPress
-                                                    val target = (from + (dragOffsetPx / rowHeightPx).roundToInt())
+                                                    val offset = fingerDelta - (from - startIndex) * rowHeightPx
+                                                    dragOffsetPx = offset
+                                                    val target = (from + (offset / rowHeightPx).roundToInt())
                                                         .coerceIn(0, order.lastIndex)
                                                     if (target != from) {
                                                         order.add(target, order.removeAt(from))
-                                                        dragOffsetPx -= (target - from) * rowHeightPx
+                                                        dragOffsetPx = fingerDelta - (target - startIndex) * rowHeightPx
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     }
                                                 },
@@ -194,7 +206,8 @@ fun CardOrderScreen(
                                                 CustomAccessibilityAction("上移") { moveBy(id, -1); true },
                                                 CustomAccessibilityAction("下移") { moveBy(id, 1); true },
                                             )
-                                        }
+                                        },
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         Icons.Default.DragHandle,

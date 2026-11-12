@@ -29,6 +29,7 @@ class LedgerUiTest {
         compose.onNodeWithText("保存").performTouchInput { doubleClick() }
         compose.waitUntil(10000) { compose.onAllNodes(hasText("收入 ·", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("收入 ·", substring = true)).assertCountEquals(1)
+        compose.onNodeWithTag("ledger-list").performScrollToNode(hasText("余额快照 ·", substring = true))
         compose.onNode(hasText("余额快照 ·", substring = true)).assertExists()
         compose.activityRule.scenario.recreate()
         compose.waitUntil(10000) { compose.onAllNodes(hasText("收入 ·", substring = true)).fetchSemanticsNodes().isNotEmpty() }

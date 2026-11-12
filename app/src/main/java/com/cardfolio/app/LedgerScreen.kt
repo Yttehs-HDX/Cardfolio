@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,7 +79,7 @@ import kotlinx.coroutines.withContext
                 value = withContext(Dispatchers.Default) { runCatching { BalanceCalculator.calculate(account, state.snapshots, state.transactions, Instant.now()).format() }.getOrElse { "余额不可用" } }
             }
             val events = remember(state.snapshots, state.transactions) { (state.snapshots + state.transactions).sortedWith(compareByDescending<BalanceEvent> { it.occurredAt }.thenByDescending { it.recordedAt }.thenByDescending { it.id }) }
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("ledger-list"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -184,7 +185,7 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text("撤销记录？") }, text = { Text("撤销后余额会按剩余有效记录重新计算。") }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }) { Text("确认撤销") } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text("取消") } }) }
+    revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text("撤销记录？") }, text = { Text("撤销后余额会按剩余有效记录重新计算。") }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("确认撤销") } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text("取消") } }) }
     state.error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 

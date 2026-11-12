@@ -62,7 +62,7 @@ class WalletUiTest {
         compose.onNodeWithContentDescription("添加卡片").performClick()
         compose.onNodeWithText("选择图片").assertIsDisplayed()
         Espresso.pressBack()
-        compose.onNodeWithText("Stack").assertIsDisplayed()
+        compose.onNodeWithText("收藏你的第一张卡面").assertIsDisplayed()
         compose.onNodeWithText("选择图片").assertDoesNotExist()
     }
 }

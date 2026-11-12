@@ -174,7 +174,10 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = e.message ?: "操作失败" }
+            catch (e: Exception) {
+                android.util.Log.e("WalletViewModel", "operation failed", e)
+                _error.value = e.message ?: "操作失败"
+            }
             finally { activeOperations-- }
         }
     }

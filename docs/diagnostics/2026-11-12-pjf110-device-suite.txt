@@ -43,3 +43,14 @@ Additional hardening after diagnosing the race:
   AccountBindingUiTest now waits for the dialog's "完成" button to be enabled
   (the button stays disabled until the initial binding flow emits) before clicking.
   This removes the possibility that a slow initial flow makes the click a no-op.
+
+Second full run on the timeout-only build:
+  Tests run: 182, Failures: 2, Time: 200.3s
+  Same two AccountBindingUiTest waits, now at 30s.
+
+Third full run after adding the "完成" enabled wait:
+  Tests run: 182, Failures: 2, Time: 207.2s
+  Same two waits at 30s. The disabled-button race was not the cause.
+
+A diagnostic build now logs WalletViewModel operation failures to logcat so the
+actual binding exception (if any) can be identified on the next full run.

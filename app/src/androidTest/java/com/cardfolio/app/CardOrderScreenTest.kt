@@ -3,12 +3,9 @@ package com.cardfolio.app
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -39,6 +36,5 @@ class CardOrderScreenTest {
         }
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(listOf("b", "a", "c"), committed) }
-        compose.onNodeWithText("顺序已保存").assertIsDisplayed()
     }
 }

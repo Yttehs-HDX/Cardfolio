@@ -1,5 +1,6 @@
 package com.cardfolio.app
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -64,6 +66,7 @@ fun CardOrderScreen(
     val order = remember { mutableStateListOf<String>() }
     val latestCards by rememberUpdatedState(cards)
     val latestReorder by rememberUpdatedState(onReorder)
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val rowHeight = 72.dp
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
@@ -87,8 +90,12 @@ fun CardOrderScreen(
         pending = true
         latestReorder(desired) { success ->
             pending = false
-            message = if (success) "顺序已保存" else "排序未保存，已恢复原顺序"
-            if (!success) { order.clear(); order.addAll(latestCards.map { it.entry.id }) }
+            if (success) {
+                Toast.makeText(context, "顺序已保存", Toast.LENGTH_SHORT).show()
+            } else {
+                message = "排序未保存，已恢复原顺序"
+                order.clear(); order.addAll(latestCards.map { it.entry.id })
+            }
         }
     }
 

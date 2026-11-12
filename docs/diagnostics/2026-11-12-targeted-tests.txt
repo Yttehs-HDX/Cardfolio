@@ -36,3 +36,13 @@ Rerun after the account-card image-path change and pager-test rounding fix:
 
   Time: 11.882
   OK (12 tests)
+
+Encrypted import path:
+  com.cardfolio.app.backup.EncryptedBackupImportTest:.
+
+  Time: 1.431
+  OK (1 test)
+
+  The test writes a valid minimal container, encrypts it, verifies that a missing
+  or wrong password fails, and verifies that the correct password reaches the
+  normal preview path.

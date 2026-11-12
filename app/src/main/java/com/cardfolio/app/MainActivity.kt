@@ -197,8 +197,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                         walletState.SaveableStateProvider("wallet") {
                             Scaffold(topBar = {
                                 WalletTopBar(
-                                    title = remember(cards, balances, hideBalances) { totalCardBalance(cards, balances, hideBalances) },
-                                    subtitle = profile?.name ?: "我的卡包",
+                                    title = profile?.name ?: "我的卡包",
+                                    subtitle = remember(cards, balances, hideBalances) { totalCardBalance(cards, balances, hideBalances) },
                                     openProfiles = openProfiles,
                                     addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
                                     openSettings = { settingsPage = true },
@@ -454,8 +454,8 @@ private fun LibraryThumbnail(card: DisplayCard) {
                         CardInfoOverlay(
                             accountName = balance.accountName,
                             amountText = balance.amountDisplay(),
-                            statusText = balance.statusDisplay(),
-                            noteText = balance.noteDisplay(),
+                            statusText = if (expanded) balance.statusDisplay() else null,
+                            noteText = if (expanded) balance.noteDisplay() else null,
                             archived = balance.archived,
                             settings = card.face.overlay,
                             textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
@@ -613,8 +613,8 @@ private fun LibraryThumbnail(card: DisplayCard) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
                         accountNameX = 0f
-                        accountNameY = 1f
-                        amountX = 1f
+                        accountNameY = 0f
+                        amountX = 0f
                         amountY = 1f
                     }) { Text("恢复默认位置") }
                 }

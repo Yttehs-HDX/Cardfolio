@@ -9,7 +9,7 @@ Cardfolio 是离线 Android 私人卡面收藏应用，不提供支付或银行�
 ## 交互与卡面
 - 卡片排序只在「设置 → 卡片排序」中长按拖动；主页和卡片详情不再提供排序手势或按钮。
 - 卡面编辑器支持卡片类型（消费卡/账户卡/两者都是）、卡组织、文字大小与颜色、快速对齐、自由比例和圆角；图片卡支持裁剪与缩放。
-- 点击主页顶部的余额总额或卡面金额可切换余额显隐；卡包卡面不显示缓存/调试状态，远程连接与缓存状态保留在账户管理页面。
+- 主页左上角以钱包名称为标题、余额为副标题；点击余额副标题或卡面金额可切换余额显隐。卡包卡面不显示缓存/调试状态，远程连接与缓存状态保留在账户管理页面。
 
 ## 构建
 
@@ -29,7 +29,7 @@ ANDROID_HOME=/path/to/android-sdk \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
 ```
 
-测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/14.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/15.json`。
 
 Gradle connected 仪器测试入口已禁用。`tools/testing/install-sandbox.sh` 只接受显式指定的模拟器，且只安装独立的 sandbox 包。现有仪器测试会修改 sandbox 数据，只能在专用空白模拟器上运行。
 
@@ -75,7 +75,7 @@ keyPassword=...
 
 ## 数据和架构
 
-Compose 界面通过 ViewModel 操作 Repository。Room v14 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序、可见性和合计币种保存在关联表；账户信息的显隐、归一化位置、文字大小和文字颜色保存在 `faces` 表。DataStore 保存全局余额隐藏状态、当前 Profile 和汇率缓存。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
+Compose 界面通过 ViewModel 操作 Repository。Room v15 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序、可见性和合计币种保存在关联表；账户信息的显隐、归一化位置、文字大小和文字颜色保存在 `faces` 表。DataStore 保存全局余额隐藏状态、当前 Profile 和汇率缓存。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
 金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary`、`BalanceProvider` 和 Repository 接口；Manual 与 Wealthfolio 余额分别由 `ManualBalanceProvider` 和 `WealthfolioBalanceProvider` 提供。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
@@ -93,7 +93,7 @@ Manual 账本 Repository 只接受 Manual Profile，Wealthfolio 缓存独立保�
 - 卡面账户信息的显隐和位置属于卡面本身，同一卡面被多个条目或 Profile 复用时共享同一布局。Stack 中只有前景卡片完整显示，堆叠在后的卡片只露出底部条带并覆盖深色蒙层，避免账户信息抢走焦点，这是预期行为；切换前景卡片后该卡片的信息完整可见。图片卡面使用白色文字和阴影，极亮的卡面图片上对比度可能不足。
 - 多账户合计的汇率来自 Frankfurter 的欧洲央行参考汇率，仅供展示参考；请求只包含币种代码，不包含账户或金额。汇率缓存 24 小时，离线时使用上次缓存并标注；没有缓存时显示各币种小计。不同币种的卡片需要先选择合计币种。远程卡片只使用当前选中的远程连接，其他连接的绑定会保留但不会参与显示。
 - 卸载应用会删除应用私有数据。操作中断可能留下未引用的图片文件。
-- 恢复是整体替换而不是合并；事务失败时原数据保持不变。恢复会在修改前写入恢复日志，先写入偏好再替换数据：偏好写入失败会在替换前中止，事务失败会回滚偏好。中断后下次启动会清理未引用的图片、被替换连接的凭据，并根据是否已提交恢复或回滚偏好。日志损坏或磁盘持续写入失败时无法自动完成，需要重新恢复。导入接受数据 schema 10–14。
+- 恢复是整体替换而不是合并；事务失败时原数据保持不变。恢复会在修改前写入恢复日志，先写入偏好再替换数据：偏好写入失败会在替换前中止，事务失败会回滚偏好。中断后下次启动会清理未引用的图片、被替换连接的凭据，并根据是否已提交恢复或回滚偏好。日志损坏或磁盘持续写入失败时无法自动完成，需要重新恢复。导入接受数据 schema 10–15。
 - 不启用 Android 自动备份（`allowBackup=false`），也没有定时备份；请手动导出并保管备份。加密备份的密码丢失后无法恢复。
 - 仓库不包含 release keystore；提供本地 `keystore.properties` 后 `assembleRelease` 会签名并启用 R8，否则只能产出 unsigned APK。
 - 账户与账本编辑草稿在配置变更和进程终止后通过 `SavedStateHandle` 恢复；保存中的瞬时进度不持久化。余额由 `BalanceProvider` 的 Manual/Wealthfolio 实现提供。

@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -59,5 +61,19 @@ class CardBalanceInteractionTest {
             assertTrue(toggled)
             org.junit.Assert.assertFalse(opened)
         }
+    }
+
+    @Test fun technicalLabelsAreOnlyShownInExpandedDetail() {
+        val card = DisplayCard(WalletEntry("id", "face", "Card", "", ""), CardFace("face", ""))
+        val balance = CardBalance("Card", com.cardfolio.app.finance.Money.parse("12.34", "USD"), false, label = "3 个账户 · 现金余额")
+        compose.setContent {
+            MaterialTheme {
+                androidx.compose.foundation.layout.Column {
+                    CardFaceView(card, Modifier.fillMaxWidth(), expanded = false, balance = balance)
+                    CardFaceView(card, Modifier.fillMaxWidth(), expanded = true, balance = balance)
+                }
+            }
+        }
+        compose.onAllNodesWithText("3 个账户 · 现金余额").assertCountEquals(1)
     }
 }

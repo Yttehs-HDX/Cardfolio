@@ -418,7 +418,7 @@ ANDROID_SERIAL=emulator-5554 \
 
 ## 12. 分步实施状态（2026-11-12 更新）
 
-1. 已实现：Room v3 实体、`MIGRATION_2_3`、schema 导出和迁移测试；当前 schema 为 v14。
+1. 已实现：Room v3 实体、`MIGRATION_2_3`、schema 导出和迁移测试；当前 schema 为 v15。
 2. 已实现：`Money` 和 `BalanceCalculator`，纯单元测试。
 3. 已实现：账户、事件、绑定 Repository，Profile 隔离和约束测试。
 4. 已实现：`BalanceProvider` 及 `ManualBalanceProvider`、`WealthfolioBalanceProvider`，`WalletViewModel` 消费统一余额流。

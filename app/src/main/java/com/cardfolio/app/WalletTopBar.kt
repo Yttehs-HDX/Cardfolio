@@ -37,14 +37,7 @@ fun WalletTopBar(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val titleContent: @Composable () -> Unit = {
-        Column(
-            Modifier.then(
-                if (onBalanceClick != null) Modifier.clickable(
-                    onClickLabel = "切换余额显示",
-                    onClick = onBalanceClick,
-                ) else Modifier
-            )
-        ) {
+        Column {
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(
@@ -53,6 +46,12 @@ fun WalletTopBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.then(
+                        if (onBalanceClick != null) Modifier.clickable(
+                            onClickLabel = "切换余额显示",
+                            onClick = onBalanceClick,
+                        ) else Modifier
+                    ),
                 )
             }
         }

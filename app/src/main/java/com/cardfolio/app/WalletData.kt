@@ -119,7 +119,7 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-internal const val WALLET_SCHEMA_VERSION = 14
+internal const val WALLET_SCHEMA_VERSION = 15
 @Database(
     entities = [
         FaceEntity::class,
@@ -305,10 +305,19 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE faces ADD COLUMN overlayTextColor INTEGER")
             }
         }
+        // Move only untouched legacy defaults: account name top-left, amount bottom-left.
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE faces SET accountNameY = 0, amountX = 0 " +
+                        "WHERE accountNameX = 0 AND accountNameY = 1 AND amountX = 1 AND amountY = 1"
+                )
+            }
+        }
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-            MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14
+            MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
         )
     }
 }

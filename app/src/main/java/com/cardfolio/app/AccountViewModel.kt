@@ -155,6 +155,7 @@ class AccountViewModel(
                 Money.zero(currency)
                 val previousName = page.id?.let { id ->
                     _state.value.items.firstOrNull { it.account.id == id }?.account?.name
+                        ?: accounts.account(profileId, id)?.name
                 }
                 val account = if (page.id == null && draft.addCard) {
                     createAccountWithCard(getApplication(), db, accounts, profileId, draft, currency)

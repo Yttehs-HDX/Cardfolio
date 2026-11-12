@@ -84,3 +84,17 @@ Fix:
   - Verified WalletUiTest + AccountBindingUiTest: OK (5 tests).
 
 Final full suite after both fixes: in progress.
+
+Final full suite (after the crash fix and test isolation):
+  Tests run: 183
+  Failures: 0
+  Time: 148.9s
+  Command: am instrument -w -e class <all *Test classes except WalletGestureTest,
+           BackupPickerDeviceTest, BackupTransferDeviceTest> \
+           com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner
+
+Final production install:
+  Installed the final debug APK over com.cardfolio.app with `adb install -r`.
+  firstInstallTime remained 2026-11-08 01:40:30; lastUpdateTime 2026-11-12 18:03:29.
+  Cold launch succeeded; no crash-buffer entry. The safetycheck test packages remain
+  installed and their data was not cleared further.

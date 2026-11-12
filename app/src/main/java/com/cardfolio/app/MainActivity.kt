@@ -365,7 +365,7 @@ internal fun editFingerprint(card: DisplayCard): String {
             library.forEach { card ->
                 val inWallet = cards.any { it.entry.id == card.entry.id }
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CardFaceView(card.toDisplayCard(), Modifier.width(64.dp), decorativeFace = true)
+                    LibraryThumbnail(card.toDisplayCard())
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(card.entry.name.ifBlank { "未命名卡片" }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
@@ -393,6 +393,18 @@ internal fun editFingerprint(card: DisplayCard): String {
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+}
+
+@Composable
+private fun LibraryThumbnail(card: DisplayCard) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.width(64.dp).aspectRatio(1.586f).clip(shape)) {
+        if (card.face.imagePath.isBlank()) {
+            Box(Modifier.fillMaxSize().background(presetFaceColors(card.entry.name).container))
+        } else {
+            FaceImage(File(card.face.imagePath), null, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
+        }
+    }
 }
 
 @Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null) {

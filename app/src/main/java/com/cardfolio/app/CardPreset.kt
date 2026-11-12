@@ -1,18 +1,18 @@
 package com.cardfolio.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,8 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -43,37 +44,63 @@ internal fun presetFaceColors(seed: String): PresetFaceColors {
     }
 }
 
-/** Material 3 tonal card face used when a card has no image. */
+/**
+ * Material 3 tonal card face used when a card has no image.
+ *
+ * The face is a soft gradient with a chip, a small category label, the card name and a
+ * low-contrast monogram in the free lower-right area. It reads as a card rather than a
+ * flat placeholder and still works for long names and narrow thumbnails.
+ */
 @Composable
 internal fun PresetCardFace(name: String, category: String, modifier: Modifier = Modifier, description: String? = null) {
     val colors = presetFaceColors(name)
     val container = colors.container
     val onContainer = colors.onContainer
-    Box(modifier.background(container).clearAndSetSemantics {
-        if (description != null) contentDescription = description
-    }) {
-        Icon(
-            Icons.Default.CreditCard, null, tint = onContainer,
-            modifier = Modifier.align(Alignment.TopEnd).offset(x = 28.dp, y = (-20).dp).size(168.dp).rotate(-14f).alpha(0.1f)
-        )
-        Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Box(Modifier.size(width = 38.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(onContainer.copy(alpha = 0.24f)))
-            Spacer(Modifier.height(14.dp))
+    val monogram = name.trim().firstOrNull()?.let { it.uppercaseChar().toString() }.orEmpty()
+    BoxWithConstraints(
+        modifier
+            .background(Brush.linearGradient(listOf(container, lerp(container, onContainer, 0.10f))))
+            .clearAndSetSemantics {
+                if (description != null) contentDescription = description
+            }
+    ) {
+        val glyphSize = (maxWidth.value * 0.30f).coerceIn(18f, 110f).sp
+        Box(Modifier.fillMaxSize().padding(20.dp)) {
+            Box(Modifier.size(width = 38.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(onContainer.copy(alpha = 0.20f))) {
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(onContainer.copy(alpha = 0.35f)))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(onContainer.copy(alpha = 0.35f)))
+                }
+            }
+            Column(Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(42.dp))
+                Text(
+                    category.ifBlank { "CARD" }.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.5.sp,
+                    color = onContainer.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    name.ifBlank { "未命名卡片" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (monogram.isNotEmpty()) {
             Text(
-                category.ifBlank { "CARD" }.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 1.5.sp,
-                color = onContainer.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                name.ifBlank { "未命名卡片" },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                monogram,
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 12.dp).alpha(0.11f),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = glyphSize, fontWeight = FontWeight.Bold),
                 color = onContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }

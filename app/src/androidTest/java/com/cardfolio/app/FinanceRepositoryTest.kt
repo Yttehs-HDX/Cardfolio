@@ -271,7 +271,7 @@ class FinanceRepositoryTest {
         events.addSnapshot("b", b.id, day(1), Money.parse("20.00", "USD"))
         db.walletDao().setShowBalance("a", "shared", true)
         assertFalse(db.walletDao().cards("b").first().first().showBalance)
-        assertEquals(0, db.walletDao().deleteProfile("default"))
+        assertEquals(1, db.walletDao().deleteProfile("default"))
         assertEquals(1, db.walletDao().deleteProfile("a"))
         assertEquals("shared", db.walletDao().cards("b").first().first().entry.id)
         assertEquals(b.id, bindings.binding("b", "shared")!!.accountId)

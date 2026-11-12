@@ -9,8 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,10 +25,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardfolio.app.backup.BackupScreen
@@ -46,7 +53,11 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     val layerExit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
-            if (current == null || busy) {
+            if (!selection.ready) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (selection.profiles.isEmpty()) {
+                FirstWalletScreen(controller, busy, openRemote = { remoteSetup = true })
+            } else if (current == null || busy) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else key(current.id) {
                 if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
@@ -74,6 +85,64 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
         }
     }
     error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }
+}
+
+@Composable
+private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, openRemote: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 28.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.AccountBalanceWallet,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Text("Cardfolio", style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(8.dp))
+            Text("创建第一个卡包", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "卡包用于分别管理卡片、账户和排序。数据仅保存在你的设备上。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                label = { Text("卡包名称") },
+                placeholder = { Text("例如：我的卡包") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && !busy) controller.create(name) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { controller.create(name) },
+                enabled = !busy && name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text("创建卡包") }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = openRemote, enabled = !busy) { Text("连接 Wealthfolio") }
+        }
+    }
 }
 
 @Composable
@@ -123,7 +192,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                         enabled = !busy,
                         onClick = { name = profile.name; nameFor = profile },
                     ) { Text("重命名") }
-                    if (profile.id != "default") {
+                    if (selection.profiles.size > 1) {
                         TextButton(
                             modifier = Modifier.semantics { contentDescription = "删除卡包 ${profile.name}" },
                             enabled = !busy,
@@ -131,6 +200,14 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                         ) { Text("删除") }
                     }
                 }
+            }
+            if (selection.profiles.size <= 1) {
+                Text(
+                    "至少保留一个卡包，无法删除最后一个。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
     }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text("添加 Wealthfolio") }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text("新建 Manual 卡包") } } }, dismissButton = { TextButton(onClick = close) { Text("关闭") } })

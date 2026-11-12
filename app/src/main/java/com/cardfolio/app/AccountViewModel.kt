@@ -104,9 +104,6 @@ class AccountViewModel(
     init {
         viewModelScope.launch { _state.collect(::persistState) }
         viewModelScope.launch {
-            try { wallet.initialize() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = readable(e)) }; return@launch
-            }
             reloads.flatMapLatest {
                 accounts.observeAccounts(profileId).flatMapLatest { list ->
                     if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { account ->

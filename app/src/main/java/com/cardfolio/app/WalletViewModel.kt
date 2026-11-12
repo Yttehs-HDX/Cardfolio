@@ -166,7 +166,6 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private var activeOperations = 0
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
     init {
-        launch { repo.initialize() }
         if (isRemote) autoRefreshOnOpen()
         viewModelScope.launch {
             combine(rawBalances, repo.cards) { raw, cards ->

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val current: ProfileEntity? = null)
+data class ProfileSelection(val profiles: List<ProfileEntity> = emptyList(), val current: ProfileEntity? = null, val ready: Boolean = false)
 
 class ProfileController(private val app: Application) : AndroidViewModel(app) {
     private val db = AppStorage.openDatabase(app)
@@ -28,8 +28,12 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     val selection = combine(dao.profiles(), app.settings.data, ready) { profiles, preferences, ready ->
         if (!ready) ProfileSelection()
         else {
-            val requested = preferences[CURRENT_PROFILE] ?: "default"
-            ProfileSelection(profiles, profiles.firstOrNull { it.id == requested } ?: profiles.firstOrNull { it.id == "default" })
+            val requested = preferences[CURRENT_PROFILE]
+            ProfileSelection(
+                profiles = profiles,
+                current = profiles.firstOrNull { it.id == requested } ?: profiles.firstOrNull(),
+                ready = true,
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ProfileSelection())
     init {
@@ -38,7 +42,6 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
             catch (failure: CancellationException) { throw failure }
             catch (_: Exception) { }
             ready.value = true
-            action { dao.insertProfile(Profile("default", "我的卡包").toEntity()) }
         }
     }
 
@@ -64,10 +67,13 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
         selection.first { it.current?.id == id }
     }
     fun delete(id: String) = action {
-        require(id != "default") { "不能删除默认卡包" }
+        val profiles = dao.profiles().first()
+        require(profiles.size > 1) { "至少保留一个卡包" }
+        require(profiles.any { it.id == id }) { "卡包不存在" }
+        val remaining = profiles.filterNot { it.id == id }
         DataSafetyCoordinator.locked {
             if (app.settings.data.first()[CURRENT_PROFILE] == id) {
-                app.settings.edit { it[CURRENT_PROFILE] = "default" }
+                app.settings.edit { it[CURRENT_PROFILE] = remaining.first().id }
             }
             deleteProfileData(db, id, AppStorage.secrets(app))
         }

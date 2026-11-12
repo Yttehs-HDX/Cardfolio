@@ -94,8 +94,8 @@ class WalletPersistenceTest {
         val original = java.io.File(context.cacheDir, "original.png")
         val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
         original.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
         val repository = WalletRepository(context, db.walletDao())
-        repository.initialize()
         repository.save(null, "Card", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
         val stored = db.walletDao().cards("default").first().single().face.imagePath
         original.delete()

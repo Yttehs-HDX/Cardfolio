@@ -96,7 +96,7 @@ fun AccountScreen(onBack: () -> Unit, hideBalances: Boolean = false, profileId: 
             onDismissRequest = { confirmation = null },
             title = { Text(when (choice) { "archive" -> "归档账户？"; "restore" -> "恢复账户？"; else -> "删除账户？" }) },
             text = { Text(when (choice) { "archive" -> "归档后不能新增余额记录或绑定，但保留历史记录。"; "restore" -> "恢复后可再次新增记录和绑定。"; else -> "将删除账户、所有账本记录和账户绑定。此操作无法撤销。" }) },
-            confirmButton = { TextButton(onClick = { confirmation = null; when (choice) { "archive" -> vm.archive(selected.account.id, false); "restore" -> vm.archive(selected.account.id, true); else -> vm.delete(selected.account.id) } }) { Text(if (choice == "delete") "删除" else "确认") } },
+            confirmButton = { TextButton(onClick = { confirmation = null; when (choice) { "archive" -> vm.archive(selected.account.id, false); "restore" -> vm.archive(selected.account.id, true); else -> vm.delete(selected.account.id) } }, colors = if (choice == "delete") ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(if (choice == "delete") "删除" else "确认") } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }
         )
     }

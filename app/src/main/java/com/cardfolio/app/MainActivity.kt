@@ -388,10 +388,10 @@ internal fun editFingerprint(card: DisplayCard): String {
         val count = libraryReferences.firstOrNull { it.entryId == card.entry.id }?.count ?: 0
         AlertDialog(onDismissRequest = { deleteLibraryEntry = null }, title = { Text("永久删除卡片？") }, text = {
             Text("${card.entry.name} 当前被 $count 个 Profile 引用。永久删除将移除所有引用和卡片绑定；账户和账本会保留。此操作无法撤销。")
-        }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }) { Text("永久删除") } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text("取消") } })
+        }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("永久删除") } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text("取消") } })
     }
     if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text("重命名卡包") }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text("保存") } }, dismissButton = { TextButton(onClick = { rename = false }) { Text("取消") } }) }
-    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
+    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("从当前卡包移除？") }, text = { Text("${card.entry.name} 将从此卡包移除，卡片素材和账户不会删除。") }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("移除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } }) }
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 

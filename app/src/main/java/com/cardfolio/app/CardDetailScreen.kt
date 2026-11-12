@@ -64,7 +64,7 @@ fun CardDetailScreen(
                     first = { modifier -> OutlinedButton(onClick = { onMove(-1) }, enabled = canMoveUp, modifier = modifier) { Text("上移") } },
                     second = { modifier -> OutlinedButton(onClick = { onMove(1) }, enabled = canMoveDown, modifier = modifier) { Text("下移") } },
                 )
-                TextButton(onClick = onRemove) { Text("从卡包移除") }
+                TextButton(onClick = onRemove, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("从卡包移除") }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +55,8 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal val LocalCardElevation = compositionLocalOf { 4.dp }
@@ -65,7 +70,7 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
     val scope = rememberCoroutineScope()
     var centeredId by rememberSaveable { mutableStateOf<String?>(cards.first().entry.id) }
     val restoredIndex = remember { cards.indexOfFirst { it.entry.id == centeredId }.coerceAtLeast(0) }
-    val offset = remember { Animatable(restoredIndex.toFloat()) }
+    var offset by remember { mutableFloatStateOf(restoredIndex.toFloat()) }
     var phase by remember { mutableStateOf(CarouselPhase.Idle) }
     val pendingTarget = remember { mutableStateOf<Int?>(null) }
     var snapJob by remember { mutableStateOf<Job?>(null) }
@@ -81,10 +86,11 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
         pendingTarget.value = destination
         phase = CarouselPhase.Snapping
         val spec = if (boundary) spring<Float>(dampingRatio = 0.90f, stiffness = 500f)
-            else spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
-        val initialVelocity = if (boundary) velocityCards.coerceIn(-2f, 2f) else velocityCards
+            else tween<Float>(durationMillis = 240, easing = FastOutSlowInEasing)
+        val initialVelocity = if (boundary) velocityCards.coerceIn(-2f, 2f) else 0f
         snapJob = scope.launch {
-            offset.animateTo(destination.toFloat(), spec, initialVelocity = initialVelocity)
+            val animation = Animatable(offset)
+            animation.animateTo(destination.toFloat(), spec, initialVelocity = initialVelocity) { offset = value }
             phase = CarouselPhase.Idle
             centeredId = destinationId
         }
@@ -95,8 +101,8 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
         val ids = latestCards.map { it.entry.id }
         if (ids.isEmpty()) return@LaunchedEffect
         val target = centeredId?.let { ids.indexOf(it) }?.takeIf { it >= 0 }
-            ?: offset.value.roundToInt().coerceIn(ids.indices)
-        offset.snapTo(target.toFloat())
+            ?: offset.roundToInt().coerceIn(ids.indices)
+        offset = target.toFloat()
         phase = CarouselPhase.Idle
         centeredId = ids[target]
     }
@@ -107,7 +113,7 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
         }
         val lastIndex = cards.lastIndex
         val activeIndex by remember(cards) {
-            derivedStateOf { offset.value.roundToInt().coerceIn(0, cards.lastIndex) }
+            derivedStateOf { offset.roundToInt().coerceIn(0, cards.lastIndex) }
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -124,13 +130,12 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                         } else null
                         snapJob?.cancel()
                         snapJob = null
-                        scope.launch { offset.stop() }
                         phase = CarouselPhase.Idle
                         val tracker = VelocityTracker()
                         tracker.addPointerInputChange(down)
                         var dragged = false
                         var released = false
-                        var dragStartOffset = offset.value
+                        var dragStartOffset = offset
                         var currentOffset = dragStartOffset
                         var dragDx = 0f
                         while (true) {
@@ -144,7 +149,7 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                                 dragDx += dx
                                 if (abs(dragDx) > slopPx) {
                                     dragged = true
-                                    dragStartOffset = offset.value
+                                    dragStartOffset = offset
                                     currentOffset = dragStartOffset
                                     dragDx = 0f
                                     phase = CarouselPhase.Dragging
@@ -154,18 +159,26 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                                 dragDx += dx
                                 val raw = dragStartOffset - dragDx / spacingPx
                                 val rawLast = latestCards.lastIndex.toFloat()
+                                val anchor = dragStartOffset.roundToInt().coerceIn(0, latestCards.lastIndex)
+                                val lower = max(0, anchor - 1).toFloat()
+                                val upper = min(latestCards.lastIndex, anchor + 1).toFloat()
+                                val limited = when {
+                                    raw < 0f -> raw
+                                    raw > rawLast -> raw
+                                    else -> raw.coerceIn(lower, upper)
+                                }
                                 val overflowPx = when {
-                                    raw < 0f -> -raw * spacingPx
-                                    raw > rawLast -> (raw - rawLast) * spacingPx
+                                    limited < 0f -> -limited * spacingPx
+                                    limited > rawLast -> (limited - rawLast) * spacingPx
                                     else -> 0f
                                 }
                                 currentOffset = when {
-                                    raw < 0f -> -CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
-                                    raw > rawLast -> rawLast + CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
-                                    else -> raw
+                                    limited < 0f -> -CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
+                                    limited > rawLast -> rawLast + CarouselMath.resistedOverscroll(overflowPx, maxResistancePx) / spacingPx
+                                    else -> limited
                                 }
                                 phase = if (overflowPx > 0f) CarouselPhase.BoundaryResistance else CarouselPhase.Dragging
-                                scope.launch { offset.snapTo(currentOffset) }
+                                offset = currentOffset
                                 change.consume()
                             }
                         }
@@ -193,33 +206,30 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                 }
                 .semantics {
                     horizontalScrollAxisRange = ScrollAxisRange(
-                        value = { offset.value.coerceIn(0f, lastIndex.toFloat()) },
+                        value = { offset.coerceIn(0f, lastIndex.toFloat()) },
                         maxValue = { lastIndex.toFloat() },
                         reverseScrolling = false
                     )
                     scrollBy { x, _ ->
                         if (spacingPx > 0f && lastIndex >= 0) {
-                            scope.launch {
-                                val target = (offset.value + x / spacingPx).coerceIn(0f, lastIndex.toFloat())
-                                offset.snapTo(target)
-                                latestCards.getOrNull(target.roundToInt())?.let { centeredId = it.entry.id }
-                            }
+                            val target = (offset + x / spacingPx).coerceIn(0f, lastIndex.toFloat())
+                            offset = target
+                            latestCards.getOrNull(target.roundToInt())?.let { centeredId = it.entry.id }
                             true
                         } else false
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
-            for (index in (activeIndex - 1)..(activeIndex + 1)) {
-                if (index !in cards.indices) continue
+            for (index in cards.indices) {
                 val card = cards[index]
                 key(card.entry.id) {
                     val shape = remember(card.face.corner) { RoundedCornerShape(card.face.corner.dp) }
                     Box(
                         Modifier.fillMaxWidth(CarouselMath.CARD_WIDTH_FRACTION)
-                            .zIndex(if (index == activeIndex) 2f else if (abs(index - activeIndex) == 1) 1f else 0f)
+                            .zIndex(-abs(index - offset))
                             .graphicsLayer {
-                                val distance = index - offset.value
+                                val distance = index - offset
                                 val visual = CarouselMath.visual(distance)
                                 translationX = distance * spacingPx
                                 scaleX = visual.scale

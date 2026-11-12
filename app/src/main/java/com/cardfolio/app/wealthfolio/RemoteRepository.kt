@@ -88,6 +88,14 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         }
         localId
     }
+    /** Lightweight probe used before an automatic refresh on app open. */
+    suspend fun reachable(profileId: String): Boolean = withContext(Dispatchers.IO) {
+        val selected = dao.selected(profileId) ?: return@withContext false
+        runCatching {
+            WealthfolioClient.create(selected.connection.url, selected.connection.skipTls).reachable()
+        }.getOrDefault(false)
+    }
+
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.IO) {
         val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
         val connection = selected.connection

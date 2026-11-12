@@ -53,6 +53,14 @@ internal fun CardMetadataDialog(
     )
 }
 
+private fun networkTokens(value: String): List<String> =
+    value.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+private fun joinNetworks(values: Collection<String>): String {
+    val tokens = values.toSet()
+    return (CARD_NETWORKS.filter { it in tokens } + tokens.filter { it !in CARD_NETWORKS }).joinToString(", ")
+}
+
 /** Shared kind/network controls used by the card dialog and the card editor. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,43 +70,66 @@ internal fun CardMetadataFields(
     onKindChange: (CardKind) -> Unit,
     onNetworkChange: (String) -> Unit,
 ) {
+    val selectedNetworks = networkTokens(network)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "消费卡用于刷卡或展示；账户卡代表账户本身；既用于刷卡又代表账户的卡，请选择“两者都是”。",
+            "消费卡用于刷卡或展示；账户卡代表账户本身。可以同时选择两项。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val paymentSelected = kind != CardKind.ACCOUNT
+        val accountSelected = kind != CardKind.PAYMENT
+        fun combined(payment: Boolean, account: Boolean): CardKind = when {
+            payment && account -> CardKind.BOTH
+            payment -> CardKind.PAYMENT
+            account -> CardKind.ACCOUNT
+            else -> kind
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardKind.entries.forEach { option ->
-                FilterChip(
-                    selected = kind == option,
-                    onClick = { onKindChange(option) },
-                    label = { Text(option.label) },
-                )
-            }
+            FilterChip(
+                selected = paymentSelected,
+                onClick = {
+                    if (paymentSelected && !accountSelected) return@FilterChip
+                    onKindChange(combined(!paymentSelected, accountSelected))
+                },
+                label = { Text("消费卡") },
+            )
+            FilterChip(
+                selected = accountSelected,
+                onClick = {
+                    if (accountSelected && !paymentSelected) return@FilterChip
+                    onKindChange(combined(paymentSelected, !accountSelected))
+                },
+                label = { Text("账户卡") },
+            )
         }
         if (kind.acceptsNetwork) {
             Text("卡组织（可选）", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = network.isBlank(),
+                    selected = selectedNetworks.isEmpty(),
                     onClick = { onNetworkChange("") },
                     label = { Text("无卡组织") },
                 )
                 CARD_NETWORKS.forEach { name ->
+                    val selected = name in selectedNetworks
                     FilterChip(
-                        selected = network == name,
-                        onClick = { onNetworkChange(if (network == name) "" else name) },
+                        selected = selected,
+                        onClick = {
+                            val next = selectedNetworks.toMutableSet()
+                            if (selected) next.remove(name) else next.add(name)
+                            onNetworkChange(joinNetworks(next))
+                        },
                         label = { Text(name) },
                     )
                 }
             }
             OutlinedTextField(
                 value = network,
-                onValueChange = { onNetworkChange(it.take(32)) },
+                onValueChange = { onNetworkChange(it.take(120)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("自定义卡组织") },
-                supportingText = { Text("没有卡组织可以留空") },
+                supportingText = { Text("可多选；没有卡组织可以留空") },
                 singleLine = true,
             )
         } else {

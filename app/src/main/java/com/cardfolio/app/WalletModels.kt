@@ -12,10 +12,12 @@ data class CardOverlaySettings(
     val amountY: Float = 1f,
     val textScale: Float = 1f,
     val textColor: Long? = null,
+    val accountNameScale: Float = 1f,
 ) {
     fun isValid(): Boolean = listOf(accountNameX, accountNameY, amountX, amountY)
         .all { it.isFinite() && it in 0f..1f } &&
         textScale.isFinite() && textScale in 0.7f..1.5f &&
+        accountNameScale.isFinite() && accountNameScale in 0.7f..1.5f &&
         (textColor == null || textColor in 0..0xFFFFFFFFL)
 }
 

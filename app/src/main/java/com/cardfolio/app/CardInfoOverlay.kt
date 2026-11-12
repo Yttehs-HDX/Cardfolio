@@ -50,12 +50,9 @@ import kotlin.math.roundToInt
 internal fun CardInfoOverlay(
     accountName: String,
     amountText: String,
-    statusText: String?,
-    archived: Boolean,
     settings: CardOverlaySettings,
     textColor: Color,
     shadow: Boolean,
-    noteText: String? = null,
     modifier: Modifier = Modifier,
     editable: Boolean = false,
     onSettingsChange: ((CardOverlaySettings) -> Unit)? = null,
@@ -71,19 +68,19 @@ internal fun CardInfoOverlay(
         val containerWidth = constraints.maxWidth.toFloat()
         val containerHeight = constraints.maxHeight.toFloat()
         val textShadow = if (shadow) Shadow(Color.Black.copy(alpha = .72f), Offset(0f, 2f), 5f) else null
-        val scale = settings.textScale.coerceIn(0.7f, 1.5f)
+        val nameScale = settings.accountNameScale.coerceIn(0.7f, 1.5f)
+        val amountScale = settings.textScale.coerceIn(0.7f, 1.5f)
         val resolvedColor = settings.textColor?.let { Color(it.toInt()) } ?: textColor
         val nameStyle = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.4.sp,
             shadow = textShadow
-        ).scaled(scale)
+        ).scaled(nameScale)
         val amountStyle = (when {
             compact -> MaterialTheme.typography.titleSmall
             large -> MaterialTheme.typography.titleLarge
             else -> MaterialTheme.typography.titleMedium
-        }).copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = textShadow).scaled(scale)
-        val captionStyle = MaterialTheme.typography.labelSmall.copy(shadow = textShadow).scaled(scale)
+        }).copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = textShadow).scaled(amountScale)
         val maxContentWidth = (maxWidth - inset * 2).coerceAtLeast(0.dp)
         val change = onSettingsChange
 
@@ -99,7 +96,7 @@ internal fun CardInfoOverlay(
                 testTag = "$testTagPrefix-account-name"
             ) {
                 Text(
-                    text = accountName + if (archived) " · 已归档" else "",
+                    text = accountName,
                     color = resolvedColor.copy(alpha = .92f),
                     style = nameStyle,
                     maxLines = 1,
@@ -121,36 +118,14 @@ internal fun CardInfoOverlay(
                 onClick = onAmountClick,
                 testTag = "$testTagPrefix-amount"
             ) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = amountText,
-                        color = resolvedColor,
-                        style = amountStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = maxContentWidth)
-                    )
-                    if (statusText != null) {
-                        Text(
-                            text = statusText,
-                            color = resolvedColor.copy(alpha = .78f),
-                            style = captionStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = maxContentWidth)
-                        )
-                    }
-                    if (noteText != null) {
-                        Text(
-                            text = noteText,
-                            color = resolvedColor.copy(alpha = .78f),
-                            style = captionStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = maxContentWidth)
-                        )
-                    }
-                }
+                Text(
+                    text = amountText,
+                    color = resolvedColor,
+                    style = amountStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = maxContentWidth)
+                )
             }
         }
     }

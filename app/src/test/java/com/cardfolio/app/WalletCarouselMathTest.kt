@@ -47,7 +47,7 @@ class WalletCarouselMathTest {
         assertEquals(0, snap(.27f))
         assertEquals(1, snap(.28f))
         assertEquals(1, snap(1.27f))
-        assertEquals(2, snap(1.28f))
+        assertEquals(1, snap(1.28f))
     }
 
     @Test fun slowBackwardDragUsesOffsetWindow() {
@@ -55,9 +55,9 @@ class WalletCarouselMathTest {
         assertEquals(0, snap(.72f, dragStartOffset = 1f))
     }
 
-    @Test fun velocityBandsAddOneThenTwoCards() {
+    @Test fun velocityMovesAtMostOneCard() {
         assertEquals(1, snap(.2f, velocity = 551f))
-        assertEquals(2, snap(.2f, velocity = 1501f))
+        assertEquals(1, snap(.2f, velocity = 1501f))
         assertEquals(0, snap(.2f, velocity = -551f))
     }
 
@@ -67,17 +67,17 @@ class WalletCarouselMathTest {
     }
 
     @Test fun velocityBandsConvertSpacingAndDensityToPhysicalSpeed() {
-        assertEquals(2, snap(.2f, velocity = 4f, spacingPx = 840f, density = 2f))
+        assertEquals(1, snap(.2f, velocity = 4f, spacingPx = 840f, density = 2f))
         assertEquals(1, snap(.2f, velocity = 3f, spacingPx = 840f, density = 2f))
         assertEquals(0, snap(.2f, velocity = 1f, spacingPx = 840f, density = 2f))
     }
 
-    @Test fun flingCannotCrossMoreThanTwoCardsFromDragStart() {
-        assertEquals(2, snap(1f, dragStartOffset = 0f, velocity = 1501f))
-        assertEquals(2, snap(1.5f, dragStartOffset = 0f, velocity = 1501f))
-        assertEquals(3, snap(2.5f, dragStartOffset = 1f, velocity = 1501f))
-        assertEquals(3, snap(4f, dragStartOffset = 5f, velocity = -1501f))
-        assertEquals(1, snap(1.5f, dragStartOffset = 3f, velocity = -1501f))
+    @Test fun flingCannotCrossMoreThanOneCardFromDragStart() {
+        assertEquals(1, snap(1f, dragStartOffset = 0f, velocity = 1501f))
+        assertEquals(1, snap(1.5f, dragStartOffset = 0f, velocity = 1501f))
+        assertEquals(2, snap(2.5f, dragStartOffset = 1f, velocity = 1501f))
+        assertEquals(4, snap(4f, dragStartOffset = 5f, velocity = -1501f))
+        assertEquals(2, snap(1.5f, dragStartOffset = 3f, velocity = -1501f))
     }
 
     @Test fun slowDirectionFollowsDragDelta() {
@@ -91,7 +91,8 @@ class WalletCarouselMathTest {
     }
 
     @Test fun targetClampsToExistingCards() {
-        assertEquals(9, snap(12f))
+        assertEquals(1, snap(12f))
+        assertEquals(9, snap(12f, dragStartOffset = 9f))
         assertEquals(0, snap(.2f, velocity = 1501f, lastIndex = 0))
         assertEquals(0, snap(.1f, dragStartOffset = 1f, velocity = -1501f))
     }

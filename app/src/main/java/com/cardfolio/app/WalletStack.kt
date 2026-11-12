@@ -1,11 +1,11 @@
 package com.cardfolio.app
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -16,12 +16,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,8 +42,6 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-internal val LocalCardScrim = compositionLocalOf { 0f }
 
 /**
  * Finger travel per card. Values below 1 make Stack paging more sensitive; the visual
@@ -76,10 +73,16 @@ fun WalletStack(
     val topFadeColor = MaterialTheme.colorScheme.background
     val scope = rememberCoroutineScope()
     var position by rememberSaveable { mutableFloatStateOf(0f) }
+    val cardHeights = remember { mutableStateMapOf<String, Float>() }
     var pageHeightPx by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
+    val frontIndex = position.roundToInt().coerceIn(0, cards.lastIndex)
+    val measuredPage = cardHeights[cards[frontIndex].entry.id] ?: 0f
+    LaunchedEffect(measuredPage) {
+        if (measuredPage > 0f && pageHeightPx != measuredPage) pageHeightPx = measuredPage
+    }
     // Shrink the exposed edges when the stack would otherwise run past the viewport.
     val minPeekPx = with(density) { 28.dp.roundToPx() }.toFloat()
     val fittedPeekPx = if (cards.size > 1 && viewportHeightPx > 0f && pageHeightPx > 0f) {
@@ -91,12 +94,10 @@ fun WalletStack(
         position = position.coerceIn(0f, cards.lastIndex.toFloat()).roundToInt().toFloat()
     }
 
-    val moving = position != position.roundToInt().toFloat()
-
     Box(
         modifier.fillMaxSize().clipToBounds()
             .onSizeChanged { viewportHeightPx = it.height.toFloat() }
-            .walletTopFade(blurEnabled = moving)
+            .walletTopFade(blurEnabled = false)
             .pointerInput(cards.size, peekPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -149,11 +150,6 @@ fun WalletStack(
                 else -> -(cards.size + 1).toFloat()
             }
             key(card.entry.id) {
-                val scrim by animateFloatAsState(
-                    targetValue = if (index == front) 0f else 0.42f,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "stack-scrim-${card.entry.id}",
-                )
                 Box(
                     Modifier
                         .widthIn(max = 520.dp)
@@ -161,20 +157,17 @@ fun WalletStack(
                         .align(Alignment.TopCenter)
                         .offset { IntOffset(0, y.roundToInt()) }
                         .zIndex(z)
-                        .then(
-                            if (index == front) {
-                                Modifier.onSizeChanged {
-                                    if (it.height > 0) pageHeightPx = it.height.toFloat()
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
+                        .onSizeChanged {
+                            if (it.height > 0) cardHeights[card.entry.id] = it.height.toFloat()
+                        }
                 ) {
-                    CompositionLocalProvider(LocalCardScrim provides scrim) { content(card) }
+                    content(card)
                     if (index != front) {
                         Box(
-                            Modifier.fillMaxSize().clickable {
+                            Modifier.fillMaxSize().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
                                 settleJob?.cancel()
                                 val target = index.toFloat()
                                 settleJob = scope.launch {

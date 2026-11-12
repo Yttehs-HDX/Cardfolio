@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false)
 sealed interface WalletBalanceState {
@@ -114,6 +115,14 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             }
         }
     }
+    /** Refresh once per screen creation, but only when the Wealthfolio server answers. */
+    private fun autoRefreshOnOpen() {
+        viewModelScope.launch {
+            val connection = withTimeoutOrNull(10_000) { remoteConnection.filterNotNull().first() } ?: return@launch
+            if (connection.url.isBlank()) return@launch
+            if (remoteRepo.reachable(profileId)) refreshRemote()
+        }
+    }
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {
@@ -158,6 +167,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
     init {
         launch { repo.initialize() }
+        if (isRemote) autoRefreshOnOpen()
         viewModelScope.launch {
             combine(rawBalances, repo.cards) { raw, cards ->
                 cards.any { card ->

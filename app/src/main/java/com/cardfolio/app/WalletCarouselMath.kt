@@ -19,7 +19,6 @@ internal object CarouselMath {
     const val MAX_BOUNDARY_DP = 18f
 
     private const val SLOW_DP_PER_SECOND = 550f
-    private const val FAST_DP_PER_SECOND = 1500f
     private const val SNAP_WINDOW = 0.72f
 
     fun visual(distance: Float): CardVisual {
@@ -45,25 +44,21 @@ internal object CarouselMath {
     ): Int {
         if (lastIndex < 0) return 0
         if (!dragged) return (resumeTarget ?: offset.roundToInt()).coerceIn(0, lastIndex)
+        val anchor = dragStartOffset.roundToInt().coerceIn(0, lastIndex)
         val speedDp = if (spacingPx > 0f && density > 0f) abs(velocityCards) * spacingPx / density else 0f
         val forward = velocityCards > 0f
-        val velocityTarget = when {
-            speedDp > FAST_DP_PER_SECOND ->
-                if (forward) floor(offset).toInt() + 2 else ceil(offset).toInt() - 2
-            speedDp > SLOW_DP_PER_SECOND ->
-                if (forward) floor(offset).toInt() + 1 else ceil(offset).toInt() - 1
-            else -> null
+        val velocityTarget = if (speedDp > SLOW_DP_PER_SECOND) {
+            if (forward) anchor + 1 else anchor - 1
+        } else null
+        val target = velocityTarget ?: run {
+            val delta = offset - dragStartOffset
+            when {
+                delta > 0f -> floor(offset + SNAP_WINDOW).toInt()
+                delta < 0f -> ceil(offset - SNAP_WINDOW).toInt()
+                else -> offset.roundToInt()
+            }
         }
-        if (velocityTarget != null) {
-            val anchor = dragStartOffset.roundToInt()
-            return velocityTarget.coerceIn(max(0, anchor - 2), min(lastIndex, anchor + 2))
-        }
-        val delta = offset - dragStartOffset
-        val slowTarget = when {
-            delta > 0f -> floor(offset + SNAP_WINDOW).toInt()
-            delta < 0f -> ceil(offset - SNAP_WINDOW).toInt()
-            else -> offset.roundToInt()
-        }
-        return slowTarget.coerceIn(0, lastIndex)
+        // A single gesture may only advance to the adjacent card.
+        return target.coerceIn(max(0, anchor - 1), min(lastIndex, anchor + 1))
     }
 }

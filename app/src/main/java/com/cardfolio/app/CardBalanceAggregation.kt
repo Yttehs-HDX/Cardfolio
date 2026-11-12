@@ -50,7 +50,7 @@ internal fun aggregateCardBalance(
     val statuses = parts.mapNotNull { it.label }.filter { it.isNotBlank() }.distinct()
     val notes = parts.mapNotNull { it.note }.filter { it.isNotBlank() }.distinct()
     val unavailable = parts.mapNotNull { it.unavailable }.filter { it.isNotBlank() }.distinct()
-    val accountName = parts.first().accountName.takeIf { it.isNotBlank() }?.let { "$it 等 $count" } ?: count
+    val accountName = parts.first().accountName.takeIf { it.isNotBlank() } ?: count
     val archived = parts.all { it.archived }
     val syncedAt = parts.mapNotNull { it.syncedAt }.maxOrNull()
     val dataTime = parts.mapNotNull { it.dataTime }.distinct().singleOrNull()

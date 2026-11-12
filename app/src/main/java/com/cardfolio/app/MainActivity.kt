@@ -13,8 +13,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,8 +32,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +99,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                 offset += count
             }
         }
-        out.writeInt(2)
+        out.writeInt(3)
         listOf(card.entry.id, card.entry.faceId, card.entry.name, card.entry.description, card.entry.category,
             card.face.id, card.face.imagePath, card.face.fit).forEach(::writeString)
         out.writeInt(card.face.ratio.toBits())
@@ -102,6 +113,9 @@ internal fun editFingerprint(card: DisplayCard): String {
         out.writeInt(card.face.overlay.accountNameY.toBits())
         out.writeInt(card.face.overlay.amountX.toBits())
         out.writeInt(card.face.overlay.amountY.toBits())
+        out.writeInt(card.face.overlay.textScale.toBits())
+        out.writeInt(card.face.overlay.accountNameScale.toBits())
+        out.writeLong(card.face.overlay.textColor ?: -1L)
     }
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
 }
@@ -115,6 +129,13 @@ internal fun editFingerprint(card: DisplayCard): String {
     val balances = (balanceState as? WalletBalanceState.Ready)?.cards.orEmpty()
     val library by vm.library.collectAsStateWithLifecycle()
     val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
+    val categorySuggestions = remember(library) {
+        library.map { it.entry.category.trim() }
+            .filter { it.isNotEmpty() }
+            .groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key }
+    }
     val error by vm.error.collectAsStateWithLifecycle()
     val remoteRefreshing by vm.remoteRefreshing.collectAsStateWithLifecycle()
     val savingSession by vm.savingSession.collectAsStateWithLifecycle()
@@ -244,7 +265,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                                             val sharedFace = if (LocalCardCanShare.current) {
                                                 Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
                                             } else Modifier
-                                            CardFaceView(card, Modifier.then(sharedFace).fillMaxWidth().clickable(onClick = open).cardAccessibility(
+                                            CardFaceView(card, Modifier.then(sharedFace).fillMaxWidth().clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = open
+                                            ).cardAccessibility(
                                                 card, profile?.name ?: "我的卡包", bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
                                                 hideBalances, open
                                             ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState)) {
@@ -350,6 +375,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     val previewBalance = editorCard?.let { card -> if (hideBalances || !card.showBalance) null else balances[card.entry.id] }
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
                         previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
+                        categorySuggestions = categorySuggestions,
                         saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, fit, ratio, corner, crop, overlay, kind, network, done ->
                         if (draftOnly) { done(false); return@CardEditor }
                         val savingSessionId = editorSessionId ?: return@CardEditor
@@ -454,9 +480,6 @@ private fun LibraryThumbnail(card: DisplayCard) {
                         CardInfoOverlay(
                             accountName = balance.accountName,
                             amountText = balance.amountDisplay(),
-                            statusText = if (expanded) balance.statusDisplay() else null,
-                            noteText = if (expanded) balance.noteDisplay() else null,
-                            archived = balance.archived,
                             settings = card.face.overlay,
                             textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
                             shadow = card.face.imagePath.isNotBlank(),
@@ -472,14 +495,13 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     Text("点击翻回", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            val scrim = LocalCardScrim.current
-            if (scrim > 0f) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrim)))
+
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, (Boolean) -> Unit) -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, categorySuggestions: List<String> = emptyList(), saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var category by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.category.orEmpty()) }
@@ -501,12 +523,28 @@ private fun LibraryThumbnail(card: DisplayCard) {
     var amountY by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.amountY) }
     var textScale by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.textScale) }
     var textColor by rememberSaveable(existing?.entry?.id) { mutableStateOf(initialOverlay.textColor) }
-    val overlay = CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, textScale, textColor)
+    var accountNameScale by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(initialOverlay.accountNameScale) }
+    val overlay = CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, textScale, textColor, accountNameScale)
     val crop = CropTransform(zoom, cropX, cropY)
     fun updateCrop(value: CropTransform) { zoom = value.zoom; cropX = value.x; cropY = value.y }
     var localSaving by remember { mutableStateOf(false) }
     val isSaving = saving || localSaving
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val descriptionFocus = remember { FocusRequester() }
+    val categoryFocus = remember { FocusRequester() }
+    val categoryBringIntoView = remember { BringIntoViewRequester() }
+    var categoryFocused by remember { mutableStateOf(false) }
+    val categoryCandidates = remember(category, categorySuggestions) {
+        val input = category.trim()
+        val others = categorySuggestions.filter { it != input }
+        val matches = if (input.isEmpty()) others else others.filter { it.contains(input, ignoreCase = true) }
+        (if (matches.isEmpty()) others else matches).take(8)
+    }
+    LaunchedEffect(categoryFocused, categoryCandidates) {
+        if (categoryFocused) categoryBringIntoView.bringIntoView()
+    }
     val dirty = name != existing?.entry?.name.orEmpty() || description != existing?.entry?.description.orEmpty() ||
         category != existing?.entry?.category.orEmpty() || cardKind != (existing?.entry?.cardKind ?: CardKind.PAYMENT) ||
         network != existing?.entry?.network.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
@@ -526,13 +564,13 @@ private fun LibraryThumbnail(card: DisplayCard) {
             localSaving = true
             save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }) { localSaving = false }
         }) { Text("保存") } }) }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val editorScroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
                 val model = image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
                 val previewOnPreset = model == null
                 val previewName = previewBalance?.accountName?.takeIf { it.isNotBlank() } ?: "账户名称"
                 val previewAmount = previewBalance?.amountDisplay() ?: "1,234.56"
-                val previewStatus = previewBalance?.statusDisplay()
                 val previewTextColor = if (previewOnPreset) presetFaceColors(name).onContainer else androidx.compose.ui.graphics.Color.White
                 Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
                     if (model != null) FaceImage(model, "卡面预览", fit, crop, highResolution = true) { updateCrop(it) }
@@ -540,9 +578,6 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     CardInfoOverlay(
                         accountName = previewName,
                         amountText = previewAmount,
-                        statusText = previewStatus,
-                        noteText = previewBalance?.noteDisplay(),
-                        archived = previewBalance?.archived == true,
                         settings = overlay,
                         textColor = if (previewBalance == null) previewTextColor.copy(alpha = 0.55f) else previewTextColor,
                         shadow = !previewOnPreset,
@@ -557,15 +592,57 @@ private fun LibraryThumbnail(card: DisplayCard) {
                             amountY = updated.amountY
                             textScale = updated.textScale
                             textColor = updated.textColor
+                            accountNameScale = updated.accountNameScale
                         },
                         testTagPrefix = "editor-card-info"
                     )
                 }
                 if (model == null) Text("未选择图片，将使用预设卡面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("描述") })
-                OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("分类") }, singleLine = true)
+                OutlinedTextField(
+                    name, { name = it }, Modifier.fillMaxWidth(),
+                    label = { Text("名称") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { descriptionFocus.requestFocus() })
+                )
+                OutlinedTextField(
+                    description, { description = it }, Modifier.fillMaxWidth(),
+                    label = { Text("描述") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { categoryFocus.requestFocus() })
+                )
+                Column(Modifier.bringIntoViewRequester(categoryBringIntoView), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (categoryFocused && categoryCandidates.isNotEmpty()) {
+                        Text("已有分类", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            categoryCandidates.forEach { suggestion ->
+                                SuggestionChip(
+                                    onClick = {
+                                        category = suggestion
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                    },
+                                    label = { Text(suggestion) }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        modifier = Modifier.fillMaxWidth().focusRequester(categoryFocus).onFocusChanged { state ->
+                            categoryFocused = state.isFocused
+                        },
+                        label = { Text("分类") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                        })
+                    )
+                }
                 HorizontalDivider()
                 Text("卡片类型与卡组织", style = MaterialTheme.typography.titleSmall)
                 CardMetadataFields(
@@ -577,14 +654,17 @@ private fun LibraryThumbnail(card: DisplayCard) {
                 if (model != null) {
                     Text("双指缩放，拖动调整位置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { updateCrop(CropTransform()) }) { Text("重置裁剪") }
-                    Text("图片适配", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("图片适配", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = { fit = "Crop" }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(if (it == "Crop") "裁剪填充" else "完整适配") }) } }
                 }
                 HorizontalDivider()
                 Text("卡面账户信息", style = MaterialTheme.typography.titleSmall)
                 Text("拖动预览中的名称或金额调整位置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth().toggleable(value = showAccountName, role = Role.Switch, onValueChange = { showAccountName = it }), verticalAlignment = Alignment.CenterVertically) {
-                    Text("显示账户名称", Modifier.weight(1f))
+                    Text("显示名称", Modifier.weight(1f))
                     Switch(checked = showAccountName, onCheckedChange = null)
                 }
                 Row(Modifier.fillMaxWidth().toggleable(value = showAmount, role = Role.Switch, onValueChange = { showAmount = it }), verticalAlignment = Alignment.CenterVertically) {
@@ -618,10 +698,22 @@ private fun LibraryThumbnail(card: DisplayCard) {
                         amountY = 1f
                     }) { Text("恢复默认位置") }
                 }
-                Text("文字大小", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("名称大小", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { accountNameScale = 1f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                }
+                Text("${"%.0f".format(accountNameScale * 100)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(value = accountNameScale, onValueChange = { accountNameScale = it.coerceIn(0.7f, 1.5f) }, valueRange = 0.7f..1.5f)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("余额大小", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { textScale = 1f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                }
                 Text("${"%.0f".format(textScale * 100)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Slider(value = textScale, onValueChange = { textScale = it.coerceIn(0.7f, 1.5f) }, valueRange = 0.7f..1.5f)
-                Text("文字颜色", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("文字颜色", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { textColor = null }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         null to "自动",
@@ -643,11 +735,17 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text("绑定账户并开启「显示卡面余额」后，账户信息才会显示在卡包中。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("卡片比例", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("卡片比例", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { ratio = 1.586f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to "标准", 1f to "方形", 1.8f to "宽版").forEach { (value, label) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(label) }) } }
                 Text("比例 ${"%.2f".format(ratio)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Slider(value = ratio, onValueChange = { ratio = it.coerceIn(1f, 2f) }, valueRange = 1f..2f)
-                Text("圆角 ${corner.toInt()} dp")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("圆角 ${corner.toInt()} dp", Modifier.weight(1f))
+                    TextButton(onClick = { corner = 20f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("恢复默认") }
+                }
                 Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
             }
         }

@@ -72,6 +72,14 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
         }
     }
 
+    /** Cheap launch-time probe: any HTTP response means the server is reachable. */
+    suspend fun reachable(timeoutMillis: Long = 4_000): Boolean = withContext(Dispatchers.IO) {
+        val client = http.newBuilder().callTimeout(timeoutMillis, TimeUnit.MILLISECONDS).build()
+        runCatching {
+            client.newCall(Request.Builder().url(base).head().build()).execute().use { true }
+        }.getOrDefault(false)
+    }
+
     private fun endpoint(path: String): HttpUrl {
         val b = base.newBuilder()
         path.split('/').filter { it.isNotEmpty() }.forEach(b::addPathSegment)

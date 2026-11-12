@@ -46,7 +46,7 @@ internal object PortableSnapshotExporter {
     private val sections = listOf(
         Section("cards", listOf(
             Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true))),
-            Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true)))
+            Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale")))
         )),
         Section("profiles", listOf(
             Table("profiles", "profiles", listOf(s("id"), s("name"), s("layout"), s("sourceType"))),

@@ -77,7 +77,7 @@ internal object PortableRestorePrototype {
     private fun b(name: String) = Field(name, Type.BOOLEAN)
     private val tables = listOf(
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
-        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true))),
+        Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale"))),
         Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true))),
         Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
@@ -425,7 +425,8 @@ internal object PortableRestorePrototype {
         val parseTables = tables.map { table ->
             when {
                 schemaVersion == 10 && table.sqlName == "faces" -> table.copy(fields = table.fields.take(8))
-                schemaVersion <= 13 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(2))
+                schemaVersion <= 13 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(3))
+                schemaVersion <= 15 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(1))
                 schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
                 schemaVersion <= 12 && table.sqlName == "entries" -> table.copy(fields = table.fields.take(5))
                 else -> table
@@ -469,7 +470,12 @@ internal object PortableRestorePrototype {
         }
         if (schemaVersion <= 13) {
             rows["faces"] = rows.getValue("faces").map { row ->
-                row + ("overlayTextScale" to 1.0) + ("overlayTextColor" to null)
+                row + ("overlayTextScale" to 1.0) + ("overlayTextColor" to null) + ("accountNameScale" to 1.0)
+            }
+        }
+        if (schemaVersion in 14..15) {
+            rows["faces"] = rows.getValue("faces").map { row ->
+                row + ("accountNameScale" to ((row["overlayTextScale"] as? Double) ?: 1.0))
             }
         }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
@@ -607,7 +613,7 @@ internal object PortableRestorePrototype {
             require(row.string("faceId") in faces) { "Card face is missing" }
             require(row.string("cardKind") in CardKind.entries.map { it.name }) { "Invalid card kind" }
             (row["network"] as? String)?.let { network ->
-                require(network.isNotBlank() && network.length <= 32 && network.none(Char::isISOControl)) { "Invalid card network" }
+                require(network.isNotBlank() && network.length <= 120 && network.none(Char::isISOControl)) { "Invalid card network" }
             }
         }
         memberships.values.forEach { row ->

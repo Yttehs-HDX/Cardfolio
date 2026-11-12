@@ -96,14 +96,14 @@ class WalletCarouselMotionTest {
         assertEquals("motion-1", centeredId(cards))
     }
 
-    @Test fun fastFlingAdvancesTwoCards() {
+    @Test fun fastFlingAdvancesOneCard() {
         val cards = cards(6)
         compose.setContent { WalletCarousel(cards, Modifier.testTag("carousel"), content()) }
         compose.onNodeWithTag("carousel").performTouchInput {
             swipe(percentOffset(.8f, .5f), percentOffset(.2f, .5f), durationMillis = 90)
         }
         compose.mainClock.advanceTimeBy(2000)
-        assertEquals("motion-2", centeredId(cards))
+        assertEquals("motion-1", centeredId(cards))
     }
 
     @Test fun boundaryDampsDragAndSpringsBack() {

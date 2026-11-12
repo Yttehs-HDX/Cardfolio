@@ -74,6 +74,9 @@ abstract class FinanceDao {
     @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND entryId = :entryId ORDER BY accountId")
     abstract suspend fun bindingsForEntry(profileId: String, entryId: String): List<AccountBindingEntity>
 
+    @Query("SELECT entryId FROM account_bindings WHERE profileId = :profileId AND accountId = :accountId ORDER BY entryId")
+    abstract suspend fun bindingsForAccount(profileId: String, accountId: String): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun putBinding(binding: AccountBindingEntity)
 

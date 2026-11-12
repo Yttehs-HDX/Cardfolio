@@ -99,6 +99,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val remoteRefreshing by vm.remoteRefreshing.collectAsStateWithLifecycle()
+    val savingSession by vm.savingSession.collectAsStateWithLifecycle()
+    val lastSaveResult by vm.lastSaveResult.collectAsStateWithLifecycle()
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
@@ -140,6 +142,11 @@ internal fun editFingerprint(card: DisplayCard): String {
     var showLibrary by remember { mutableStateOf(false) }
     var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
     fun closeEditor() { editorMode = 0; editCardId = null; editDigest = null; editorSessionId = null; editCard = null }
+    LaunchedEffect(editorSessionId, lastSaveResult) {
+        val session = editorSessionId
+        val result = lastSaveResult
+        if (session != null && result?.sessionId == session && result.success) closeEditor()
+    }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
             SharedTransitionLayout {
@@ -276,11 +283,12 @@ internal fun editFingerprint(card: DisplayCard): String {
                 key(editorSessionId) {
                     val previewBalance = editorCard?.let { card -> if (hideBalances || !card.showBalance) null else balances[card.entry.id] }
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
-                        previewBalance = previewBalance, balanceGloballyHidden = hideBalances) { name, description, category, uri, fit, ratio, corner, crop, overlay, done ->
+                        previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
+                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, fit, ratio, corner, crop, overlay, done ->
                         if (draftOnly) { done(false); return@CardEditor }
-                        val savingSessionId = editorSessionId
-                        vm.save(editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay) { success ->
-                            if (success && editorSessionId == savingSessionId) closeEditor()
+                        val savingSessionId = editorSessionId ?: return@CardEditor
+                        vm.save(savingSessionId, editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay) { success ->
+                            if (success) closeEditor()
                             done(success)
                         }
                     }
@@ -353,7 +361,7 @@ internal fun editFingerprint(card: DisplayCard): String {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, (Boolean) -> Unit) -> Unit) {
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var category by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.category.orEmpty()) }
@@ -374,7 +382,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     val overlay = CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY)
     val crop = CropTransform(zoom, cropX, cropY)
     fun updateCrop(value: CropTransform) { zoom = value.zoom; cropX = value.x; cropY = value.y }
-    var isSaving by remember { mutableStateOf(false) }
+    var localSaving by remember { mutableStateOf(false) }
+    val isSaving = saving || localSaving
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val dirty = name != existing?.entry?.name.orEmpty() || description != existing?.entry?.description.orEmpty() ||
         category != existing?.entry?.category.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
@@ -391,8 +400,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     PredictiveBackLayer(onBack = { requestCancel() }) {
         Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
             if (isSaving) return@TextButton
-            isSaving = true
-            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay) { isSaving = false }
+            localSaving = true
+            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay) { localSaving = false }
         }) { Text("保存") } }) }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")

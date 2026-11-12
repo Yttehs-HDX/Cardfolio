@@ -56,15 +56,36 @@ fun CardDetailScreen(
                 Text(card.entry.name, style = MaterialTheme.typography.headlineSmall)
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onEdit, modifier = Modifier.weight(1f).semantics { contentDescription = "编辑" }) { Text("编辑") }
-                    FilledTonalButton(onClick = onBind, modifier = Modifier.weight(1f).semantics { contentDescription = "绑定账户" }) { Text("绑定账户") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onMove(-1) }, enabled = canMoveUp, modifier = Modifier.weight(1f)) { Text("上移") }
-                    OutlinedButton(onClick = { onMove(1) }, enabled = canMoveDown, modifier = Modifier.weight(1f)) { Text("下移") }
-                }
+                DetailActionRow(
+                    first = { modifier -> FilledTonalButton(onClick = onEdit, modifier = modifier.semantics { contentDescription = "编辑" }) { Text("编辑") } },
+                    second = { modifier -> FilledTonalButton(onClick = onBind, modifier = modifier.semantics { contentDescription = "绑定账户" }) { Text("绑定账户") } },
+                )
+                DetailActionRow(
+                    first = { modifier -> OutlinedButton(onClick = { onMove(-1) }, enabled = canMoveUp, modifier = modifier) { Text("上移") } },
+                    second = { modifier -> OutlinedButton(onClick = { onMove(1) }, enabled = canMoveDown, modifier = modifier) { Text("下移") } },
+                )
                 TextButton(onClick = onRemove) { Text("从卡包移除") }
+            }
+        }
+    }
+}
+
+/** Keeps two actions usable on narrow phones instead of squeezing their labels. */
+@Composable
+private fun DetailActionRow(
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 320.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                first(Modifier.fillMaxWidth())
+                second(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                first(Modifier.weight(1f))
+                second(Modifier.weight(1f))
             }
         }
     }

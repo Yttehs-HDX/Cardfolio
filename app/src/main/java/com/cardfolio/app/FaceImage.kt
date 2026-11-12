@@ -25,8 +25,12 @@ import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlin.math.max
+
+private const val MAX_DECODE_SIDE = 2560
 
 data class CropTransform(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 
@@ -109,8 +113,25 @@ fun FaceImage(model: Any, description: String?, fit: String, transform: CropTran
     val horizontal = cropAxisPlacement(transform.x, transform.zoom, geometry.width)
     val vertical = cropAxisPlacement(transform.y, transform.zoom, geometry.height)
     val alignment: Alignment = BiasAlignment(horizontal.alignmentBias, vertical.alignmentBias)
+    val context = LocalContext.current
+    // Decode extra pixels only when zoom makes them visible; bucket the scale so a pinch
+    // does not start a new request on every frame. The cap bounds bitmap memory.
+    val decodeScale = when {
+        transform.zoom > 2.5f -> 3
+        transform.zoom > 1.25f -> 2
+        else -> 1
+    }
+    val request = remember(model, viewportWidth, viewportHeight, decodeScale) {
+        if (viewportWidth <= 0 || viewportHeight <= 0) model
+        else ImageRequest.Builder(context).data(model)
+            .size(
+                (viewportWidth * decodeScale).coerceAtMost(MAX_DECODE_SIDE),
+                (viewportHeight * decodeScale).coerceAtMost(MAX_DECODE_SIDE)
+            )
+            .build()
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { viewportWidth = it.width; viewportHeight = it.height }.clipToBounds().then(gesture)) {
-        AsyncImage(model = model, contentDescription = description,
+        AsyncImage(model = request, contentDescription = description,
             contentScale = if (fit == "Fit") ContentScale.Fit else ContentScale.Crop,
             alignment = alignment,
             onSuccess = { state ->

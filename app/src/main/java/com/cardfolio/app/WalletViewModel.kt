@@ -4,14 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
-import com.cardfolio.app.finance.data.toModel
-import com.cardfolio.app.finance.BalanceCalculator
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.fx.FxRateRepository
 import com.cardfolio.app.fx.FxRates
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.time.Instant
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import androidx.datastore.preferences.core.edit
@@ -98,17 +93,22 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun setRemoteBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?, expectedConnectionId: String?) = launch {
         remoteRepo.setBindings(profileId, entryId, accountIds, displayCurrency, expectedConnectionId)
     }
+    private val balanceProvider: com.cardfolio.app.finance.BalanceProvider =
+        if (isRemote) com.cardfolio.app.wealthfolio.WealthfolioBalanceProvider(db.remoteDao()) { remoteRepo.refresh(it) }
+        else com.cardfolio.app.finance.ManualBalanceProvider(financeAccounts, financeEvents)
+    private data class BindingRef(val entryId: String, val accountId: String)
+    private val bindingRefs: Flow<List<BindingRef>> =
+        if (isRemote) db.remoteDao().observeBindings(profileId).map { rows -> rows.map { BindingRef(it.entryId, it.accountId) } }
+        else db.financeDao().observeProfileBindings(profileId).map { rows -> rows.map { BindingRef(it.entryId, it.accountId) } }
     private val _remoteRefreshing = MutableStateFlow(false)
     val remoteRefreshing = _remoteRefreshing.asStateFlow()
     fun refreshRemote() {
         if (!isRemote || !_remoteRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                remoteRepo.refresh(profileId)
+                balanceProvider.refresh(profileId).exceptionOrNull()?.let { _error.value = it.message ?: "刷新失败" }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                _error.value = e.message ?: "刷新失败"
             } finally {
                 _remoteRefreshing.value = false
             }
@@ -117,58 +117,23 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {
-        if (isRemote) {
-            combine(db.remoteDao().observeConnection(profileId), remoteAccounts, db.remoteDao().observeBindings(profileId)) { connection, accounts, links ->
-                val byId = accounts.associateBy { it.accountId }
-                links.groupBy { it.entryId }.mapValues { (_, rows) ->
-                    rows.sortedBy { it.accountId }.map { link ->
-                        val account = byId[link.accountId]?.takeIf { connection != null && link.connectionId == connection.id && it.connectionId == connection.id }
-                        val amount = runCatching {
-                            val value = requireNotNull(account?.value).toBigDecimal()
-                            val digits = java.util.Currency.getInstance(account.currency).defaultFractionDigits
-                            require(digits >= 0)
-                            Money.fromMinorUnits(value.setScale(digits, java.math.RoundingMode.HALF_EVEN).movePointRight(digits).longValueExact(), account.currency)
-                        }.getOrNull()
-                        val stale = account?.stale == true
-                        val cacheStatus = when { connection?.lastFailure == "AUTH" -> "缓存（认证失败）"; connection?.lastFailure != null -> "缓存（刷新失败）"; stale -> "未在本次结果中，显示缓存"; account != null -> "缓存"; else -> null }
-                        val label = listOfNotNull(account?.valueType, cacheStatus).joinToString(" · ").ifEmpty { null }
-                        val note = if (connection?.authMode != "REST" && account?.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account?.value != null) "资产市值暂不支持" else null
-                        val unavailable = when {
-                            account == null -> "远程账户不存在"
-                            connection?.authMode == "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") -> "估值不可用"
-                            else -> null
-                        }
-                        CardBalancePart(
-                            accountId = link.accountId,
-                            accountName = account?.name ?: "远程账户不存在",
-                            amount = amount,
-                            label = label,
-                            note = note,
-                            unavailable = unavailable,
-                            syncedAt = account?.cachedAt,
-                            dataTime = account?.updatedAt,
-                        )
-                    }
-                }
-            }
-        } else combine(db.financeDao().observeProfileBindings(profileId), db.financeDao().observeAccounts(profileId), db.financeDao().observeProfileSnapshots(profileId), db.financeDao().observeProfileTransactions(profileId)) { links, accounts, snapshots, transactions ->
-            withContext(Dispatchers.Default) {
-                val byAccount = accounts.associate { row ->
-                    val account = row.toModel()
-                    val balance = runCatching { BalanceCalculator.calculate(account, snapshots.filter { it.accountId == row.id }.map { it.toModel() }, transactions.filter { it.accountId == row.id }.map { it.toModel() }, Instant.now()) }.getOrNull()
-                    row.id to Triple(account.name, account.archived, balance)
-                }
-                links.groupBy { it.entryId }.mapValues { (_, rows) ->
-                    rows.sortedBy { it.accountId }.map { link ->
-                        val account = byAccount[link.accountId]
-                        CardBalancePart(
-                            accountId = link.accountId,
-                            accountName = account?.first ?: "账户",
-                            amount = account?.third,
-                            archived = account?.second == true,
-                            unavailable = if (account == null) "账户不存在" else null,
-                        )
-                    }
+        combine(balanceProvider.observe(profileId), bindingRefs) { balances, links ->
+            links.groupBy { it.entryId }.mapValues { (_, rows) ->
+                rows.sortedBy { it.accountId }.map { link ->
+                    val account = balances[link.accountId]
+                    val missingName = if (isRemote) "远程账户不存在" else "账户"
+                    val missingUnavailable = if (isRemote) "远程账户不存在" else "账户不存在"
+                    CardBalancePart(
+                        accountId = link.accountId,
+                        accountName = account?.accountName ?: missingName,
+                        amount = account?.amount,
+                        archived = account?.archived == true,
+                        label = account?.label,
+                        note = account?.note,
+                        unavailable = account?.unavailable ?: if (account == null) missingUnavailable else null,
+                        syncedAt = account?.syncedAt,
+                        dataTime = account?.dataTime,
+                    )
                 }
             }
         }
@@ -184,6 +149,11 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private var saveJob: Job? = null
+    private val _savingSession = MutableStateFlow<String?>(null)
+    val savingSession = _savingSession.asStateFlow()
+    private val _lastSaveResult = MutableStateFlow<SaveResult?>(null)
+    val lastSaveResult = _lastSaveResult.asStateFlow()
+    data class SaveResult(val sessionId: String, val success: Boolean)
     private var activeOperations = 0
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
     init {
@@ -227,18 +197,25 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             finally { activeOperations-- }
         }
     }
-    fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, done: (Boolean) -> Unit) {
+    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, done: (Boolean) -> Unit) {
         if (saveJob?.isActive == true) {
             _error.value = "上一项保存仍在进行，请稍后重试"
             done(false)
             return
         }
+        _savingSession.value = sessionId
         saveJob = viewModelScope.launch {
+            var success = false
             try {
                 repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay)
-                done(true)
+                success = true
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = e.message ?: "操作失败"; done(false) }
+            catch (e: Exception) { _error.value = e.message ?: "操作失败" }
+            finally {
+                if (_savingSession.value == sessionId) _savingSession.value = null
+                _lastSaveResult.value = SaveResult(sessionId, success)
+            }
+            done(success)
         }
     }
     override fun onCleared() { db.close() }

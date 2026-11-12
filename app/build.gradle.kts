@@ -1,9 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
 }
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun signingValue(name: String): String? = keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+val releaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { signingValue(it) != null }
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
 val restoreCheck = providers.gradleProperty("cardfolioRestoreCheck").orNull == "true"
 val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
@@ -22,7 +30,23 @@ android {
         testInstrumentationRunner = when { restoreCheck -> "com.cardfolio.app.FreshRestoreTestRunner"; scopedRestoreTest -> "com.cardfolio.app.ScopedRestoreTestRunner"; else -> "com.cardfolio.app.SandboxTestRunner" }
     }
     buildFeatures { compose = true }
+    signingConfigs {
+        if (releaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(requireNotNull(signingValue("storeFile")))
+                storePassword = signingValue("storePassword")
+                keyAlias = signingValue("keyAlias")
+                keyPassword = signingValue("keyPassword")
+            }
+        }
+    }
     buildTypes {
+        release {
+            if (releaseSigning) signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         create("sandbox") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".sandbox"
@@ -61,6 +85,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     kapt("androidx.room:room-compiler:2.7.2")

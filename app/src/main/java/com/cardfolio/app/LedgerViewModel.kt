@@ -2,6 +2,7 @@ package com.cardfolio.app
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.cardfolio.app.finance.*
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
@@ -28,15 +29,40 @@ enum class LedgerKind { SNAPSHOT, INCOME, EXPENSE, ADJUSTMENT }
 data class LedgerDraft(val id: String? = null, val kind: LedgerKind = LedgerKind.SNAPSHOT, val amount: String = "", val time: String = ledgerTime(Instant.now()), val note: String = "")
 data class LedgerState(val account: FinancialAccount? = null, val loading: Boolean = true, val snapshots: List<BalanceSnapshot> = emptyList(), val transactions: List<Transaction> = emptyList(), val draft: LedgerDraft? = null, val saving: Boolean = false, val error: String? = null, val queryTime: String = ledgerTime(Instant.now()), val queryBalance: Money? = null, val success: String? = null)
 
-class LedgerViewModel(app: Application, private val profileId: String) : AndroidViewModel(app) {
+class LedgerViewModel(
+    app: Application,
+    private val profileId: String,
+    private val savedState: SavedStateHandle = SavedStateHandle()
+) : AndroidViewModel(app) {
     private val db = AppStorage.openDatabase(app)
     private val repo = RoomBalanceEventRepository(db, db.financeDao())
-    private val _state = MutableStateFlow(LedgerState())
+    private val restoredAccountId: String? = savedState.get<String>(KEY_ACCOUNT)
+    private val _state = MutableStateFlow(restoreState())
     val state = _state.asStateFlow()
     private var observer: Job? = null
+
+    init {
+        viewModelScope.launch { _state.collect(::persistState) }
+    }
+
     fun open(account: FinancialAccount) {
-        if (_state.value.account?.id == account.id) { _state.update { it.copy(account = account) }; return }
-        observer?.cancel(); _state.value = LedgerState(account = account)
+        val current = _state.value
+        if (current.account?.id == account.id) {
+            _state.update { it.copy(account = account) }
+            return
+        }
+        // After process death the draft is restored before the screen reloads the account.
+        if (current.account == null && restoredAccountId == account.id) {
+            _state.update { it.copy(account = account) }
+            observe(account)
+            return
+        }
+        observer?.cancel()
+        _state.value = LedgerState(account = account)
+        observe(account)
+    }
+
+    private fun observe(account: FinancialAccount) {
         observer = viewModelScope.launch {
             combine(repo.observeSnapshots(profileId, account.id), repo.observeTransactions(profileId, account.id)) { s, t -> s to t }
                 .catch { e -> _state.update { it.copy(loading = false, error = message(e)) } }
@@ -97,5 +123,50 @@ class LedgerViewModel(app: Application, private val profileId: String) : Android
         }
     }
     private fun message(e: Throwable): String = when (e) { is MoneyOverflowException -> "金额超出支持范围"; is MoneyParseException -> "金额格式或小数位不正确"; is java.time.DateTimeException -> "时间格式应为 yyyy-MM-dd HH:mm:ss"; else -> e.message ?: "操作失败" }
+
+    private fun restoreState(): LedgerState = LedgerState(
+        draft = restoreDraft(),
+        queryTime = savedState.get<String>(KEY_QUERY_TIME) ?: ledgerTime(Instant.now()),
+    )
+
+    private fun restoreDraft(): LedgerDraft? {
+        val kind = savedState.get<String>(KEY_DRAFT_KIND)
+            ?.let { runCatching { LedgerKind.valueOf(it) }.getOrNull() } ?: return null
+        return LedgerDraft(
+            id = savedState.get<String>(KEY_DRAFT_ID),
+            kind = kind,
+            amount = savedState.get<String>(KEY_DRAFT_AMOUNT) ?: "",
+            time = savedState.get<String>(KEY_DRAFT_TIME) ?: ledgerTime(Instant.now()),
+            note = savedState.get<String>(KEY_DRAFT_NOTE) ?: "",
+        )
+    }
+
+    private fun persistState(state: LedgerState) {
+        if (state.account != null) savedState[KEY_ACCOUNT] = state.account.id
+        else if (restoredAccountId == null) savedState.remove<String>(KEY_ACCOUNT)
+        savedState[KEY_QUERY_TIME] = state.queryTime
+        val draft = state.draft
+        if (draft == null) {
+            listOf(KEY_DRAFT_ID, KEY_DRAFT_KIND, KEY_DRAFT_AMOUNT, KEY_DRAFT_TIME, KEY_DRAFT_NOTE)
+                .forEach { savedState.remove<String>(it) }
+        } else {
+            savedState[KEY_DRAFT_ID] = draft.id
+            savedState[KEY_DRAFT_KIND] = draft.kind.name
+            savedState[KEY_DRAFT_AMOUNT] = draft.amount
+            savedState[KEY_DRAFT_TIME] = draft.time
+            savedState[KEY_DRAFT_NOTE] = draft.note
+        }
+    }
+
+    private companion object {
+        const val KEY_ACCOUNT = "ledger.account"
+        const val KEY_QUERY_TIME = "ledger.queryTime"
+        const val KEY_DRAFT_ID = "ledger.draft.id"
+        const val KEY_DRAFT_KIND = "ledger.draft.kind"
+        const val KEY_DRAFT_AMOUNT = "ledger.draft.amount"
+        const val KEY_DRAFT_TIME = "ledger.draft.time"
+        const val KEY_DRAFT_NOTE = "ledger.draft.note"
+    }
+
     override fun onCleared() { db.close() }
 }

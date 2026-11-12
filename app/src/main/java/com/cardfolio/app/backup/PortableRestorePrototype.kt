@@ -2,6 +2,7 @@ package com.cardfolio.app.backup
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.system.Os
@@ -729,22 +730,43 @@ internal object PortableRestorePrototype {
     }
 
     private fun validateImage(file: File) {
-        require(Build.VERSION.SDK_INT >= 28) { "Image validation requires Android 9 or later" }
         try {
             validatePngEnvelope(file)
-            val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-                val width = info.size.width
-                val height = info.size.height
-                require(width in 1..32768 && height in 1..32768) { "Invalid image dimensions" }
-                var sample = 1
-                while ((width.toLong() / sample) * (height.toLong() / sample) > 2_000_000L) sample *= 2
-                decoder.setTargetSampleSize(sample)
-                decoder.setOnPartialImageListener { false }
-            }
-            decoded.recycle()
+            if (Build.VERSION.SDK_INT >= 28) validateWithImageDecoder(file) else validateWithBitmapFactory(file)
         } catch (failure: IOException) {
             throw IllegalArgumentException("Invalid or incomplete image", failure)
         }
+    }
+
+    private fun validateWithImageDecoder(file: File) {
+        val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val width = info.size.width
+            val height = info.size.height
+            require(width in 1..32768 && height in 1..32768) { "Invalid image dimensions" }
+            var sample = 1
+            while ((width.toLong() / sample) * (height.toLong() / sample) > 2_000_000L) sample *= 2
+            decoder.setTargetSampleSize(sample)
+            decoder.setOnPartialImageListener { false }
+        }
+        decoded.recycle()
+    }
+
+    /**
+     * Android 8 has no ImageDecoder. PNG is already checked chunk-by-chunk; other formats are
+     * bounds-checked and fully decoded at a sampled size. This rejects undecodable files but
+     * cannot detect every truncated non-PNG stream the way ImageDecoder's partial-image listener can.
+     */
+    private fun validateWithBitmapFactory(file: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        require(width in 1..32768 && height in 1..32768) { "Invalid image dimensions" }
+        var sample = 1
+        while ((width.toLong() / sample) * (height.toLong() / sample) > 2_000_000L) sample *= 2
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalArgumentException("Invalid or incomplete image")
+        decoded.recycle()
     }
 
     private fun validatePngEnvelope(file: File) {

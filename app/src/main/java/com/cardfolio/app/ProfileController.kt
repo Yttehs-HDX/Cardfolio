@@ -3,8 +3,11 @@ package com.cardfolio.app
 import android.app.Application
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewModelScope
 import com.cardfolio.app.backup.PortableRestorePrototype
 import kotlinx.coroutines.CancellationException
@@ -85,10 +88,16 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
 
 class ProfileViewModelFactory(private val app: Application, private val profileId: String, private val isRemote: Boolean = false) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
-        WalletViewModel::class.java -> WalletViewModel(app, profileId, isRemote)
-        AccountViewModel::class.java -> AccountViewModel(app, profileId)
-        LedgerViewModel::class.java -> LedgerViewModel(app, profileId)
-        else -> error("Unknown ViewModel: $modelClass")
-    } as T
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        val savedState = runCatching { extras.createSavedStateHandle() }.getOrElse { SavedStateHandle() }
+        return when (modelClass) {
+            WalletViewModel::class.java -> WalletViewModel(app, profileId, isRemote)
+            AccountViewModel::class.java -> AccountViewModel(app, profileId, savedState)
+            LedgerViewModel::class.java -> LedgerViewModel(app, profileId, savedState)
+            else -> error("Unknown ViewModel: $modelClass")
+        } as T
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T = create(modelClass, CreationExtras.Empty)
 }

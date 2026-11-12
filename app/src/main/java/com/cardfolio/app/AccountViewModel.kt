@@ -1,7 +1,9 @@
 package com.cardfolio.app
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.cardfolio.app.finance.*
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
@@ -46,18 +48,23 @@ data class AccountUiState(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AccountViewModel(application: Application, private val profileId: String) : AndroidViewModel(application) {
+class AccountViewModel(
+    application: Application,
+    private val profileId: String,
+    private val savedState: SavedStateHandle = SavedStateHandle()
+) : AndroidViewModel(application) {
     private val db = AppStorage.openDatabase(application)
     private val dao = db.financeDao()
     private val accounts = RoomFinancialAccountRepository(db, dao)
     private val events = RoomBalanceEventRepository(db, dao)
     private val bindings = RoomAccountBindingRepository(db, dao, events)
     private val wallet = WalletRepository(application, db.walletDao(), profileId)
-    private val _state = MutableStateFlow(AccountUiState())
+    private val _state = MutableStateFlow(restoreState())
     val state = _state.asStateFlow()
     private val reloads = MutableStateFlow(0)
 
     init {
+        viewModelScope.launch { _state.collect(::persistState) }
         viewModelScope.launch {
             try { wallet.initialize() } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = readable(e)) }; return@launch
@@ -108,10 +115,18 @@ class AccountViewModel(application: Application, private val profileId: String) 
                 require(draft.name.isNotBlank()) { "请输入账户名称" }
                 val currency = draft.currency.trim().uppercase(Locale.ROOT)
                 Money.zero(currency)
+                val previousName = page.id?.let { id ->
+                    _state.value.items.firstOrNull { it.account.id == id }?.account?.name
+                }
                 val account = if (page.id == null && draft.addCard) {
                     createAccountWithCard(getApplication(), db, accounts, profileId, draft, currency)
                 } else if (page.id == null) accounts.createAccount(profileId, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
                 else accounts.updateAccount(profileId, page.id, draft.name.trim(), draft.category, draft.kind, currency, draft.note.trim())
+                if (previousName != null && previousName != account.name) {
+                    runCatching {
+                        AccountCardCreator(getApplication(), db).refreshName(profileId, account.id, previousName, account.name)
+                    }.onFailure { Log.w("AccountViewModel", "Could not refresh generated account cards", it) }
+                }
                 _state.update { it.copy(page = AccountPage.Detail(account.id), saving = false) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 _state.update { it.copy(saving = false, error = readable(e)) }
@@ -146,5 +161,68 @@ class AccountViewModel(application: Application, private val profileId: String) 
         is AccountCurrencyLockedException -> "账户已有账本记录，不能更改币种"
         else -> e.message ?: "操作失败，请重试"
     }
+
+    private fun restoreState(): AccountUiState {
+        val draft = restoreDraft(KEY_DRAFT) ?: AccountDraft()
+        return AccountUiState(
+            page = decodePage(savedState.get<String>(KEY_PAGE)),
+            draft = draft,
+            initialDraft = restoreDraft(KEY_INITIAL) ?: draft,
+            showArchived = savedState.get<Boolean>(KEY_SHOW_ARCHIVED) ?: false,
+        )
+    }
+
+    private fun restoreDraft(prefix: String): AccountDraft? {
+        val name = savedState.get<String>("${prefix}_name") ?: return null
+        val category = savedState.get<String>("${prefix}_category")
+            ?.let { runCatching { AccountCategory.valueOf(it) }.getOrNull() } ?: AccountCategory.BANK
+        val kind = savedState.get<String>("${prefix}_kind")
+            ?.let { runCatching { AccountKind.valueOf(it) }.getOrNull() } ?: AccountKind.ASSET
+        return AccountDraft(
+            name = name,
+            category = category,
+            kind = kind,
+            currency = savedState.get<String>("${prefix}_currency") ?: "",
+            note = savedState.get<String>("${prefix}_note") ?: "",
+            addCard = savedState.get<Boolean>("${prefix}_addCard") ?: false,
+        )
+    }
+
+    private fun persistState(state: AccountUiState) {
+        savedState[KEY_PAGE] = encodePage(state.page)
+        savedState[KEY_SHOW_ARCHIVED] = state.showArchived
+        persistDraft(KEY_DRAFT, state.draft)
+        persistDraft(KEY_INITIAL, state.initialDraft)
+    }
+
+    private fun persistDraft(prefix: String, draft: AccountDraft) {
+        savedState["${prefix}_name"] = draft.name
+        savedState["${prefix}_category"] = draft.category.name
+        savedState["${prefix}_kind"] = draft.kind.name
+        savedState["${prefix}_currency"] = draft.currency
+        savedState["${prefix}_note"] = draft.note
+        savedState["${prefix}_addCard"] = draft.addCard
+    }
+
+    private fun encodePage(page: AccountPage): String = when (page) {
+        AccountPage.ListPage -> "list"
+        is AccountPage.Detail -> "detail:${page.id}"
+        is AccountPage.Edit -> "edit:${page.id.orEmpty()}"
+    }
+
+    private fun decodePage(value: String?): AccountPage = when {
+        value == null || value == "list" -> AccountPage.ListPage
+        value.startsWith("detail:") -> AccountPage.Detail(value.removePrefix("detail:"))
+        value.startsWith("edit:") -> AccountPage.Edit(value.removePrefix("edit:").ifEmpty { null })
+        else -> AccountPage.ListPage
+    }
+
+    private companion object {
+        const val KEY_PAGE = "account.page"
+        const val KEY_SHOW_ARCHIVED = "account.showArchived"
+        const val KEY_DRAFT = "account.draft"
+        const val KEY_INITIAL = "account.initial"
+    }
+
     override fun onCleared() { db.close() }
 }

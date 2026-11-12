@@ -2,6 +2,7 @@ package com.cardfolio.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -11,6 +12,9 @@ import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /** Creates only the display entry and binding; the financial account remains independent. */
@@ -27,16 +31,12 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
             val dir = File(context.filesDir, "card-faces").apply { mkdirs() }
             val file = File.createTempFile("face-", ".image", dir)
             try {
-                val bitmap = Bitmap.createBitmap(960, 605, Bitmap.Config.ARGB_8888)
+                val bitmap = renderCard(name)
                 try {
-                    val canvas = Canvas(bitmap)
-                    canvas.drawColor(Color.rgb(36, 48, 83))
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 52f }
-                    canvas.drawText(name.take(24), 56f, 115f, paint)
-                    paint.textSize = 25f
-                    canvas.drawText("ACCOUNT", 56f, 530f, paint)
                     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                } finally { bitmap.recycle() }
+                } finally {
+                    bitmap.recycle()
+                }
                 file
             } catch (e: Exception) { file.delete(); throw e }
         }
@@ -47,5 +47,83 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
             bindings.bind(profileId, entryId, accountId)
         }
         return entryId
+    }
+
+    /**
+     * Rewrites generated account cards after an account rename. A card is only touched when its
+     * image still matches the old template pixel-for-pixel, so custom artwork is never overwritten.
+     * Returns the number of refreshed cards.
+     */
+    suspend fun refreshName(profileId: String, accountId: String, oldName: String, newName: String): Int =
+        DataSafetyCoordinator.locked {
+            var updated = 0
+            db.financeDao().bindingsForAccount(profileId, accountId).forEach { entryId ->
+                val entry = db.walletDao().entryById(entryId) ?: return@forEach
+                if (entry.category != "Account") return@forEach
+                val face = db.walletDao().faceForEntry(entryId) ?: return@forEach
+                val target = File(face.imagePath)
+                if (!target.isFile) return@forEach
+                val expected = renderCard(oldName)
+                try {
+                    if (!matchesTemplate(target, expected)) return@forEach
+                    writeReplacement(target, newName)
+                    if (entry.name == oldName) db.walletDao().putEntry(entry.copy(name = newName))
+                    updated++
+                } finally {
+                    expected.recycle()
+                }
+            }
+            updated
+        }
+
+    private suspend fun matchesTemplate(file: File, expected: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth != expected.width || bounds.outHeight != expected.height) return@withContext false
+        val current = BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext false
+        try {
+            current.sameAs(expected)
+        } finally {
+            current.recycle()
+        }
+    }
+
+    private suspend fun writeReplacement(target: File, name: String) = withContext(Dispatchers.IO) {
+        val replacement = File.createTempFile("face-", ".image", target.parentFile)
+        try {
+            val bitmap = renderCard(name)
+            try {
+                FileOutputStream(replacement).use { output ->
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    output.fd.sync()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            try {
+                Files.move(replacement.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: Exception) {
+                Files.move(replacement.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: Exception) {
+            replacement.delete()
+            throw e
+        }
+    }
+
+    private fun renderCard(name: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(960, 605, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(36, 48, 83))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 52f }
+            canvas.drawText(name.take(24), 56f, 115f, paint)
+            paint.textSize = 25f
+            canvas.drawText("ACCOUNT", 56f, 530f, paint)
+            return bitmap
+        } catch (e: Exception) {
+            bitmap.recycle()
+            throw e
+        }
     }
 }

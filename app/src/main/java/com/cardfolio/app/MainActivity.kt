@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
@@ -27,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,12 +45,30 @@ import java.util.UUID
 import android.net.Uri
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent {
-        val context = LocalContext.current
-        val dark = isSystemInDarkTheme()
-        val colors = if (Build.VERSION.SDK_INT >= 31) { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else { if (dark) darkColorScheme() else lightColorScheme() }
-        MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize()) { CardfolioRoot() } }
-    } }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val appearance by viewModel<AppearanceViewModel>().state.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (appearance.mode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> systemDark
+            }
+            CardfolioTheme(darkTheme = dark, dynamicColor = appearance.dynamicColor) {
+                val view = LocalView.current
+                LaunchedEffect(dark) {
+                    val window = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                Surface(Modifier.fillMaxSize()) { CardfolioRoot() }
+            }
+        }
+    }
 }
 
 internal fun editFingerprint(card: DisplayCard): String {
@@ -188,10 +211,30 @@ internal fun editFingerprint(card: DisplayCard): String {
                                 )
                             }) { padding ->
                                 Column(Modifier.fillMaxSize().padding(padding)) {
-                                    WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
-                                    Spacer(Modifier.height(16.dp))
+                                    if (cards.isNotEmpty()) {
+                                        WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
+                                        Spacer(Modifier.height(16.dp))
+                                    }
                                     if (cards.isEmpty()) {
-                                        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Wallet, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text("收藏你的第一张卡面", style = MaterialTheme.typography.titleLarge); Text("添加图片，或直接使用预设卡面") ; Spacer(Modifier.height(16.dp)); Button(onClick = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 }) { Text("添加卡片") } } }
+                                        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Icon(Icons.Default.Wallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                                                Text("收藏你的第一张卡面", style = MaterialTheme.typography.headlineSmall)
+                                                Text(
+                                                    "添加图片，或直接使用预设卡面",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                FilledTonalButton(onClick = {
+                                                    editCardId = null; editDigest = null; editCard = null
+                                                    editorSessionId = UUID.randomUUID().toString(); editorMode = 1
+                                                }) {
+                                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                                    Text("添加卡片")
+                                                }
+                                            }
+                                        }
                                     } else {
                                         val bindingCounts by vm.bindingCounts.collectAsStateWithLifecycle()
                                         val content: @Composable (DisplayCard) -> Unit = { card ->
@@ -213,7 +256,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                         }
                                         when (profile?.layout ?: "Stack") {
                                             "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, vm::reorder, content = content) }
-                                            "Carousel" -> WalletCarousel(cards, content = content)
+                                            "Carousel" -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
                                             else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, content = content) }
                                         }
                                     }
@@ -304,13 +347,40 @@ internal fun editFingerprint(card: DisplayCard): String {
     }
     if (showLibrary) AlertDialog(onDismissRequest = { showLibrary = false }, title = { Text("卡片素材库") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (library.isEmpty()) Text("素材库为空")
-            library.forEach { card ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(card.entry.name, Modifier.weight(1f))
-                    TextButton(enabled = cards.none { it.entry.id == card.entry.id }, onClick = { vm.addFromLibrary(card.entry.id) }) { Text("加入") }
-                    TextButton(onClick = { deleteLibraryEntry = card }) { Text("永久删除") }
+            if (library.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("素材库为空", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "从卡包移除的卡片会保存在这里，可随时重新加入。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+            }
+            library.forEach { card ->
+                val inWallet = cards.any { it.entry.id == card.entry.id }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CardFaceView(card.toDisplayCard(), Modifier.width(64.dp), decorativeFace = true)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(card.entry.name.ifBlank { "未命名卡片" }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(
+                            if (inWallet) "已在当前卡包" else "未加入当前卡包",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(enabled = !inWallet, onClick = { vm.addFromLibrary(card.entry.id) }) { Text("加入") }
+                    IconButton(onClick = { deleteLibraryEntry = card }, modifier = Modifier.semantics { contentDescription = "永久删除 ${card.entry.name}" }) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (card != library.last()) HorizontalDivider()
             }
         }
     }, confirmButton = { TextButton(onClick = { showLibrary = false }) { Text("关闭") } })
@@ -332,30 +402,34 @@ internal fun editFingerprint(card: DisplayCard): String {
     val presetOnContainer = if (card.face.imagePath.isBlank()) presetFaceColors(card.entry.name).onContainer else MaterialTheme.colorScheme.onPrimaryContainer
     fun setFlipped(value: Boolean) { if (flipped == null) internalFlipped = value else onFlipChange?.invoke(value) }
     Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = LocalCardElevation.current, color = MaterialTheme.colorScheme.primaryContainer) {
-        if (angle <= 90f) {
-            Box {
-                if (card.face.imagePath.isBlank()) PresetCardFace(card.entry.name, card.entry.category, Modifier.fillMaxSize(), if (decorativeFace) null else card.entry.name)
-                else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY), highResolution = highResolution)
-                if (balance != null) {
-                    CardInfoOverlay(
-                        accountName = balance.accountName,
-                        amountText = balance.amountDisplay(),
-                        statusText = balance.statusDisplay(),
-                        noteText = balance.noteDisplay(),
-                        archived = balance.archived,
-                        settings = card.face.overlay,
-                        textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
-                        shadow = card.face.imagePath.isNotBlank(),
-                        modifier = Modifier.matchParentSize()
-                    )
+        Box(Modifier.fillMaxSize()) {
+            if (angle <= 90f) {
+                Box(Modifier.fillMaxSize()) {
+                    if (card.face.imagePath.isBlank()) PresetCardFace(card.entry.name, card.entry.category, Modifier.fillMaxSize(), if (decorativeFace) null else card.entry.name)
+                    else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY), highResolution = highResolution)
+                    if (balance != null) {
+                        CardInfoOverlay(
+                            accountName = balance.accountName,
+                            amountText = balance.amountDisplay(),
+                            statusText = balance.statusDisplay(),
+                            noteText = balance.noteDisplay(),
+                            archived = balance.archived,
+                            settings = card.face.overlay,
+                            textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
+                            shadow = card.face.imagePath.isNotBlank(),
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
+                    if (expanded && flipped == null) TextButton(onClick = { setFlipped(true) }, modifier = Modifier.align(Alignment.TopEnd)) { Text("翻转", color = presetOnContainer) }
                 }
-                if (expanded && flipped == null) TextButton(onClick = { setFlipped(true) }, modifier = Modifier.align(Alignment.TopEnd)) { Text("翻转", color = presetOnContainer) }
+            } else {
+                Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clickable { setFlipped(false) }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text(card.entry.name, style = MaterialTheme.typography.titleLarge); Text(card.entry.category); Text(card.entry.description) }
+                    Text("点击翻回", style = MaterialTheme.typography.labelMedium)
+                }
             }
-        } else {
-            Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clickable { setFlipped(false) }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Column { Text(card.entry.name, style = MaterialTheme.typography.titleLarge); Text(card.entry.category); Text(card.entry.description) }
-                Text("点击翻回", style = MaterialTheme.typography.labelMedium)
-            }
+            val scrim = LocalCardScrim.current
+            if (scrim > 0f) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrim)))
         }
     }
 }

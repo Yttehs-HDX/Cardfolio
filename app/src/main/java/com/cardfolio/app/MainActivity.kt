@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.DataOutputStream
@@ -131,6 +132,19 @@ internal fun editFingerprint(card: DisplayCard): String {
     val balances = (balanceState as? WalletBalanceState.Ready)?.cards.orEmpty()
     val library by vm.library.collectAsStateWithLifecycle()
     val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val facePaths = remember(cards, library) {
+        (cards.map { it.face.imagePath } + library.map { it.face.imagePath })
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    LaunchedEffect(facePaths) {
+        if (facePaths.isEmpty()) return@LaunchedEffect
+        // Let the visible wallet finish its own image requests first; this only prepares
+        // the persistent cache for the next cold start.
+        delay(1200)
+        FaceThumbnails.prewarm(context.applicationContext, facePaths)
+    }
     val categorySuggestions = remember(library) {
         library.map { it.entry.category.trim() }
             .filter { it.isNotEmpty() }

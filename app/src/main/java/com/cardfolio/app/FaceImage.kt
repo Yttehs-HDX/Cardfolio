@@ -122,6 +122,15 @@ fun FaceImage(
     val vertical = cropAxisPlacement(transform.y, transform.zoom, geometry.height)
     val alignment: Alignment = BiasAlignment(horizontal.alignmentBias, vertical.alignmentBias)
     val context = LocalContext.current
+    // The original files can be many megapixels. Coil's memory cache dies with the process,
+    // so use the persistent display-sized copy for the wallet; detail/editor views keep the
+    // original for zooming. The thumbnail is created after the first frame (see prewarm).
+    val displayModel = remember(model, highResolution, context) {
+        val source = model as? File
+        if (!highResolution && source != null) {
+            FaceThumbnails.cached(context.applicationContext, source.absolutePath) ?: model
+        } else model
+    }
     // Decode extra pixels only when zoom makes them visible; bucket the scale so a pinch
     // does not start a new request on every frame. The cap bounds bitmap memory.
     val decodeScale = if (!highResolution) 1 else when {
@@ -129,38 +138,38 @@ fun FaceImage(
         transform.zoom > 1.25f -> 2
         else -> 1
     }
-    val cacheKey = remember(model) {
-        (model as? File)?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+    val cacheKey = remember(displayModel) {
+        (displayModel as? File)?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
     }
-    val request = remember(model, viewportWidth, viewportHeight, decodeScale, cacheKey) {
-        if (viewportWidth <= 0 || viewportHeight <= 0) model
-        else ImageRequest.Builder(context).data(model)
+    // Wait for the measured viewport before starting the request. Passing the bare model
+    // first would decode the full-size original and immediately replace it with the sized
+    // request once onSizeChanged fires.
+    val request = remember(displayModel, viewportWidth, viewportHeight, decodeScale, cacheKey) {
+        if (viewportWidth <= 0 || viewportHeight <= 0) null
+        else ImageRequest.Builder(context).data(displayModel)
             .size(
                 (viewportWidth * decodeScale).coerceAtMost(MAX_DECODE_SIDE),
                 (viewportHeight * decodeScale).coerceAtMost(MAX_DECODE_SIDE)
             )
-            .apply {
-                if (cacheKey != null) {
-                    memoryCacheKey(cacheKey)
-                    diskCacheKey(cacheKey)
-                }
-            }
+            .apply { if (cacheKey != null) memoryCacheKey(cacheKey) }
             .build()
     }
     Box(Modifier.fillMaxSize().onSizeChanged { viewportWidth = it.width; viewportHeight = it.height }.clipToBounds().then(gesture)) {
-        AsyncImage(model = request, contentDescription = description,
-            contentScale = if (fit == "Fit") ContentScale.Fit else ContentScale.Crop,
-            alignment = alignment,
-            onSuccess = { state ->
-                val drawable = state.result.drawable
-                if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
-                    imageRatio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
-                }
-            },
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = transform.zoom; scaleY = transform.zoom
-                translationX = horizontal.layerOffset * size.width
-                translationY = vertical.layerOffset * size.height
-            })
+        if (request != null) {
+            AsyncImage(model = request, contentDescription = description,
+                contentScale = if (fit == "Fit") ContentScale.Fit else ContentScale.Crop,
+                alignment = alignment,
+                onSuccess = { state ->
+                    val drawable = state.result.drawable
+                    if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                        imageRatio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+                    }
+                },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = transform.zoom; scaleY = transform.zoom
+                    translationX = horizontal.layerOffset * size.width
+                    translationY = vertical.layerOffset * size.height
+                })
+        }
     }
 }

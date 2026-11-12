@@ -18,6 +18,7 @@ import com.cardfolio.app.AppStorage
 import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.CardKind
 import com.cardfolio.app.DataSafetyCoordinator
+import com.cardfolio.app.FaceThumbnails
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.WALLET_SCHEMA_VERSION
@@ -268,8 +269,9 @@ internal object PortableRestorePrototype {
         paths.distinct().forEach { path ->
             runCatching {
                 val file = File(path).canonicalFile
-                if (file.parentFile == directory && file.canonicalPath !in referenced && file.exists() && !file.delete()) {
-                    clean = false
+                if (file.parentFile == directory && file.canonicalPath !in referenced && file.exists()) {
+                    FaceThumbnails.delete(context, file.absolutePath)
+                    if (!file.delete()) clean = false
                 }
             }.onFailure { clean = false }
         }

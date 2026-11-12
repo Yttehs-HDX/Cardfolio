@@ -76,7 +76,10 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
                         replacement.delete()
                         throw failure
                     }
-                    if (db.walletDao().imageReferences(face.imagePath) == 0) oldImage.delete()
+                    if (db.walletDao().imageReferences(face.imagePath) == 0) {
+                        FaceThumbnails.delete(context, face.imagePath)
+                        oldImage.delete()
+                    }
                     updated++
                 } finally {
                     expected.recycle()

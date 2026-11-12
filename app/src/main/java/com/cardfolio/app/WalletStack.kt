@@ -75,8 +75,10 @@ fun WalletStack(
     val scope = rememberCoroutineScope()
     var position by rememberSaveable { mutableFloatStateOf(0f) }
     val cardHeights = remember { mutableStateMapOf<String, Float>() }
-    var pageHeightPx by remember { mutableFloatStateOf(0f) }
-    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+    // Keep the measured geometry across the detail page so returning with the top-bar back
+    // button does not lay the stack out with a placeholder page height for one frame.
+    var pageHeightPx by rememberSaveable { mutableFloatStateOf(0f) }
+    var viewportHeightPx by rememberSaveable { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
     val measuredPage = cardHeights.values.maxOrNull() ?: 0f

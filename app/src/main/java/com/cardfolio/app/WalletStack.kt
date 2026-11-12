@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,39 +142,41 @@ fun WalletStack(
                 index > front -> -(index - front).toFloat()
                 else -> -(cards.size + 1).toFloat()
             }
-            val scrim by animateFloatAsState(
-                targetValue = if (index == front) 0f else 0.42f,
-                animationSpec = tween(durationMillis = 180),
-                label = "stack-scrim-$index",
-            )
-            Box(
-                Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .offset { IntOffset(0, y.roundToInt()) }
-                    .zIndex(z)
-                    .then(
-                        if (index == front) {
-                            Modifier.onSizeChanged {
-                                if (it.height > 0) pageHeightPx = it.height.toFloat()
+            key(card.entry.id) {
+                val scrim by animateFloatAsState(
+                    targetValue = if (index == front) 0f else 0.42f,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "stack-scrim-${card.entry.id}",
+                )
+                Box(
+                    Modifier
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .offset { IntOffset(0, y.roundToInt()) }
+                        .zIndex(z)
+                        .then(
+                            if (index == front) {
+                                Modifier.onSizeChanged {
+                                    if (it.height > 0) pageHeightPx = it.height.toFloat()
+                                }
+                            } else {
+                                Modifier
                             }
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
-                CompositionLocalProvider(LocalCardScrim provides scrim) { content(card) }
-                if (index != front) {
-                    Box(
-                        Modifier.fillMaxSize().clickable {
-                            settleJob?.cancel()
-                            val target = index.toFloat()
-                            settleJob = scope.launch {
-                                Animatable(position).animateTo(target, tween(220)) { position = value }
+                        )
+                ) {
+                    CompositionLocalProvider(LocalCardScrim provides scrim) { content(card) }
+                    if (index != front) {
+                        Box(
+                            Modifier.fillMaxSize().clickable {
+                                settleJob?.cancel()
+                                val target = index.toFloat()
+                                settleJob = scope.launch {
+                                    Animatable(position).animateTo(target, tween(220)) { position = value }
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

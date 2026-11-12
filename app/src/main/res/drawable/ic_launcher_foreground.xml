@@ -18,7 +18,7 @@
             android:pathData="M34,44 H74 A6,6 0 0 1 80,50 V74 A6,6 0 0 1 74,80 H34 A6,6 0 0 1 28,74 V50 A6,6 0 0 1 34,44 Z" />
         <!-- Chip -->
         <path
-            android:fillColor="#FF2E5C4D"
+            android:fillColor="#FF1B2F57"
             android:pathData="M38,66 H44 A2,2 0 0 1 46,68 V69 A2,2 0 0 1 44,71 H38 A2,2 0 0 1 36,69 V68 A2,2 0 0 1 38,66 Z" />
         <!-- Brass accent -->
         <path

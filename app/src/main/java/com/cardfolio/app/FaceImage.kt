@@ -73,7 +73,14 @@ internal fun cropAxisPlacement(offset: Float, zoom: Float, baseSize: Float): Cro
 }
 
 @Composable
-fun FaceImage(model: Any, description: String?, fit: String, transform: CropTransform, onTransform: ((CropTransform) -> Unit)? = null) {
+fun FaceImage(
+    model: Any,
+    description: String?,
+    fit: String,
+    transform: CropTransform,
+    highResolution: Boolean = false,
+    onTransform: ((CropTransform) -> Unit)? = null
+) {
     var viewportWidth by remember { mutableIntStateOf(0) }
     var viewportHeight by remember { mutableIntStateOf(0) }
     var imageRatio by remember(model) { mutableFloatStateOf(0f) }
@@ -117,7 +124,7 @@ fun FaceImage(model: Any, description: String?, fit: String, transform: CropTran
     val context = LocalContext.current
     // Decode extra pixels only when zoom makes them visible; bucket the scale so a pinch
     // does not start a new request on every frame. The cap bounds bitmap memory.
-    val decodeScale = when {
+    val decodeScale = if (!highResolution) 1 else when {
         transform.zoom > 2.5f -> 3
         transform.zoom > 1.25f -> 2
         else -> 1

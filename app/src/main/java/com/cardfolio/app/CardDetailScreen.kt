@@ -52,7 +52,7 @@ fun CardDetailScreen(
                 Text("卡片暂不可用或已从卡包移除。")
             } else {
                 CardFaceView(card, sharedFace.fillMaxWidth(), expanded = true, balance = balance,
-                    flipped = flipped, onFlipChange = { flipped = it })
+                    highResolution = true, flipped = flipped, onFlipChange = { flipped = it })
                 Text(card.entry.name, style = MaterialTheme.typography.headlineSmall)
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)

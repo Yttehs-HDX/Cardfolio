@@ -325,7 +325,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null) {
     var internalFlipped by remember(card.entry.id) { mutableStateOf(false) }
     val isFlipped = flipped ?: internalFlipped
     val angle by animateFloatAsState(if (isFlipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
@@ -335,7 +335,7 @@ internal fun editFingerprint(card: DisplayCard): String {
         if (angle <= 90f) {
             Box {
                 if (card.face.imagePath.isBlank()) PresetCardFace(card.entry.name, card.entry.category, Modifier.fillMaxSize(), if (decorativeFace) null else card.entry.name)
-                else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY))
+                else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY), highResolution = highResolution)
                 if (balance != null) {
                     CardInfoOverlay(
                         accountName = balance.accountName,
@@ -412,7 +412,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                 val previewStatus = previewBalance?.statusDisplay()
                 val previewTextColor = if (previewOnPreset) presetFaceColors(name).onContainer else androidx.compose.ui.graphics.Color.White
                 Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-                    if (model != null) FaceImage(model, "卡面预览", fit, crop) { updateCrop(it) }
+                    if (model != null) FaceImage(model, "卡面预览", fit, crop, highResolution = true) { updateCrop(it) }
                     else PresetCardFace(name, category, Modifier.fillMaxSize(), "卡面预览")
                     CardInfoOverlay(
                         accountName = previewName,

@@ -24,10 +24,43 @@ class CardMetadataUiTest {
                 )
             }
         }
-        compose.onNodeWithText("两者都是").performClick()
+        compose.onNodeWithText("账户卡").performClick()
         compose.onNodeWithText("Visa").performClick()
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle { assertEquals(CardKind.BOTH to "Visa", saved) }
+    }
+
+    @Test fun transitCardCanReplacePaymentRole() {
+        var saved: Pair<CardKind, String?>? = null
+        compose.setContent {
+            MaterialTheme {
+                CardMetadataDialog(
+                    WalletEntry("card", "face", "Transit card", "", "", CardKind.PAYMENT, null),
+                    onDismiss = {},
+                    onSave = { kind, network -> saved = kind to network },
+                )
+            }
+        }
+        compose.onNodeWithText("交通卡").performClick()
+        compose.onNodeWithText("消费卡").performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(CardKind.TRANSIT to null, saved) }
+    }
+
+    @Test fun lastRoleCannotBeDeselected() {
+        var saved: Pair<CardKind, String?>? = null
+        compose.setContent {
+            MaterialTheme {
+                CardMetadataDialog(
+                    WalletEntry("card", "face", "Transit card", "", "", CardKind.TRANSIT, null),
+                    onDismiss = {},
+                    onSave = { kind, network -> saved = kind to network },
+                )
+            }
+        }
+        compose.onNodeWithText("交通卡").performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(CardKind.TRANSIT to null, saved) }
     }
 
     @Test fun accountCardClearsHiddenNetwork() {

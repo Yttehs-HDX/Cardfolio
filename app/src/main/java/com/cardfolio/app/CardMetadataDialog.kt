@@ -73,35 +73,18 @@ internal fun CardMetadataFields(
     val selectedNetworks = networkTokens(network)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "消费卡用于刷卡或展示；账户卡代表账户本身。可以同时选择两项。",
+            "消费卡用于刷卡或展示；账户卡代表账户本身；交通卡用于公交、地铁等出行。可以同时选择多项。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val paymentSelected = kind != CardKind.ACCOUNT
-        val accountSelected = kind != CardKind.PAYMENT
-        fun combined(payment: Boolean, account: Boolean): CardKind = when {
-            payment && account -> CardKind.BOTH
-            payment -> CardKind.PAYMENT
-            account -> CardKind.ACCOUNT
-            else -> kind
-        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = paymentSelected,
-                onClick = {
-                    if (paymentSelected && !accountSelected) return@FilterChip
-                    onKindChange(combined(!paymentSelected, accountSelected))
-                },
-                label = { Text("消费卡") },
-            )
-            FilterChip(
-                selected = accountSelected,
-                onClick = {
-                    if (accountSelected && !paymentSelected) return@FilterChip
-                    onKindChange(combined(paymentSelected, !accountSelected))
-                },
-                label = { Text("账户卡") },
-            )
+            CardRole.entries.forEach { role ->
+                FilterChip(
+                    selected = role in kind.roles,
+                    onClick = { onKindChange(kind.toggle(role)) },
+                    label = { Text(role.label) },
+                )
+            }
         }
         if (kind.acceptsNetwork) {
             Text("卡组织（可选）", style = MaterialTheme.typography.titleSmall)
@@ -134,7 +117,7 @@ internal fun CardMetadataFields(
             )
         } else {
             Text(
-                "账户卡通常没有卡组织；如果它也是银行卡，请选择“两者都是”。",
+                "账户卡通常没有卡组织；如果它也是银行卡或交通卡，请同时选择对应类型。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

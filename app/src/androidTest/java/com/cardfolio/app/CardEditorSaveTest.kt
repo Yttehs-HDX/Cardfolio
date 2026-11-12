@@ -47,7 +47,7 @@ class CardEditorSaveTest {
         var captured: CardOverlaySettings? = null
         compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, _, _, done -> captured = overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
-        compose.onNodeWithText("显示账户名称").performScrollTo().performClick()
+        compose.onNodeWithText("显示名称").performScrollTo().performClick()
         compose.onNodeWithText("显示金额").performScrollTo().performClick()
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {
@@ -97,7 +97,7 @@ class CardEditorSaveTest {
             }
         }
         compose.onNodeWithText("名称").performTextInput("Custom")
-        compose.onNodeWithText("两者都是").performScrollTo().performClick()
+        compose.onNodeWithText("账户卡").performScrollTo().performClick()
         compose.onNodeWithText("Visa").performScrollTo().performClick()
         compose.onNodeWithText("金色").performScrollTo().performClick()
         compose.onNodeWithText("保存").performClick()

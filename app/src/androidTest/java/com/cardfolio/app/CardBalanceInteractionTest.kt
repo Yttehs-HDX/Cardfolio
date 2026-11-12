@@ -28,8 +28,6 @@ class CardBalanceInteractionTest {
                     CardInfoOverlay(
                         accountName = "Card",
                         amountText = "1,234.56",
-                        statusText = "现金余额",
-                        archived = false,
                         settings = CardOverlaySettings(),
                         textColor = Color.Black,
                         shadow = false,

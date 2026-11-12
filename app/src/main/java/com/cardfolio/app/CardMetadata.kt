@@ -1,17 +1,41 @@
 package com.cardfolio.app
 
-/** What the entry represents. A bank card can be both a spending card and an account. */
-enum class CardKind(val label: String) {
+/** What a card can be used as. A card can combine several roles. */
+enum class CardRole(val label: String) {
     PAYMENT("消费卡"),
     ACCOUNT("账户卡"),
-    BOTH("两者都是");
+    TRANSIT("交通卡"),
+}
 
-    val acceptsNetwork: Boolean get() = this != ACCOUNT
+/** The selected roles of a card, stored by enum name for backward compatibility. */
+enum class CardKind(val roles: Set<CardRole>) {
+    PAYMENT(setOf(CardRole.PAYMENT)),
+    ACCOUNT(setOf(CardRole.ACCOUNT)),
+    TRANSIT(setOf(CardRole.TRANSIT)),
+    BOTH(setOf(CardRole.PAYMENT, CardRole.ACCOUNT)),
+    PAYMENT_TRANSIT(setOf(CardRole.PAYMENT, CardRole.TRANSIT)),
+    ACCOUNT_TRANSIT(setOf(CardRole.ACCOUNT, CardRole.TRANSIT)),
+    ALL(setOf(CardRole.PAYMENT, CardRole.ACCOUNT, CardRole.TRANSIT));
+
+    val label: String get() = CardRole.entries.filter { it in roles }.joinToString(" · ") { it.label }
+
+    /** Every role except a pure account card carries an issuing network. */
+    val acceptsNetwork: Boolean get() = roles.any { it != CardRole.ACCOUNT }
+
+    /** Adds or removes [role], keeping at least one role selected. */
+    fun toggle(role: CardRole): CardKind {
+        if (role in roles && roles.size == 1) return this
+        val next = roles.toMutableSet()
+        if (!next.remove(role)) next.add(role)
+        return of(next) ?: this
+    }
 
     companion object {
+        fun of(roles: Collection<CardRole>): CardKind? = entries.firstOrNull { it.roles == roles.toSet() }
+
         fun fromStorage(value: String?): CardKind = entries.firstOrNull { it.name == value } ?: PAYMENT
     }
 }
 
 /** Common networks offered as chips; any other value can still be typed in. */
-val CARD_NETWORKS = listOf("银联", "Visa", "Mastercard", "JCB", "American Express", "Discover")
+val CARD_NETWORKS = listOf("银联", "Visa", "Mastercard", "JCB", "American Express", "Discover", "交通联合")

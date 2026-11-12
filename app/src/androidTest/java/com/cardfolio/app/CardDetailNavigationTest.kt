@@ -57,7 +57,7 @@ class CardDetailNavigationTest {
             compose.onNodeWithContentDescription("编辑").assertIsDisplayed()
             compose.onNodeWithContentDescription("绑定账户").assertIsDisplayed()
             compose.onNodeWithContentDescription("编辑卡片信息").assertIsDisplayed().performClick()
-            compose.onNodeWithText("消费卡用于刷卡或展示；账户卡代表账户本身；既用于刷卡又代表账户的卡，请选择“两者都是”。").assertIsDisplayed()
+            compose.onNodeWithText("消费卡用于刷卡或展示；账户卡代表账户本身；交通卡用于公交、地铁等出行。可以同时选择多项。").assertIsDisplayed()
             compose.onNodeWithText("取消").performClick()
             compose.onNodeWithText("翻转").performClick()
             compose.onNodeWithText("点击翻回").assertIsDisplayed()

@@ -1,0 +1,186 @@
+package com.cardfolio.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+
+private fun joinNetworks(values: Collection<String>): String {
+    val tokens = values.toSet()
+    return (CARD_NETWORKS.filter { it in tokens } + tokens.filter { it !in CARD_NETWORKS }).joinToString(", ")
+}
+
+/** Kind, network and per-network tier controls used by the card editor. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CardMetadataFields(
+    kind: CardKind,
+    network: String,
+    networkTiers: Map<String, String>,
+    onKindChange: (CardKind) -> Unit,
+    onNetworkChange: (String) -> Unit,
+    onNetworkTiersChange: (Map<String, String>) -> Unit,
+) {
+    val selectedNetworks = networkTokens(network)
+    val tieredNetworks = selectedNetworks.mapNotNull { name ->
+        val options = CARD_NETWORK_TIERS.entries
+            .firstOrNull { it.key.equals(name.trim(), ignoreCase = true) }
+            ?.value
+            .orEmpty()
+        if (options.isEmpty()) null else name to options
+    }
+    fun changeNetwork(next: String) {
+        onNetworkChange(next)
+        onNetworkTiersChange(sanitizeNetworkTiers(networkTiers, networkTokens(next)))
+    }
+    fun changeTier(networkName: String, tier: String) {
+        val next = networkTiers.toMutableMap()
+        if (tier.isBlank()) next.remove(networkName) else next[networkName] = tier
+        onNetworkTiersChange(next)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        MetadataSection(
+            title = "卡片类型",
+            caption = "可多选：刷卡展示、账户或出行。",
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CardRole.entries.forEach { role ->
+                    FilterChip(
+                        selected = role in kind.roles,
+                        onClick = { onKindChange(kind.toggle(role)) },
+                        label = { Text(role.label) },
+                    )
+                }
+            }
+        }
+        if (kind.acceptsNetwork) {
+            MetadataSection(
+                title = "卡组织",
+                caption = "可多选，也可留空。",
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = selectedNetworks.isEmpty(),
+                        onClick = { changeNetwork("") },
+                        label = { Text("无卡组织") },
+                    )
+                    CARD_NETWORKS.forEach { name ->
+                        val selected = name in selectedNetworks
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = selectedNetworks.toMutableSet()
+                                if (selected) next.remove(name) else next.add(name)
+                                changeNetwork(joinNetworks(next))
+                            },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+            }
+            if (CardRole.PAYMENT in kind.roles && tieredNetworks.isNotEmpty()) {
+                MetadataSection(
+                    title = "卡片等级",
+                    caption = "每个卡组织单独设置；金色标记为高端等级。",
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        tieredNetworks.forEach { (networkName, options) ->
+                            val selectedTier = networkTiers[networkName].orEmpty()
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    networkName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    FilterChip(
+                                        selected = selectedTier.isBlank(),
+                                        onClick = { changeTier(networkName, "") },
+                                        modifier = Modifier.testTag("tier-chip-$networkName-none"),
+                                        label = { Text("未设置") },
+                                    )
+                                    val all = if (selectedTier.isNotBlank() && selectedTier !in options) options + selectedTier else options
+                                    all.forEach { option ->
+                                        val premium = isPremiumCardTier(option, listOf(networkName))
+                                        val premiumIcon: (@Composable () -> Unit)? = if (premium) {
+                                            {
+                                                Icon(
+                                                    Icons.Default.WorkspacePremium,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                                    tint = PremiumTierGold,
+                                                )
+                                            }
+                                        } else null
+                                        FilterChip(
+                                            selected = selectedTier == option,
+                                            onClick = { changeTier(networkName, if (selectedTier == option) "" else option) },
+                                            modifier = Modifier.testTag("tier-chip-$networkName-$option"),
+                                            label = { Text(option) },
+                                            leadingIcon = premiumIcon,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            MetadataSection(
+                title = "自定义卡组织",
+                caption = "没有在列表中的可手动填写。",
+            ) {
+                OutlinedTextField(
+                    value = network,
+                    onValueChange = { changeNetwork(it.take(120)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("卡组织名称") },
+                    singleLine = true,
+                )
+            }
+        } else {
+            Text(
+                "账户卡通常没有卡组织；如果它也是银行卡或交通卡，请同时选择对应类型。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetadataSection(
+    title: String,
+    caption: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        content()
+    }
+}

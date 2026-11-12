@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -112,27 +115,53 @@ class WalletPersistenceTest {
     }
 
 
+    @Test fun faceImageCanBeReplacedAndCleared() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun png(name: String): java.io.File {
+            val file = java.io.File(context.cacheDir, name)
+            val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            return file
+        }
+        db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
+        val repository = WalletRepository(context, db.walletDao())
+        repository.save(null, "Card", "", "", android.net.Uri.fromFile(png("face-first.png")), "Crop", 1.586f, 20)
+        val card = db.walletDao().cards("default").first().single().toDisplayCard()
+        val firstPath = card.face.imagePath
+        repository.save(card, "Card", "", "", android.net.Uri.fromFile(png("face-second.png")), "Crop", 1.586f, 20)
+        val replacedCard = db.walletDao().cards("default").first().single().toDisplayCard()
+        val replaced = replacedCard.face.imagePath
+        assertNotEquals(firstPath, replaced)
+        assertFalse(java.io.File(firstPath).exists())
+        assertTrue(java.io.File(replaced).exists())
+        repository.save(replacedCard, "Card", "", "", null, "Crop", 1.586f, 20, removeImage = true)
+        assertEquals("", db.walletDao().cards("default").first().single().face.imagePath)
+        assertFalse(java.io.File(replaced).exists())
+    }
+
     @Test fun cardMetadataSurvivesArtEdit() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
         val repository = WalletRepository(context, dao, "p")
         repository.save(null, "Everyday", "", "", null, "Crop", 1.586f, 20)
-        val card = dao.cards("p").first().single()
-        repository.updateMetadata(card.entry.id, CardKind.BOTH, "Visa", "Platinum")
+        val card = dao.cards("p").first().single().toDisplayCard()
+        repository.save(card, "Everyday", "", "", null, "Crop", 1.586f, 20,
+            cardKind = CardKind.BOTH, network = "Visa", networkTiers = mapOf("Visa" to "Platinum"))
         val tagged = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.BOTH, tagged.entry.cardKind)
         assertEquals("Visa", tagged.entry.network)
-        assertEquals("Platinum", tagged.entry.tier)
+        assertEquals(mapOf("Visa" to "Platinum"), tagged.entry.networkTiers)
         repository.save(tagged, "Everyday", "", "", null, "Crop", 1.586f, 20, zoom = 1.4f)
         val edited = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.BOTH, edited.entry.cardKind)
         assertEquals("Visa", edited.entry.network)
-        assertEquals("Platinum", edited.entry.tier)
-        repository.updateMetadata(edited.entry.id, CardKind.ACCOUNT, "Visa", "Platinum")
+        assertEquals(mapOf("Visa" to "Platinum"), edited.entry.networkTiers)
+        repository.save(edited, "Everyday", "", "", null, "Crop", 1.586f, 20,
+            cardKind = CardKind.ACCOUNT, network = "Visa", networkTiers = mapOf("Visa" to "Platinum"))
         val account = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.ACCOUNT, account.entry.cardKind)
         org.junit.Assert.assertNull(account.entry.network)
-        org.junit.Assert.assertNull(account.entry.tier)
+        org.junit.Assert.assertTrue(account.entry.networkTiers.isEmpty())
     }
 }

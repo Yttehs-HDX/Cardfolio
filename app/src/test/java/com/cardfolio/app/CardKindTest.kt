@@ -2,6 +2,7 @@ package com.cardfolio.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +40,35 @@ class CardKindTest {
         assertEquals(CardKind.TRANSIT, CardKind.TRANSIT.toggle(CardRole.TRANSIT))
         assertEquals(CardKind.PAYMENT_TRANSIT, CardKind.TRANSIT.toggle(CardRole.PAYMENT))
         assertEquals(CardKind.PAYMENT, CardKind.BOTH.toggle(CardRole.ACCOUNT))
+    }
+
+    @Test fun onlyTheTopTwoPublishedTiersArePremium() {
+        assertTrue(isPremiumCardTier("World Elite", listOf("Mastercard")))
+        assertTrue(isPremiumCardTier("World", listOf("Mastercard")))
+        assertFalse(isPremiumCardTier("Platinum", listOf("Mastercard")))
+        assertTrue(isPremiumCardTier("钻石卡", networkTokens("银联, Visa")))
+        assertFalse(isPremiumCardTier("金卡", networkTokens("银联")))
+        assertFalse(isPremiumCardTier("World", emptyList()))
+        assertFalse(isPremiumCardTier(null, listOf("Mastercard")))
+    }
+
+    @Test fun networkTiersRoundTripAndFallBackToTheLegacyTier() {
+        val encoded = encodeNetworkTiers(mapOf("Visa" to "Signature", "Mastercard" to "World"))
+        assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", encoded)
+        assertEquals(mapOf("Mastercard" to "World", "Visa" to "Signature"), decodeNetworkTiers(encoded))
+        assertTrue(decodeNetworkTiers("not json").isEmpty())
+        assertNull(encodeNetworkTiers(emptyMap()))
+        assertEquals(mapOf("Mastercard" to "World", "Visa" to "Signature"), decodeNetworkTiers(encoded))
+        assertEquals(
+            mapOf("Mastercard" to "World"),
+            resolveNetworkTiers(null, "World", "Mastercard, Visa"),
+        )
+        assertTrue(resolveNetworkTiers(null, "World", null).isEmpty())
+    }
+
+    @Test fun tierSanitizingKeepsOnlySelectedNetworks() {
+        val tiers = mapOf("Mastercard" to "World", "Visa" to "Signature")
+        assertEquals(mapOf("Mastercard" to "World"), sanitizeNetworkTiers(tiers, listOf("Mastercard")))
+        assertTrue(sanitizeNetworkTiers(tiers, emptyList()).isEmpty())
     }
 }

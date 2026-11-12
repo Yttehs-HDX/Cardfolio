@@ -186,16 +186,18 @@ class PortableRestorePrototypeTest {
         ZipFile(input).use { zip ->
             val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
             val entry = cards.getAsJsonArray("entries").map { it.asJsonObject }.single { it["id"].asString == "card1" }
-            assertEquals("Mastercard", entry["network"].asString)
-            assertEquals("World", entry["tier"].asString)
+            assertEquals("Mastercard, Visa", entry["network"].asString)
+            assertTrue(entry["tier"].isJsonNull)
+            assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", entry["tiers"].asString)
         }
         val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
-            restored.openHelper.readableDatabase.query("SELECT network,tier FROM entries WHERE id='card1'").use {
+            restored.openHelper.readableDatabase.query("SELECT network,tier,tiers FROM entries WHERE id='card1'").use {
                 assertTrue(it.moveToFirst())
-                assertEquals("Mastercard", it.getString(0))
-                assertEquals("World", it.getString(1))
+                assertEquals("Mastercard, Visa", it.getString(0))
+                assertNull(it.getString(1))
+                assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", it.getString(2))
             }
         } finally { restored.close() }
     }
@@ -204,7 +206,7 @@ class PortableRestorePrototypeTest {
         val legacy = rewrite(archive(), "version-sixteen.cardfolio", schemaVersion = 16) { name, bytes ->
             if (name.endsWith("cards.json")) {
                 val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("tier") }
+                cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("tier"); it.asJsonObject.remove("tiers") }
                 cards.toString().toByteArray()
             } else bytes
         }
@@ -231,7 +233,7 @@ class PortableRestorePrototypeTest {
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network", "tier").forEach(entry::remove)
+                        listOf("cardKind", "network", "tier", "tiers").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }
@@ -272,7 +274,7 @@ class PortableRestorePrototypeTest {
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network", "tier").forEach(entry::remove)
+                        listOf("cardKind", "network", "tier", "tiers").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }

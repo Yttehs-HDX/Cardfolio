@@ -39,6 +39,25 @@ class CardKindMigrationTest {
         }
     }
 
+    @Test fun versionEighteenAddsPerNetworkTiersWithoutChangingLegacyTier() {
+        val name = "card-tiers-migration-eighteen"
+        helper.createDatabase(name, 17).apply {
+            execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES ('p','Wallet','Stack','MANUAL')")
+            execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner) VALUES ('f1','/missing','Crop',1.5,16)")
+            execSQL("INSERT INTO entries(id,faceId,name,description,category,cardKind,network,tier) VALUES ('card','f1','Card','','','PAYMENT','Mastercard','World')")
+            execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES ('p','card',0,1,0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 18, true, WalletDatabase.MIGRATION_17_18).use { db ->
+            db.query("SELECT network,tier,tiers FROM entries WHERE id='card'").use {
+                check(it.moveToFirst())
+                assertEquals("Mastercard", it.getString(0))
+                assertEquals("World", it.getString(1))
+                assertNull(it.getString(2))
+            }
+        }
+    }
+
     @Test fun versionSeventeenAddsNullableTierWithoutChangingMetadata() {
         val name = "card-tier-migration-seventeen"
         helper.createDatabase(name, 16).apply {

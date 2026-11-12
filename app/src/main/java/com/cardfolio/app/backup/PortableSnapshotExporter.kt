@@ -45,7 +45,7 @@ internal object PortableSnapshotExporter {
     private fun b(name: String) = Field(name, name, Kind.BOOLEAN)
     private val sections = listOf(
         Section("cards", listOf(
-            Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true))),
+            Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
             Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale")))
         )),
         Section("profiles", listOf(

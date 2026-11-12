@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -46,13 +47,17 @@ class CardAccessibilityTest {
         compose.onNodeWithTag("card")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未分类，卡包 个人，关联账户数量暂不可用")))
     }
-    @Test fun expandedCardKeepsAccessibleFlipButton() {
+    @Test fun tappingDetailCardFlipsBetweenSides() {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
-            CardFaceView(card, Modifier.clickable {}.cardAccessibility(card, "个人", 0, true, {}), expanded = true, decorativeFace = true)
+            MaterialTheme {
+                CardDetailScreen(card, null, false, onToggleBalances = {}, onBack = {}, onBind = {}, onEdit = {}, onRemove = {})
+            }
         }
-        compose.onNodeWithText("翻转").assertHasClickAction().performClick()
+        compose.onNodeWithTag("detail-card-face").performClick()
         compose.onNodeWithText("点击翻回").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("点击翻回").performClick()
+        compose.onNodeWithText("点击翻回").assertDoesNotExist()
     }
 
     @Test fun movingToEitherEdgeLeavesOtherProfileUnchanged() = runBlocking {

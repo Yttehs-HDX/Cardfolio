@@ -41,7 +41,7 @@ data class WalletEntry(
     val category: String,
     val cardKind: CardKind = CardKind.PAYMENT,
     val network: String? = null,
-    val tier: String? = null,
+    val networkTiers: Map<String, String> = emptyMap(),
 )
 data class Profile(val id: String, val name: String, val layout: String = "Stack", val sourceType: ProfileSource = ProfileSource.MANUAL)
 data class DisplayCard(val entry: WalletEntry, val face: CardFace, val showBalance: Boolean = false, val displayCurrency: String? = null)

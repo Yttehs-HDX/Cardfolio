@@ -22,7 +22,7 @@ class CardEditorSaveTest {
     @Test fun cardWithoutImageCanBeSaved() {
         var saves = 0
         var image: android.net.Uri? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, selected, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, selected, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
         compose.onNodeWithText("未选择图片，将使用预设卡面").assertIsDisplayed()
         compose.onNodeWithText("名称").performTextInput("预设卡")
         compose.onNodeWithText("保存").assertIsEnabled().performClick()
@@ -34,7 +34,7 @@ class CardEditorSaveTest {
         var saves = 0
         compose.mainClock.autoAdvance = false
         try {
-            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
+            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
             compose.mainClock.advanceTimeBy(1000)
             compose.onNodeWithText("保存").performClick()
             compose.onNodeWithText("保存").performClick()
@@ -45,7 +45,7 @@ class CardEditorSaveTest {
 
     @Test fun overlayTogglesAreCapturedOnSave() {
         var captured: CardOverlaySettings? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, _, _, _, done -> captured = overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, _, _, _, done -> captured = overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithText("显示名称").performScrollTo().performClick()
         compose.onNodeWithText("显示金额").performScrollTo().performClick()
@@ -57,7 +57,7 @@ class CardEditorSaveTest {
 
     @Test fun draggingLabelsAndResetUpdatesOverlayPositions() {
         val saves = mutableListOf<CardOverlaySettings>()
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, _, _, _, done -> saves += overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, _, _, _, done -> saves += overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
             down(center)
@@ -85,15 +85,15 @@ class CardEditorSaveTest {
     @Test fun metadataAndOverlayStyleAreCaptured() {
         var capturedKind: CardKind? = null
         var capturedNetwork: String? = null
-        var capturedTier: String? = null
+        var capturedTiers: Map<String, String>? = null
         var capturedOverlay: CardOverlaySettings? = null
         compose.setContent {
             MaterialTheme {
-                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, overlay, kind, network, tier, done ->
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, kind, network, tiers, done ->
                     capturedOverlay = overlay
                     capturedKind = kind
                     capturedNetwork = network
-                    capturedTier = tier
+                    capturedTiers = tiers
                     done(true)
                 })
             }
@@ -101,13 +101,13 @@ class CardEditorSaveTest {
         compose.onNodeWithText("名称").performTextInput("Custom")
         compose.onNodeWithText("账户卡").performScrollTo().performClick()
         compose.onNodeWithText("Visa").performScrollTo().performClick()
-        compose.onNodeWithText("Signature").performScrollTo().performClick()
+        compose.onNodeWithTag("tier-chip-Visa-Signature").performScrollTo().performClick()
         compose.onNodeWithText("金色").performScrollTo().performClick()
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {
             assertEquals(CardKind.BOTH, capturedKind)
             assertEquals("Visa", capturedNetwork)
-            assertEquals("Signature", capturedTier)
+            assertEquals(mapOf("Visa" to "Signature"), capturedTiers)
             assertEquals(0xFFFFD54FL, capturedOverlay?.textColor)
         }
     }

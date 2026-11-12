@@ -63,7 +63,7 @@ class PredictiveBackTest {
 
     @Test fun dirtyEditorShowsDiscardConfirmationOnBack() {
         var closed = false
-        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
+        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
         compose.onNodeWithText("名称").performTextInput("dirty")
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("放弃未保存的更改？").assertIsDisplayed()

@@ -1,5 +1,8 @@
 package com.cardfolio.app
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+
 /** What a card can be used as. A card can combine several roles. */
 enum class CardRole(val label: String) {
     PAYMENT("消费卡"),
@@ -55,6 +58,62 @@ fun cardTierOptions(networks: Collection<String>): List<String> = networks
         CARD_NETWORK_TIERS.entries.firstOrNull { it.key.equals(network.trim(), ignoreCase = true) }?.value.orEmpty()
     }
     .distinct()
+
+/** Splits the stored comma-separated network value into distinct names. */
+fun networkTokens(value: String?): List<String> =
+    value.orEmpty().split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+/** True when [tier] is one of the two most premium tiers published by any of [networks]. */
+fun isPremiumCardTier(value: String?, networks: Collection<String>): Boolean {
+    val tier = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    return networks.any { network ->
+        CARD_NETWORK_TIERS.entries
+            .firstOrNull { it.key.equals(network.trim(), ignoreCase = true) }
+            ?.value
+            ?.takeLast(2)
+            ?.contains(tier) == true
+    }
+}
+
+private val networkTierJson = Gson()
+
+/** Serializes one tier per network into the `tiers` column; null when nothing is selected. */
+fun encodeNetworkTiers(tiers: Map<String, String>): String? {
+    val cleaned = tiers.mapNotNull { (network, tier) ->
+        val name = network.trim().take(120)
+        val value = normalizeCardTier(tier) ?: return@mapNotNull null
+        if (name.isEmpty()) null else name to value
+    }.toMap()
+    return cleaned.takeIf { it.isNotEmpty() }?.let { networkTierJson.toJson(it.toSortedMap()) }
+}
+
+/** Reads one tier per network, tolerating malformed or legacy values. */
+fun decodeNetworkTiers(value: String?): Map<String, String> {
+    if (value.isNullOrBlank()) return emptyMap()
+    val decoded = runCatching {
+        networkTierJson.fromJson(value, object : TypeToken<Map<String, String>>() {}.type) as? Map<String, String>
+    }.getOrNull() ?: return emptyMap()
+    return decoded.mapNotNull { (network, tier) ->
+        val name = network.trim().take(120)
+        val value = tier.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        if (name.isEmpty() || value.any(Char::isISOControl)) null else name to value
+    }.toMap()
+}
+
+/** Resolves the stored map, falling back to a legacy single tier on the first network. */
+fun resolveNetworkTiers(encoded: String?, legacyTier: String?, network: String?): Map<String, String> {
+    val decoded = decodeNetworkTiers(encoded)
+    if (decoded.isNotEmpty()) return decoded
+    val tier = legacyTier?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+    val name = networkTokens(network).firstOrNull() ?: return emptyMap()
+    return mapOf(name to tier)
+}
+
+/** Keeps only tiers for currently selected networks, dropping blank or invalid values. */
+fun sanitizeNetworkTiers(tiers: Map<String, String>, networks: Collection<String>): Map<String, String> =
+    networks.mapNotNull { network ->
+        tiers[network]?.let { tier -> normalizeCardTier(tier)?.let { network.trim() to it } }
+    }.toMap()
 
 /** Trims a tier and rejects control characters; callers drop it when the card is not a payment card. */
 fun normalizeCardTier(value: String?): String? {

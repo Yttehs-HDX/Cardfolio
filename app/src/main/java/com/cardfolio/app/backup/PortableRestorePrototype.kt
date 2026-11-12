@@ -22,6 +22,8 @@ import com.cardfolio.app.FaceThumbnails
 import com.cardfolio.app.HIDE_BALANCES
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.WALLET_SCHEMA_VERSION
+import com.cardfolio.app.decodeNetworkTiers
+import com.cardfolio.app.networkTokens
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.ProfileSource
@@ -79,7 +81,7 @@ internal object PortableRestorePrototype {
     private val tables = listOf(
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
         Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale"))),
-        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true))),
+        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
         Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
         Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
@@ -431,7 +433,10 @@ internal object PortableRestorePrototype {
                 schemaVersion <= 15 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(1))
                 schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
                 schemaVersion <= 12 && table.sqlName == "entries" -> table.copy(fields = table.fields.take(5))
-                schemaVersion <= 16 && table.sqlName == "entries" -> table.copy(fields = table.fields.dropLast(1))
+                schemaVersion <= 16 && table.sqlName == "entries" ->
+                    table.copy(fields = table.fields.filterNot { it.name == "tier" || it.name == "tiers" })
+                schemaVersion == 17 && table.sqlName == "entries" ->
+                    table.copy(fields = table.fields.filterNot { it.name == "tiers" })
                 else -> table
             }
         }
@@ -482,7 +487,10 @@ internal object PortableRestorePrototype {
             }
         }
         if (schemaVersion <= 16) {
-            rows["entries"] = rows.getValue("entries").map { row -> row + ("tier" to null) }
+            rows["entries"] = rows.getValue("entries").map { row -> row + ("tier" to null) + ("tiers" to null) }
+        }
+        if (schemaVersion == 17) {
+            rows["entries"] = rows.getValue("entries").map { row -> row + ("tiers" to null) }
         }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
         val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
@@ -623,6 +631,15 @@ internal object PortableRestorePrototype {
             }
             (row["tier"] as? String)?.let { tier ->
                 require(tier.isNotBlank() && tier.length <= 40 && tier.none(Char::isISOControl)) { "Invalid card tier" }
+            }
+            (row["tiers"] as? String)?.let { raw ->
+                val tiers = decodeNetworkTiers(raw)
+                require(tiers.isNotEmpty()) { "Invalid card tiers" }
+                val networks = networkTokens(row["network"] as? String).toSet()
+                tiers.forEach { (name, tier) ->
+                    require(name in networks && name.length <= 120 && name.none(Char::isISOControl)) { "Invalid card tier network" }
+                    require(tier.isNotBlank() && tier.length <= 40 && tier.none(Char::isISOControl)) { "Invalid card tier" }
+                }
             }
         }
         memberships.values.forEach { row ->

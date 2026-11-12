@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -161,7 +162,6 @@ internal fun editFingerprint(card: DisplayCard): String {
     var orderPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
-    var metadataCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
@@ -244,7 +244,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                         )
                         CardDetailScreen(card, balance, hideBalances, sharedFace = sharedFace, onToggleBalances = { vm.setHideBalances(!hideBalances) }, onBack = { selected = null },
                             onBind = { if (card != null) bindingEntry = card.entry.id },
-                            onEditMetadata = { if (card != null) metadataCardId = card.entry.id },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card })
                     } else {
@@ -409,10 +408,10 @@ internal fun editFingerprint(card: DisplayCard): String {
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
                         previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
                         categorySuggestions = categorySuggestions,
-                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, fit, ratio, corner, crop, overlay, kind, network, tier, done ->
+                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, category, uri, clearImage, fit, ratio, corner, crop, overlay, kind, network, networkTiers, done ->
                         if (draftOnly) { done(false); return@CardEditor }
                         val savingSessionId = editorSessionId ?: return@CardEditor
-                        vm.save(savingSessionId, editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay, kind, network, tier) { success ->
+                        vm.save(savingSessionId, editorCard, name, description, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay, kind, network, networkTiers, clearImage) { success ->
                             if (success) closeEditor()
                             done(success)
                         }
@@ -420,14 +419,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                 }
             }
             error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("无法保存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
-        }
-    }
-    metadataCardId?.let { id ->
-        cards.firstOrNull { it.entry.id == id }?.let { card ->
-            CardMetadataDialog(card.entry, onDismiss = { metadataCardId = null }) { kind, network, tier ->
-                vm.updateMetadata(id, kind, network, tier)
-                metadataCardId = null
-            }
         }
     }
     bindingEntry?.let { id ->
@@ -497,7 +488,7 @@ private fun LibraryThumbnail(card: DisplayCard) {
     }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, expanded: Boolean = false, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, onBalanceClick: (() -> Unit)? = null) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, onBalanceClick: (() -> Unit)? = null) {
     var internalFlipped by remember(card.entry.id) { mutableStateOf(false) }
     val isFlipped = flipped ?: internalFlipped
     val angle by animateFloatAsState(if (isFlipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
@@ -520,7 +511,6 @@ private fun LibraryThumbnail(card: DisplayCard) {
                             onAmountClick = onBalanceClick,
                         )
                     }
-                    if (expanded && flipped == null) TextButton(onClick = { setFlipped(true) }, modifier = Modifier.align(Alignment.TopEnd)) { Text("翻转", color = presetOnContainer) }
                 }
             } else {
                 Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clickable { setFlipped(false) }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -533,15 +523,23 @@ private fun LibraryThumbnail(card: DisplayCard) {
     }
 }
 
+private val NetworkTiersSaver = mapSaver(
+    save = { it.toMap() },
+    restore = { values -> values.mapNotNull { (network, tier) -> (tier as? String)?.let { network to it } }.toMap() },
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, categorySuggestions: List<String> = emptyList(), saving: Boolean = false, save: (String, String, String, Uri?, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, String?, (Boolean) -> Unit) -> Unit) {
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, categorySuggestions: List<String> = emptyList(), saving: Boolean = false, save: (String, String, String, Uri?, Boolean, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, Map<String, String>, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var category by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.category.orEmpty()) }
     var cardKind by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.cardKind ?: CardKind.PAYMENT) }
     var network by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.network.orEmpty()) }
-    var tier by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.tier.orEmpty()) }
+    var networkTiers by rememberSaveable(existing?.entry?.id, stateSaver = NetworkTiersSaver) {
+        mutableStateOf(existing?.entry?.networkTiers.orEmpty())
+    }
     var image by rememberSaveable(existing?.entry?.id) { mutableStateOf<Uri?>(null) }
+    var clearImage by rememberSaveable(existing?.entry?.id) { mutableStateOf(false) }
     var fit by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.face?.fit ?: "Crop") }
     var ratio by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.ratio ?: 1.586f) }
     var corner by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf((existing?.face?.corner ?: 20).toFloat()) }
@@ -581,7 +579,8 @@ private fun LibraryThumbnail(card: DisplayCard) {
     }
     val dirty = name != existing?.entry?.name.orEmpty() || description != existing?.entry?.description.orEmpty() ||
         category != existing?.entry?.category.orEmpty() || cardKind != (existing?.entry?.cardKind ?: CardKind.PAYMENT) ||
-        network != existing?.entry?.network.orEmpty() || tier != existing?.entry?.tier.orEmpty() || image != null || fit != (existing?.face?.fit ?: "Crop") ||
+        network != existing?.entry?.network.orEmpty() || networkTiers != existing?.entry?.networkTiers.orEmpty() ||
+        image != null || (clearImage && existing?.face?.imagePath?.isNotEmpty() == true) || fit != (existing?.face?.fit ?: "Crop") ||
         ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
         zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f) ||
         overlay != initialOverlay
@@ -591,17 +590,19 @@ private fun LibraryThumbnail(card: DisplayCard) {
         cancel()
         return true
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { image = it; updateCrop(CropTransform()) } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it != null) { image = it; clearImage = false; updateCrop(CropTransform()) }
+    }
     PredictiveBackLayer(onBack = { requestCancel() }, predictive = !isSaving) {
         Scaffold(topBar = { TopAppBar(title = { Text(if (existing == null) "添加卡片" else "编辑卡片") }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
             if (isSaving) return@TextButton
             localSaving = true
-            save(name.trim(), description.trim(), category.trim(), image, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, tier.trim().takeIf { it.isNotEmpty() }) { localSaving = false }
+            save(name.trim(), description.trim(), category.trim(), image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers) { localSaving = false }
         }) { Text("保存") } }) }) { padding ->
             val editorScroll = rememberScrollState()
             Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (draftOnly) Text("卡片可能已更改或删除。请先复制草稿内容，再返回卡包；当前无法保存。")
-                val model = image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
+                val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
                 val previewOnPreset = model == null
                 val previewName = previewBalance?.accountName?.takeIf { it.isNotBlank() } ?: "账户名称"
                 val previewAmount = previewBalance?.amountDisplay() ?: "1,234.56"
@@ -632,7 +633,13 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     )
                 }
                 if (model == null) Text("未选择图片，将使用预设卡面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("选择图片") }
+                    OutlinedButton(
+                        onClick = { image = null; clearImage = true },
+                        enabled = !clearImage && (image != null || existing?.face?.imagePath?.isNotEmpty() == true),
+                    ) { Text("恢复默认") }
+                }
                 OutlinedTextField(
                     name, { name = it }, Modifier.fillMaxWidth(),
                     label = { Text("名称") },
@@ -682,10 +689,10 @@ private fun LibraryThumbnail(card: DisplayCard) {
                 CardMetadataFields(
                     kind = cardKind,
                     network = network,
-                    tier = tier,
+                    networkTiers = networkTiers,
                     onKindChange = { cardKind = it },
                     onNetworkChange = { network = it },
-                    onTierChange = { tier = it },
+                    onNetworkTiersChange = { networkTiers = it },
                 )
                 if (model != null) {
                     Text("双指缩放，拖动调整位置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -195,8 +195,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         }
     }
     fun clearError() { _error.value = null }
-    fun updateMetadata(id: String, kind: CardKind, network: String?, tier: String?) = launch { repo.updateMetadata(id, kind, network, tier) }
-    fun setLayout(layout: String) = launch { repo.layout(layout) }
+        fun setLayout(layout: String) = launch { repo.layout(layout) }
     fun rename(name: String) = launch {
         val value = name.trim()
         require(value.isNotEmpty() && value.length <= 60 && value.none(Char::isISOControl)) { "名称须为 1 至 60 个字符，且不能包含控制字符" }
@@ -212,7 +211,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             finally { activeOperations-- }
         }
     }
-    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, tier: String?, done: (Boolean) -> Unit) {
+    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, networkTiers: Map<String, String>, clearImage: Boolean, done: (Boolean) -> Unit) {
         if (saveJob?.isActive == true) {
             _error.value = "上一项保存仍在进行，请稍后重试"
             done(false)
@@ -222,7 +221,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         saveJob = viewModelScope.launch {
             var success = false
             try {
-                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, tier)
+                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, networkTiers, clearImage)
                 success = true
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _error.value = e.message ?: "操作失败" }

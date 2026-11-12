@@ -108,6 +108,9 @@ private val DarkAccents = mapOf(
 
 internal fun colorPresetSwatch(preset: ColorPreset): Color = Color(LightAccents.getValue(preset).primary)
 
+/** Metallic accent reserved for the two most premium tiers of a card network. */
+internal val PremiumTierGold = Color(0xFFB8860B)
+
 private fun lightScheme(accents: Accents, inversePrimary: Long): ColorScheme = lightColorScheme(
     primary = Color(accents.primary),
     onPrimary = Color(accents.onPrimary),

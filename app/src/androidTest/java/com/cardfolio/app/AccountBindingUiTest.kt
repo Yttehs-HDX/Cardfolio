@@ -20,6 +20,16 @@ import java.time.Instant
 
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun openBindingDialog() {
+        compose.waitUntil(30000) {
+            compose.onAllNodesWithText("卡片详情").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithContentDescription("更多操作").performClick()
+        compose.onNodeWithTag("detail-menu-bind").performClick()
+    }
+
     @Test fun cardBindsAndUnbindsAccount() {
         compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -42,14 +52,14 @@ class AccountBindingUiTest {
         try {
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
-            compose.onNodeWithContentDescription("绑定账户").performClick()
+            openBindingDialog()
             compose.waitUntil(30000) { compose.onAllNodesWithText("$id · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id · TWD").performClick()
             compose.waitUntil(30000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
             compose.waitUntil(30000) { runBlocking { bindings.binding("default", id)?.accountId == account.id } }
             assertEquals(account.id, runBlocking { bindings.binding("default", id)?.accountId })
-            compose.onNodeWithContentDescription("绑定账户").performClick()
+            openBindingDialog()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("取消").performClick()
             if (compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) {
@@ -61,7 +71,7 @@ class AccountBindingUiTest {
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("余额已隐藏").performClick()
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("绑定账户").performClick()
+            openBindingDialog()
             compose.onNodeWithText("不绑定").performClick()
             compose.waitUntil(30000) { runBlocking { bindings.binding("default", id) == null } }
         } finally {
@@ -103,7 +113,7 @@ class AccountBindingUiTest {
             }
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
-            compose.onNodeWithContentDescription("绑定账户").performClick()
+            openBindingDialog()
             compose.waitUntil(30000) { compose.onAllNodesWithText("$id-first · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id-first · TWD").performClick()
             compose.onNodeWithText("$id-second · TWD").performClick()
@@ -115,7 +125,7 @@ class AccountBindingUiTest {
                 runBlocking { bindings.bindingsForEntry("default", id).map { it.accountId }.toSet() == setOf(created.first.id, created.second.id) }
             }
             assertEquals("TWD", runBlocking { db.walletDao().displayCurrency("default", id) })
-            compose.onNodeWithContentDescription("绑定账户").performClick()
+            openBindingDialog()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("取消").performClick()
             val amount = Money.parse("123.45", "TWD").format()

@@ -79,10 +79,7 @@ fun WalletStack(
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
-    val pageIndex by remember(cards) {
-        derivedStateOf { position.roundToInt().coerceIn(0, cards.lastIndex) }
-    }
-    val measuredPage = cardHeights[cards[pageIndex].entry.id] ?: 0f
+    val measuredPage = cardHeights.values.maxOrNull() ?: 0f
     LaunchedEffect(measuredPage) {
         if (measuredPage > 0f && pageHeightPx != measuredPage) pageHeightPx = measuredPage
     }
@@ -173,16 +170,21 @@ fun WalletStack(
                     content(card)
                     if (index != front) {
                         Box(
-                            Modifier.fillMaxSize().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                settleJob?.cancel()
-                                val target = index.toFloat()
-                                settleJob = scope.launch {
-                                    Animatable(position).animateTo(target, tween(220)) { position = value }
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(with(density) { fittedPeekPx.toDp() })
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    settleJob?.cancel()
+                                    val target = index.toFloat()
+                                    val duration = (200 + 55 * abs(target - position)).toInt().coerceAtMost(620)
+                                    settleJob = scope.launch {
+                                        Animatable(position).animateTo(target, tween(duration)) { position = value }
+                                    }
                                 }
-                            }
                         )
                     }
                 }

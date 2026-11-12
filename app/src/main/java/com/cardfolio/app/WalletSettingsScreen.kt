@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,8 +24,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,10 +39,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletSettingsScreen(
-    hideBalances: Boolean,
     canRetry: Boolean,
     onBack: () -> Unit,
-    toggleBalances: () -> Unit,
     openAccounts: () -> Unit,
     openLibrary: () -> Unit,
     openOrder: () -> Unit,
@@ -68,25 +62,6 @@ fun WalletSettingsScreen(
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            ListItem(
-                headlineContent = { Text("隐藏所有余额") },
-                supportingContent = {
-                    Text(
-                        if (hideBalances) "余额已隐藏" else "余额显示已开启",
-                        modifier = Modifier.testTag("settings-balance-state"),
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                trailingContent = { Switch(checked = hideBalances, onCheckedChange = null) },
-                modifier = Modifier.toggleable(value = hideBalances, role = Role.Switch, onValueChange = { toggleBalances() }),
-            )
-            HorizontalDivider()
             SectionHeader("账户")
             SettingRow("切换卡包", "Manual 与 Wealthfolio 账户", Icons.Default.People, openProfiles)
             SettingRow("账户管理", "创建、编辑与绑定账户", Icons.Default.AccountBalanceWallet, openAccounts)

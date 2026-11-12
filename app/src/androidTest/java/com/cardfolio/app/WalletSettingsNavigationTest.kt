@@ -25,7 +25,7 @@ import org.junit.Test
 class WalletSettingsNavigationTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun settingsShowsExistingActionsAndKeepsPrivacyChoice() {
+    @Test fun settingsOmitsBalanceToggleAndKeepsActions() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName in setOf("com.cardfolio.app.sandbox", "com.cardfolio.app.safetycheck"))
         val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
@@ -44,17 +44,14 @@ class WalletSettingsNavigationTest {
         try {
             compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(10000) { !vm.hideBalances.value }
-            compose.openWalletMenu("设置")
-            compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
-            listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
-            compose.onNodeWithText("隐藏所有余额").assertIsOff().performClick()
+            compose.setWalletBalancesHidden(true)
             compose.waitUntil(10000) { vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == true } }
-            compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.openWalletMenu("设置")
-            compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("settings-balance-state", useUnmergedTree = true).assertTextEquals("余额已隐藏")
-            compose.onNodeWithText("隐藏所有余额").assertIsOn().performClick()
+            compose.setWalletBalancesHidden(false)
             compose.waitUntil(10000) { !vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == false } }
+            compose.openWalletMenu("设置")
+            compose.waitUntil(5000) { compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("隐藏所有余额").assertDoesNotExist()
+            listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()
         } finally { store.clear(); db.close() }
@@ -66,14 +63,14 @@ class WalletSettingsNavigationTest {
         val appearance = AppearanceViewModel(app)
         compose.setContent {
             MaterialTheme {
-                WalletSettingsScreen(false, true, { actions += "back" }, { actions += "privacy" },
+                WalletSettingsScreen(true, { actions += "back" },
                     { actions += "accounts" }, { actions += "library" }, { actions += "order" }, { actions += "rename" },
                     { actions += "backup" }, { actions += "retry" }, appearance = appearance)
             }
         }
-        listOf("隐藏所有余额", "账户管理", "卡片素材库", "卡片排序", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
+        listOf("账户管理", "卡片素材库", "卡片排序", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
             compose.onNodeWithText(it).performScrollTo().performClick()
         }
-        assertEquals(listOf("privacy", "accounts", "library", "order", "rename", "retry", "backup"), actions)
+        assertEquals(listOf("accounts", "library", "order", "rename", "retry", "backup"), actions)
     }
 }

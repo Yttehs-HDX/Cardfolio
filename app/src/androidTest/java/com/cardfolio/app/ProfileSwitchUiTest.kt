@@ -62,15 +62,7 @@ class ProfileSwitchUiTest {
             switch(nameA)
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardA, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
-            fun setPrivacy(hidden: Boolean) {
-                compose.openWalletMenu("设置")
-                compose.waitUntil(5000) { compose.onAllNodesWithText("隐藏所有余额").fetchSemanticsNodes().isNotEmpty() }
-                val toggle = compose.onNodeWithText("隐藏所有余额")
-                if (hidden) toggle.performClick() else {
-                    if (compose.onAllNodesWithText("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) toggle.performClick()
-                }
-                compose.onNodeWithContentDescription("返回卡包").performClick()
-            }
+            fun setPrivacy(hidden: Boolean) = compose.setWalletBalancesHidden(hidden)
             setPrivacy(false)
             val amountA = Money.parse("123.45", "USD").format()
             val amountB = Money.parse("543.21", "USD").format()

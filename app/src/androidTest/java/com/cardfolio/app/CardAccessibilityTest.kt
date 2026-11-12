@@ -51,7 +51,7 @@ class CardAccessibilityTest {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
             MaterialTheme {
-                CardDetailScreen(card, null, false, onToggleBalances = {}, onBack = {}, onBind = {}, onEdit = {}, onRemove = {})
+                CardDetailScreen(card, null, onBack = {}, onBind = {}, onEdit = {}, onRemove = {})
             }
         }
         compose.onNodeWithTag("detail-card-face").performClick()

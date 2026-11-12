@@ -62,23 +62,19 @@ class AccountBindingUiTest {
             openBindingDialog()
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("取消").performClick()
-            if (compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithContentDescription("余额已隐藏").performClick()
-            }
+            compose.setWalletBalancesHidden(false)
             val amount = Money.parse("1234.00", "TWD").format()
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("隐藏所有余额").performClick()
+            compose.setWalletBalancesHidden(true)
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
-            compose.onNodeWithContentDescription("余额已隐藏").performClick()
+            compose.setWalletBalancesHidden(false)
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription(id, substring = true).performClick()
             openBindingDialog()
             compose.onNodeWithText("不绑定").performClick()
             compose.waitUntil(30000) { runBlocking { bindings.binding("default", id) == null } }
         } finally {
-            val isHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
-            if (isHidden != wasHidden) {
-                compose.onNodeWithContentDescription(if (isHidden) "余额已隐藏" else "隐藏所有余额").performClick()
-            }
+            runCatching { compose.setWalletBalancesHidden(wasHidden) }
             runBlocking { db.walletDao().deleteEntry(id); db.walletDao().deleteUnusedFace(id); accounts.deleteAccountAndLedger("default", account.id) }
             db.close()
         }
@@ -108,9 +104,7 @@ class AccountBindingUiTest {
             first to second
         }
         try {
-            if (compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithContentDescription("余额已隐藏").performClick()
-            }
+            compose.setWalletBalancesHidden(false)
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
             openBindingDialog()
@@ -131,8 +125,7 @@ class AccountBindingUiTest {
             val amount = Money.parse("123.45", "TWD").format()
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
         } finally {
-            val isHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
-            if (isHidden != wasHidden) compose.onNodeWithContentDescription(if (isHidden) "余额已隐藏" else "隐藏所有余额").performClick()
+            runCatching { compose.setWalletBalancesHidden(wasHidden) }
             runBlocking {
                 db.walletDao().deleteEntry(id)
                 db.walletDao().deleteUnusedFace(id)

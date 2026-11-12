@@ -242,7 +242,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                         val sharedFace = Modifier.sharedElement(
                             rememberSharedContentState(key = "card:$pageId"), animatedVisibilityScope = this@AnimatedContent
                         )
-                        CardDetailScreen(card, balance, hideBalances, sharedFace = sharedFace, onToggleBalances = { vm.setHideBalances(!hideBalances) }, onBack = { selected = null },
+                        CardDetailScreen(card, balance, sharedFace = sharedFace, onBack = { selected = null },
                             onBind = { if (card != null) bindingEntry = card.entry.id },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card })
@@ -334,9 +334,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                 active = settingsActive
             ) {
                 WalletSettingsScreen(
-                    hideBalances = hideBalances,
                     canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
-                    onBack = { settingsPage = false }, toggleBalances = { vm.setHideBalances(!hideBalances) },
+                    onBack = { settingsPage = false },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
                     rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
@@ -513,9 +512,17 @@ private fun LibraryThumbnail(card: DisplayCard) {
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clickable { setFlipped(false) }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text(card.entry.name, style = MaterialTheme.typography.titleLarge); Text(card.entry.category); Text(card.entry.description) }
-                    Text("点击翻回", style = MaterialTheme.typography.labelMedium)
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }
+                        .clickable(onClickLabel = "翻回正面") { setFlipped(false) }
+                ) {
+                    PresetCardFace(card.entry.name, card.entry.category, Modifier.fillMaxSize())
+                    Text(
+                        "点击翻回",
+                        modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = presetFaceColors(card.entry.name).onContainer.copy(alpha = 0.7f),
+                    )
                 }
             }
 

@@ -14,8 +14,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -40,9 +38,7 @@ import androidx.compose.ui.unit.sp
 fun CardDetailScreen(
     card: DisplayCard?,
     balance: CardBalance?,
-    hideBalances: Boolean,
     sharedFace: Modifier = Modifier,
-    onToggleBalances: () -> Unit,
     onBack: () -> Unit,
     onBind: () -> Unit,
     onEdit: () -> Unit,
@@ -55,10 +51,6 @@ fun CardDetailScreen(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回卡包") }
         }, actions = {
             if (card != null) {
-                IconButton(onClick = onToggleBalances) {
-                    Icon(if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        if (hideBalances) "余额已隐藏" else "隐藏所有余额")
-                }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Default.MoreVert, "更多操作")

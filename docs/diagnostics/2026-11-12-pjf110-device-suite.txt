@@ -69,3 +69,18 @@ Fix:
   - Added FinanceRepositoryTest.deletingObservedAccountDoesNotFailTheBalanceFlow.
 
 Fourth full run after the fix: in progress.
+
+Root cause of the two AccountBindingUiTest timeouts:
+  WalletUiTest.savesCardWithoutImage left a persisted card named "预设卡" in the
+  default profile. In Stack, that card remained the foreground card. The binding
+  test added its own card behind it, clicked the node's center (covered by the
+  foreground card), and therefore opened the wrong card's detail page. The account
+  was bound to the "预设卡" entry, so the test's own entry never received a binding.
+
+Fix:
+  - WalletUiTest now permanently removes cards named "预设卡" after every test.
+  - AccountBindingUiTest moves its card to the front before interacting, so a
+    leftover visible card cannot cover it.
+  - Verified WalletUiTest + AccountBindingUiTest: OK (5 tests).
+
+Final full suite after both fixes: in progress.

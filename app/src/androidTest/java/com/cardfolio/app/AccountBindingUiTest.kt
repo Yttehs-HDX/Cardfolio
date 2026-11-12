@@ -34,6 +34,7 @@ class AccountBindingUiTest {
         val account = runBlocking {
             db.walletDao().insertProfile(Profile("default", "test").toEntity())
             db.walletDao().save(CardFace(id, "/missing").toEntity(), WalletEntry(id, id, id, "", "").toEntity(), true, "default")
+            db.walletDao().moveToEdge("default", id, true)
             accounts.createAccount("default", id, AccountCategory.BANK, AccountKind.ASSET, "TWD").also {
                 events.addSnapshot("default", it.id, Instant.now(), Money.parse("1234.00", "TWD"))
             }
@@ -87,6 +88,7 @@ class AccountBindingUiTest {
         val created = runBlocking {
             db.walletDao().insertProfile(Profile("default", "test").toEntity())
             db.walletDao().save(CardFace(id, "/missing").toEntity(), WalletEntry(id, id, id, "", "").toEntity(), true, "default")
+            db.walletDao().moveToEdge("default", id, true)
             val first = accounts.createAccount("default", "$id-first", AccountCategory.BANK, AccountKind.ASSET, "TWD").also {
                 events.addSnapshot("default", it.id, Instant.now(), Money.parse("100.00", "TWD"))
             }

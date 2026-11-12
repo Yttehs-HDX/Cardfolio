@@ -47,7 +47,7 @@ class CardBalanceAggregationTest {
             null,
         )!!
         assertEquals(Money.parse("12.50", "CNY"), result.amount)
-        assertEquals("Account 等 2 个账户", result.accountName)
+        assertEquals("Account", result.accountName)
         assertEquals("2 个账户", result.label)
         assertTrue(result.subtotals.isEmpty())
     }

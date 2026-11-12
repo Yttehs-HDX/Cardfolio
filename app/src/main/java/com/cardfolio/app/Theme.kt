@@ -1,6 +1,5 @@
 package com.cardfolio.app
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.LocalActivity
 import androidx.core.view.WindowCompat
 
 /**
@@ -133,7 +133,7 @@ fun CardfolioTheme(
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
-        val activity = context as? Activity
+        val activity = LocalActivity.current
         SideEffect {
             val window = activity?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)

@@ -3,6 +3,7 @@ package com.cardfolio.app
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -118,7 +119,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
-    val activity = LocalContext.current as? android.app.Activity
+    val activity = LocalActivity.current
     DisposableEffect(activity) {
         if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
         onDispose { if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(true) }
@@ -497,7 +498,7 @@ private fun LibraryThumbnail(card: DisplayCard) {
                         noteText = previewBalance?.noteDisplay(),
                         archived = previewBalance?.archived == true,
                         settings = overlay,
-                        textColor = previewTextColor,
+                        textColor = if (previewBalance == null) previewTextColor.copy(alpha = 0.55f) else previewTextColor,
                         shadow = !previewOnPreset,
                         modifier = Modifier.matchParentSize(),
                         editable = true,

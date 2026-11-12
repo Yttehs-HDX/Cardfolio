@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
+import androidx.annotation.RequiresApi
 import android.system.Os
 import android.system.OsConstants
 import androidx.datastore.core.DataStore
@@ -738,6 +739,7 @@ internal object PortableRestorePrototype {
         }
     }
 
+    @RequiresApi(28)
     private fun validateWithImageDecoder(file: File) {
         val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
             val width = info.size.width

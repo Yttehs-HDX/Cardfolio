@@ -1,13 +1,21 @@
 package com.cardfolio.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -17,25 +25,65 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun WalletTopBar(
     title: String,
+    subtitle: String? = null,
     openProfiles: () -> Unit,
     addCard: () -> Unit,
     openSettings: () -> Unit,
     refreshing: Boolean = false,
-    onRefresh: (() -> Unit)? = null
+    onRefresh: (() -> Unit)? = null,
+    layoutAction: @Composable () -> Unit = {},
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     val titleContent: @Composable () -> Unit = {
-        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    val actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        IconButton(onClick = openProfiles) { Icon(Icons.Default.People, "切换卡包") }
-        IconButton(onClick = addCard) { Icon(Icons.Default.Add, "添加卡片") }
-        if (onRefresh != null) {
-            IconButton(onClick = onRefresh, enabled = !refreshing) {
-                if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, "刷新余额")
+        Column {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        IconButton(onClick = openSettings) { Icon(Icons.Default.Settings, "设置") }
+    }
+    val actions: @Composable RowScope.() -> Unit = {
+        layoutAction()
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Default.MoreVert, "更多操作")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("切换卡包") },
+                    leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
+                    onClick = { menuOpen = false; openProfiles() },
+                )
+                DropdownMenuItem(
+                    text = { Text("新建卡片") },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    onClick = { menuOpen = false; addCard() },
+                )
+                if (onRefresh != null) {
+                    DropdownMenuItem(
+                        text = { Text(if (refreshing) "正在刷新…" else "刷新余额") },
+                        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                        trailingIcon = if (refreshing) {
+                            { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+                        } else null,
+                        enabled = !refreshing,
+                        onClick = { menuOpen = false; onRefresh() },
+                    )
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("设置") },
+                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    onClick = { menuOpen = false; openSettings() },
+                )
+            }
+        }
     }
     if (LocalDensity.current.fontScale >= 1.3f) MediumTopAppBar(title = titleContent, actions = actions)
     else TopAppBar(title = titleContent, actions = actions)

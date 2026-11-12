@@ -136,4 +136,36 @@ class CardBalanceAggregationTest {
         )!!
         assertTrue(all.archived)
     }
+
+    private fun card(id: String, showBalance: Boolean = true) =
+        DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, ""), showBalance = showBalance)
+
+    @Test fun totalSumsOnlyVisibleSameCurrencyCards() {
+        val cards = listOf(card("a"), card("b"), card("hidden", showBalance = false))
+        val balances = mapOf(
+            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
+            "b" to CardBalance("B", Money.parse("2.50", "CNY"), false),
+            "hidden" to CardBalance("Hidden", Money.parse("99.00", "CNY"), false),
+        )
+        assertEquals(Money.parse("12.50", "CNY").format(), totalCardBalance(cards, balances, false))
+    }
+
+    @Test fun totalKeepsMixedCurrenciesExplicit() {
+        val cards = listOf(card("a"), card("b"))
+        val balances = mapOf(
+            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
+            "b" to CardBalance("B", Money.parse("2.50", "USD"), false),
+        )
+        assertEquals("多币种", totalCardBalance(cards, balances, false))
+    }
+
+    @Test fun totalHonoursPrivacyAndArchivedAccounts() {
+        val cards = listOf(card("a"), card("b"))
+        val balances = mapOf(
+            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
+            "b" to CardBalance("B", Money.parse("99.00", "CNY"), true),
+        )
+        assertEquals("余额已隐藏", totalCardBalance(cards, balances, true))
+        assertEquals(Money.parse("10.00", "CNY").format(), totalCardBalance(cards, balances, false))
+    }
 }

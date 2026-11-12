@@ -44,17 +44,17 @@ class WalletSettingsNavigationTest {
         try {
             compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(10000) { !vm.hideBalances.value }
-            compose.onNodeWithContentDescription("设置").performClick()
+            compose.openWalletMenu("设置")
             listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
             compose.onNodeWithText("隐藏所有余额").assertIsOff().performClick()
             compose.waitUntil(10000) { vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == true } }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("设置").performClick()
+            compose.openWalletMenu("设置")
             compose.onNodeWithText("余额已隐藏").assertIsDisplayed()
             compose.onNodeWithText("隐藏所有余额").assertIsOn().performClick()
             compose.waitUntil(10000) { !vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == false } }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("设置").assertIsDisplayed()
+            compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()
         } finally { store.clear(); db.close() }
     }
 
@@ -70,7 +70,7 @@ class WalletSettingsNavigationTest {
             }
         }
         listOf("隐藏所有余额", "账户管理", "卡片素材库", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
-            compose.onNodeWithText(it).performClick()
+            compose.onNodeWithText(it).performScrollTo().performClick()
         }
         assertEquals(listOf("privacy", "accounts", "library", "rename", "retry", "backup"), actions)
     }

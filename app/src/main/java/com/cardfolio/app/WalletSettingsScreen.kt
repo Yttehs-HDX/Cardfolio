@@ -3,21 +3,25 @@ package com.cardfolio.app
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -25,6 +29,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -44,10 +50,12 @@ fun WalletSettingsScreen(
     rename: () -> Unit,
     openBackup: () -> Unit,
     retry: () -> Unit,
+    openProfiles: () -> Unit = {},
     appearance: AppearanceViewModel = viewModel(),
 ) {
     val display by appearance.state.collectAsStateWithLifecycle()
     var themeDialog by remember { mutableStateOf(false) }
+    var colorDialog by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember(context) { versionLabel(context) }
@@ -72,27 +80,19 @@ fun WalletSettingsScreen(
             )
             HorizontalDivider()
             SectionHeader("账户")
-            SettingRow("账户管理", "Manual 与 Wealthfolio 账户", Icons.Default.AccountBalanceWallet, openAccounts)
+            SettingRow("切换卡包", "Manual 与 Wealthfolio 账户", Icons.Default.People, openProfiles)
+            SettingRow("账户管理", "创建、编辑与绑定账户", Icons.Default.AccountBalanceWallet, openAccounts)
             SettingRow("卡片素材库", "复用卡片或永久删除", Icons.Default.PhotoLibrary, openLibrary)
             SettingRow("重命名卡包", "修改当前卡包的名称", Icons.Default.Edit, rename)
             HorizontalDivider()
             SectionHeader("外观")
             SettingRow("主题", display.mode.label, Icons.Default.DarkMode) { themeDialog = true }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ListItem(
-                    headlineContent = { Text("动态取色") },
-                    supportingContent = { Text(if (display.dynamicColor) "使用系统壁纸配色" else "使用 Cardfolio 品牌配色") },
-                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    trailingContent = {
-                        Switch(checked = display.dynamicColor, onCheckedChange = null)
-                    },
-                    modifier = Modifier.toggleable(
-                        value = display.dynamicColor,
-                        role = Role.Switch,
-                        onValueChange = { appearance.setDynamicColor(it) },
-                    ),
-                )
-            }
+            SettingRow(
+                "配色方案",
+                if (display.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "跟随系统壁纸"
+                else display.colorPreset.label,
+                Icons.Default.Palette,
+            ) { colorDialog = true }
             HorizontalDivider()
             SectionHeader("数据")
             SettingRow("备份与恢复", "导出加密备份；恢复会替换本机数据", Icons.Default.Backup, openBackup)
@@ -113,6 +113,13 @@ fun WalletSettingsScreen(
         appearance.setMode(mode)
         themeDialog = false
     }
+    if (colorDialog) ColorSchemeDialog(
+        current = display,
+        dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+        onDismiss = { colorDialog = false },
+        onUseDynamic = { appearance.setDynamicColor(true) },
+        onSelectPreset = { appearance.setColorPreset(it) },
+    )
     if (aboutDialog) AboutDialog(version, onDismiss = { aboutDialog = false })
 }
 
@@ -160,6 +167,71 @@ private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (Th
                         Spacer(Modifier.width(8.dp))
                         Text(mode.label, style = MaterialTheme.typography.bodyLarge)
                     }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun ColorSchemeDialog(
+    current: Appearance,
+    dynamicSupported: Boolean,
+    onDismiss: () -> Unit,
+    onUseDynamic: () -> Unit,
+    onSelectPreset: (ColorPreset) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("配色方案") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (dynamicSupported) {
+                    ListItem(
+                        headlineContent = { Text("跟随系统壁纸") },
+                        supportingContent = { Text("Android 12 及以上的动态取色") },
+                        leadingContent = {
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(
+                                    Brush.sweepGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.tertiary,
+                                            MaterialTheme.colorScheme.secondary,
+                                            MaterialTheme.colorScheme.primary,
+                                        )
+                                    )
+                                )
+                            )
+                        },
+                        trailingContent = if (current.dynamicColor) {
+                            ({ Icon(Icons.Default.Check, contentDescription = "当前配色", tint = MaterialTheme.colorScheme.primary) })
+                        } else null,
+                        modifier = Modifier.clickable {
+                            onUseDynamic()
+                            onDismiss()
+                        },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                    HorizontalDivider()
+                }
+                ColorPreset.entries.forEach { preset ->
+                    ListItem(
+                        headlineContent = { Text(preset.label) },
+                        supportingContent = { Text(preset.description) },
+                        leadingContent = {
+                            Box(Modifier.size(28.dp).clip(CircleShape).background(colorPresetSwatch(preset)))
+                        },
+                        trailingContent = if (!current.dynamicColor && current.colorPreset == preset) {
+                            ({ Icon(Icons.Default.Check, contentDescription = "当前配色", tint = MaterialTheme.colorScheme.primary) })
+                        } else null,
+                        modifier = Modifier.clickable {
+                            onSelectPreset(preset)
+                            onDismiss()
+                        },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
                 }
             }
         },

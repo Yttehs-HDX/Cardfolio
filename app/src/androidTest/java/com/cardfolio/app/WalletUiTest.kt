@@ -43,13 +43,13 @@ class WalletUiTest {
         }
     }
     @Test fun opensEditorFromEmptyWallet() {
-        compose.onNodeWithContentDescription("添加卡片").performClick()
+        compose.openWalletMenu("新建卡片")
         compose.onNodeWithText("选择图片").assertIsDisplayed()
         compose.onNodeWithText("名称").assertIsDisplayed()
     }
 
     @Test fun savesCardWithoutImage() {
-        compose.onNodeWithContentDescription("添加卡片").performClick()
+        compose.openWalletMenu("新建卡片")
         compose.onNodeWithText("名称").performTextInput("预设卡")
         compose.onNodeWithText("保存").performClick()
         compose.waitUntil(10000) {
@@ -59,7 +59,7 @@ class WalletUiTest {
     }
 
     @Test fun backFromEditorReturnsToWallet() {
-        compose.onNodeWithContentDescription("添加卡片").performClick()
+        compose.openWalletMenu("新建卡片")
         compose.onNodeWithText("选择图片").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("收藏你的第一张卡面").assertIsDisplayed()

@@ -72,7 +72,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("设置").performClick()
+            compose.openWalletMenu("设置")
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote-other").performClick()
@@ -89,7 +89,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("完成").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额 · 缓存").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("设置").performClick()
+            compose.openWalletMenu("设置")
             compose.onNodeWithText("账户管理").performClick()
             compose.onNodeWithText("选择远程 Profile").performClick()
             compose.onNodeWithText("https://example.invalid\nremote").performClick()
@@ -98,7 +98,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.openWalletMenu("切换卡包")
             compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()
             compose.onNodeWithText("将删除 Remote UI test 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。").assertIsDisplayed()
             compose.onAllNodesWithText("删除").onLast().performClick()

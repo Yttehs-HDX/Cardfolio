@@ -53,8 +53,8 @@ class ProfileSwitchUiTest {
             db.walletDao().setShowBalance(a, cardA, true); db.walletDao().setShowBalance(b, cardB, true)
         }
         fun switch(name: String) {
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
+            compose.openWalletMenu("切换卡包")
             compose.waitUntil(10000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(name).performClick()
         }
@@ -63,7 +63,7 @@ class ProfileSwitchUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardA, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
             fun setPrivacy(hidden: Boolean) {
-                compose.onNodeWithContentDescription("设置").performClick()
+                compose.openWalletMenu("设置")
                 val toggle = compose.onNodeWithText("隐藏所有余额")
                 if (hidden) toggle.performClick() else {
                     if (compose.onAllNodesWithText("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) toggle.performClick()
@@ -96,7 +96,7 @@ class ProfileSwitchUiTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardA, substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithContentDescription(cardB, substring = true).assertCountEquals(0)
             }
-            compose.onNodeWithContentDescription("设置").performClick()
+            compose.openWalletMenu("设置")
             compose.onNodeWithText("账户管理").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("AccountA$tag").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithText("AccountB$tag").assertCountEquals(0)

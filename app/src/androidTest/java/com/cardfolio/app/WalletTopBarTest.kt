@@ -31,7 +31,12 @@ class WalletTopBarTest {
             CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale)) {
                 MaterialTheme {
                     Box(Modifier.width(barWidth)) {
-                        WalletTopBar("我的卡包", {}, {}, { settingsOpened = true })
+                        WalletTopBar(
+                            title = "我的卡包",
+                            openProfiles = {},
+                            addCard = {},
+                            openSettings = { settingsOpened = true },
+                        )
                     }
                 }
             }
@@ -45,9 +50,9 @@ class WalletTopBarTest {
                     println("TOPBAR_SCREENSHOT=${file.name}")
                 }
                 val title = compose.onNodeWithText("我的卡包").fetchSemanticsNode().boundsInRoot
-                val profiles = compose.onNodeWithContentDescription("切换卡包").fetchSemanticsNode().boundsInRoot
-                assertTrue("title and actions overlap at $scale and $width", !title.overlaps(profiles))
-                compose.onNodeWithContentDescription("设置").performClick()
+                val actions = compose.onNodeWithContentDescription("更多操作").fetchSemanticsNode().boundsInRoot
+                assertTrue("title and actions overlap at $scale and $width", !title.overlaps(actions))
+                compose.openWalletMenu("设置")
                 compose.runOnIdle { assertTrue(settingsOpened) }
             }
         }

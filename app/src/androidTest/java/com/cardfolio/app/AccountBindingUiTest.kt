@@ -21,7 +21,7 @@ import java.time.Instant
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cardBindsAndUnbindsAccount() {
-        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
@@ -75,7 +75,7 @@ class AccountBindingUiTest {
     }
 
     @Test fun cardSumsSeveralLocalAccounts() {
-        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")

@@ -15,8 +15,8 @@ import org.junit.Test
 class ProfileManagementUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun wealthfolioSetupOffersRestAndMcpWithoutSavingCredentials() {
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("切换卡包").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
+        compose.openWalletMenu("切换卡包")
         compose.onNodeWithText("添加 Wealthfolio").performClick()
         compose.onNodeWithText("服务器密码").assertIsDisplayed()
         compose.onNodeWithText("REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。").assertIsDisplayed()
@@ -37,18 +37,18 @@ class ProfileManagementUiTest {
         val name = "UI Profile ${System.nanoTime()}"
         val renamed = "$name renamed"
         try {
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
+            compose.openWalletMenu("切换卡包")
             compose.onNodeWithText("新建 Manual 卡包").performClick()
             compose.onNodeWithText("名称").performTextInput(name)
             compose.onNodeWithText("保存").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.openWalletMenu("切换卡包")
             compose.onNodeWithContentDescription("重命名卡包 $name").performClick()
             compose.onNodeWithText("名称").performTextReplacement(renamed)
             compose.onNodeWithText("保存").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText(renamed).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("切换卡包").performClick()
+            compose.openWalletMenu("切换卡包")
             compose.onNodeWithContentDescription("删除卡包 $renamed").performClick()
             compose.onNodeWithText("删除卡包？").assertIsDisplayed()
             compose.onAllNodesWithText("删除").onLast().performClick()

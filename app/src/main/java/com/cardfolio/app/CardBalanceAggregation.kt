@@ -180,3 +180,29 @@ private fun sumMoney(amounts: List<Money>): Money? =
     } catch (_: Exception) {
         null
     }
+
+/**
+ * A single top-bar total for the cards whose balances are visible. Sums only when every
+ * visible amount shares one currency; mixed currencies stay explicit instead of being
+ * converted without the user's chosen target.
+ */
+internal fun totalCardBalance(
+    cards: List<DisplayCard>,
+    balances: Map<String, CardBalance>,
+    hidden: Boolean,
+): String {
+    if (hidden) return "余额已隐藏"
+    val amounts = cards
+        .asSequence()
+        .filter { it.showBalance }
+        .mapNotNull { balances[it.entry.id] }
+        .filterNot { it.archived }
+        .mapNotNull { it.amount }
+        .toList()
+    if (amounts.isEmpty()) return "暂无余额"
+    val currencies = amounts.map { it.currencyCode }.distinct()
+    if (currencies.size > 1) return "多币种"
+    return runCatching {
+        amounts.drop(1).fold(amounts.first()) { total, amount -> total + amount }.format()
+    }.getOrElse { "余额不可用" }
+}

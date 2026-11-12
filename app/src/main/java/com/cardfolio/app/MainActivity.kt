@@ -55,7 +55,11 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> systemDark
             }
-            CardfolioTheme(darkTheme = dark, dynamicColor = appearance.dynamicColor) {
+            CardfolioTheme(
+                darkTheme = dark,
+                dynamicColor = appearance.dynamicColor,
+                colorPreset = appearance.colorPreset,
+            ) {
                 Surface(Modifier.fillMaxSize()) { CardfolioRoot() }
             }
         }
@@ -193,19 +197,25 @@ internal fun editFingerprint(card: DisplayCard): String {
                         walletState.SaveableStateProvider("wallet") {
                             Scaffold(topBar = {
                                 WalletTopBar(
-                                    title = profile?.name ?: "我的卡包",
+                                    title = remember(cards, balances, hideBalances) { totalCardBalance(cards, balances, hideBalances) },
+                                    subtitle = profile?.name ?: "我的卡包",
                                     openProfiles = openProfiles,
                                     addCard = { editCardId = null; editDigest = null; editCard = null; editorSessionId = UUID.randomUUID().toString(); editorMode = 1 },
                                     openSettings = { settingsPage = true },
                                     refreshing = remoteRefreshing,
-                                    onRefresh = if (vm.isRemote) vm::refreshRemote else null
+                                    onRefresh = if (vm.isRemote) vm::refreshRemote else null,
+                                    layoutAction = {
+                                        if (cards.isNotEmpty()) {
+                                            WalletLayoutSwitcher(
+                                                layout = profile?.layout ?: "Stack",
+                                                onChange = vm::setLayout,
+                                                compact = true,
+                                            )
+                                        }
+                                    },
                                 )
                             }) { padding ->
                                 Column(Modifier.fillMaxSize().padding(padding)) {
-                                    if (cards.isNotEmpty()) {
-                                        WalletLayoutSwitcher(profile?.layout ?: "Stack", vm::setLayout, Modifier.padding(horizontal = 16.dp))
-                                        Spacer(Modifier.height(16.dp))
-                                    }
                                     if (cards.isEmpty()) {
                                         Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -268,7 +278,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                     canRetry = balanceState is WalletBalanceState.Error || balances.values.any { it.amount == null },
                     onBack = { settingsPage = false }, toggleBalances = { vm.setHideBalances(!hideBalances) },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
-                    rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances
+                    rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
+                    openProfiles = { settingsPage = false; openProfiles() },
                 )
             }
         }

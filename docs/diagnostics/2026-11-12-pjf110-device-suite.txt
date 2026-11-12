@@ -1,0 +1,45 @@
+2026-11-12 PJF110 physical-device run
+
+Device: PJF110 (9a0b93c5), Android 16 / SDK 36.
+Target: independent com.cardfolio.app.safetycheck and
+        com.cardfolio.app.safetycheck.test packages (UID 10388/10389).
+Production com.cardfolio.app (UID 10371) was not uninstalled or cleared.
+Its firstInstallTime remained 2026-11-08 01:40:30 and lastUpdateTime
+remained 2026-11-12 17:14:22 throughout.
+
+Devicecheck APKs:
+  app/build/outputs/apk/devicecheck/app-devicecheck.apk
+  app/build/outputs/apk/androidTest/devicecheck/app-devicecheck-androidTest.apk
+
+The existing safetycheck packages had the same debug certificate as the new APKs.
+They were updated with `adb install -r -t`; installed APK bytes matched the build
+outputs. `pm clear com.cardfolio.app.safetycheck` was denied by the manufacturer
+(CLEAR_APP_USER_DATA), so the four data locations checked by SandboxTestRunner were
+removed through `run-as com.cardfolio.app.safetycheck` instead.
+
+First full run (excluding WalletGestureTest, BackupPickerDeviceTest,
+BackupTransferDeviceTest):
+  Tests run: 182
+  Failures: 2
+  - AccountBindingUiTest.cardSumsSeveralLocalAccounts (timeout at 10s)
+  - AccountBindingUiTest.cardBindsAndUnbindsAccount (timeout at 10s)
+
+Follow-up diagnosis:
+  - AccountBindingUiTest alone after data reset: OK (2 tests, 6.3s).
+  - ProfileSwitchUiTest + AccountBindingUiTest: OK (3 tests).
+  - Tail sequence (AppStorage, CardEditorSave, MultiBindingMigration,
+    FinanceRepository, RemoteData, RemoteWalletUi, FxRateRepository,
+    AccountBindingUi): OK (53 tests).
+  The failures are suite-load/order dependent, not reproduced in isolation.
+
+Test hardening:
+  AccountBindingUiTest waitUntil timeouts raised 10s -> 30s.
+  ImageEditorConcurrencyTest waitUntil timeouts raised 15s/10s -> 30s.
+
+Second full run: started after rebuilding and reinstalling only the test APK;
+result recorded separately if it completes.
+
+Additional hardening after diagnosing the race:
+  AccountBindingUiTest now waits for the dialog's "完成" button to be enabled
+  (the button stays disabled until the initial binding flow emits) before clicking.
+  This removes the possibility that a slow initial flow makes the click a no-op.

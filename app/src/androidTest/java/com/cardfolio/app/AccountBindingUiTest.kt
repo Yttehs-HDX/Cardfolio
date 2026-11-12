@@ -21,7 +21,7 @@ import java.time.Instant
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun cardBindsAndUnbindsAccount() {
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
@@ -39,13 +39,14 @@ class AccountBindingUiTest {
             }
         }
         try {
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("$id · TWD").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText("$id · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id · TWD").performClick()
+            compose.waitUntil(30000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { runBlocking { bindings.binding("default", id)?.accountId == account.id } }
+            compose.waitUntil(30000) { runBlocking { bindings.binding("default", id)?.accountId == account.id } }
             assertEquals(account.id, runBlocking { bindings.binding("default", id)?.accountId })
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("显示卡面余额").performClick()
@@ -54,14 +55,14 @@ class AccountBindingUiTest {
                 compose.onNodeWithContentDescription("余额已隐藏").performClick()
             }
             val amount = Money.parse("1234.00", "TWD").format()
-            compose.waitUntil(10000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("隐藏所有余额").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("余额已隐藏").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("绑定账户").performClick()
             compose.onNodeWithText("不绑定").performClick()
-            compose.waitUntil(10000) { runBlocking { bindings.binding("default", id) == null } }
+            compose.waitUntil(30000) { runBlocking { bindings.binding("default", id) == null } }
         } finally {
             val isHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
             if (isHidden != wasHidden) {
@@ -73,7 +74,7 @@ class AccountBindingUiTest {
     }
 
     @Test fun cardSumsSeveralLocalAccounts() {
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("设置").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
@@ -98,16 +99,17 @@ class AccountBindingUiTest {
             if (compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()) {
                 compose.onNodeWithContentDescription("余额已隐藏").performClick()
             }
-            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
             compose.onNodeWithContentDescription("绑定账户").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("$id-first · TWD").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText("$id-first · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id-first · TWD").performClick()
             compose.onNodeWithText("$id-second · TWD").performClick()
             compose.onNodeWithText("合计币种：自动").performClick()
             compose.onNodeWithText("TWD").performClick()
+            compose.waitUntil(30000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) {
+            compose.waitUntil(30000) {
                 runBlocking { bindings.bindingsForEntry("default", id).map { it.accountId }.toSet() == setOf(created.first.id, created.second.id) }
             }
             assertEquals("TWD", runBlocking { db.walletDao().displayCurrency("default", id) })
@@ -115,7 +117,7 @@ class AccountBindingUiTest {
             compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("取消").performClick()
             val amount = Money.parse("123.45", "TWD").format()
-            compose.waitUntil(10000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
         } finally {
             val isHidden = compose.onAllNodesWithContentDescription("余额已隐藏").fetchSemanticsNodes().isNotEmpty()
             if (isHidden != wasHidden) compose.onNodeWithContentDescription(if (isHidden) "余额已隐藏" else "隐藏所有余额").performClick()

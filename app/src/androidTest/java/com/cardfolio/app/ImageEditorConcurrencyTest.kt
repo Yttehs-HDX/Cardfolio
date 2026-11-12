@@ -87,7 +87,7 @@ class ImageEditorConcurrencyTest {
         val restored = StateRestorationTester(compose)
         try {
             restored.setContent { MaterialTheme { WalletScreen(vm, {}) } }
-            compose.waitUntil(15000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(originalName, substring = true).performClick()
             compose.onNodeWithContentDescription("编辑").performClick()
             compose.onNodeWithText("名称").performTextReplacement("My draft $tag")
@@ -106,7 +106,7 @@ class ImageEditorConcurrencyTest {
                     compose.onNodeWithText("保存").performClick()
                     compose.onNodeWithContentDescription("返回").assertIsNotEnabled()
                     release.countDown()
-                    compose.waitUntil(15000) { runBlocking { other.walletDao().entryById(entry.id)?.name == "My draft $tag" } }
+                    compose.waitUntil(30000) { runBlocking { other.walletDao().entryById(entry.id)?.name == "My draft $tag" } }
                 } finally {
                     release.countDown()
                     locker.join(10000)
@@ -119,14 +119,14 @@ class ImageEditorConcurrencyTest {
             val updatedEntry = entry.copy(name = "Remote $tag")
             val updatedFace = face.copy(zoom = 2f, offsetX = 0.1f, offsetY = 0.2f)
             runBlocking { other.walletDao().save(updatedFace, updatedEntry, false, profileId) }
-            compose.waitUntil(15000) { vm.cards.value.singleOrNull()?.entry?.name == updatedEntry.name }
+            compose.waitUntil(30000) { vm.cards.value.singleOrNull()?.entry?.name == updatedEntry.name }
             if (restoreAfterChange) {
                 restored.emulateSavedInstanceStateRestore()
                 compose.onNodeWithText("My draft $tag").assertIsDisplayed()
                 compose.onNodeWithText("保存").assertIsNotEnabled()
             } else {
                 compose.onNodeWithText("保存").performClick()
-                compose.waitUntil(10000) {
+                compose.waitUntil(30000) {
                     vm.error.value != null || runBlocking { other.walletDao().entryById(entry.id)?.name == "My draft $tag" }
                 }
                 assertNotNull(vm.error.value)

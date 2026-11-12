@@ -47,6 +47,13 @@ import kotlinx.coroutines.launch
 internal val LocalCardScrim = compositionLocalOf { 0f }
 
 /**
+ * A full card height of finger travel moves slightly less than one card. The extra
+ * distance makes long stacks easier to stop on a chosen card without changing the
+ * visual spacing of the stack.
+ */
+private const val STACK_DRAG_SCALE = 1.35f
+
+/**
  * A vertical wallet stack that browses cards continuously. One card is in the
  * foreground and fully visible; the remaining cards stay stacked behind it and
  * expose one narrow band each. A drag moves the stack by any number of cards,
@@ -112,7 +119,7 @@ fun WalletStack(
                         }
                         if (dragging) {
                             change.consume()
-                            position = (startPosition - total / page)
+                            position = (startPosition - total / (page * STACK_DRAG_SCALE))
                                 .coerceIn(0f, cards.lastIndex.toFloat())
                         }
                     }

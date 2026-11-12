@@ -98,6 +98,10 @@ class WalletPersistenceTest {
         val repository = WalletRepository(context, db.walletDao())
         repository.save(null, "Card", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
         val stored = db.walletDao().cards("default").first().single().face.imagePath
+        org.junit.Assert.assertTrue("Imported faces are stored as WebP", stored.endsWith(".webp"))
+        val bytes = java.io.File(stored).readBytes()
+        org.junit.Assert.assertTrue("Stored face is too small to be WebP", bytes.size > 12)
+        org.junit.Assert.assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
         original.delete()
         org.junit.Assert.assertTrue(java.io.File(stored).exists())
         org.junit.Assert.assertNotNull(android.graphics.BitmapFactory.decodeFile(stored))

@@ -392,14 +392,27 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
     }
     private suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "card-faces").apply { mkdirs() }
-        val target = File.createTempFile("face-", ".image", dir)
+        val source = File.createTempFile("face-", ".source", dir)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "无法打开图片" }
-                target.outputStream().use { input.copyTo(it) }
+                source.outputStream().use { input.copyTo(it) }
             }
-            require(target.length() > 0) { "图片为空" }
-            target.absolutePath
-        } catch (e: Exception) { target.delete(); throw e }
+            require(source.length() > 0) { "图片为空" }
+            val stored = File(dir, "face-${UUID.randomUUID()}.webp")
+            if (FaceImages.writeWebp(source, stored, FaceImages.STORED_MAX_SIDE, FaceImages.STORED_QUALITY)) {
+                source.delete()
+                FaceThumbnails.ensure(context, stored.absolutePath)
+                stored.absolutePath
+            } else {
+                // Keep the picked bytes when this device cannot decode the format; the
+                // picker already accepted it and Coil may still display it.
+                stored.delete()
+                source.absolutePath
+            }
+        } catch (e: Exception) {
+            source.delete()
+            throw e
+        }
     }
 }

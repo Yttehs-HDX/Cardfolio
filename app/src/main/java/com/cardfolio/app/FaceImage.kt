@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -32,6 +33,9 @@ import java.io.File
 import kotlin.math.max
 
 private const val MAX_DECODE_SIDE = 2560
+
+private fun imageCacheKey(file: File): String =
+    "${file.absolutePath}:${file.lastModified()}:${file.length()}"
 
 data class CropTransform(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 
@@ -122,15 +126,18 @@ fun FaceImage(
     val vertical = cropAxisPlacement(transform.y, transform.zoom, geometry.height)
     val alignment: Alignment = BiasAlignment(horizontal.alignmentBias, vertical.alignmentBias)
     val context = LocalContext.current
+    val source = model as? File
     // The original files can be many megapixels. Coil's memory cache dies with the process,
-    // so use the persistent display-sized copy for the wallet; detail/editor views keep the
-    // original for zooming. The thumbnail is created after the first frame (see prewarm).
-    val displayModel = remember(model, highResolution, context) {
-        val source = model as? File
-        if (!highResolution && source != null) {
-            FaceThumbnails.cached(context.applicationContext, source.absolutePath) ?: model
-        } else model
+    // so the wallet uses the persistent display-sized copy. Detail/editor views keep the
+    // original for zooming, but draw the cached copy underneath until the original is ready.
+    val thumbnail = remember(model, context) {
+        source?.let { FaceThumbnails.cached(context.applicationContext, it.absolutePath) }
     }
+    val displayModel = remember(model, highResolution, thumbnail) {
+        if (!highResolution && thumbnail != null) thumbnail else model
+    }
+    val thumbnailKey = remember(thumbnail) { thumbnail?.let(::imageCacheKey) }
+    val cacheKey = remember(displayModel) { (displayModel as? File)?.let(::imageCacheKey) }
     // Decode extra pixels only when zoom makes them visible; bucket the scale so a pinch
     // does not start a new request on every frame. The cap bounds bitmap memory.
     val decodeScale = if (!highResolution) 1 else when {
@@ -138,26 +145,52 @@ fun FaceImage(
         transform.zoom > 1.25f -> 2
         else -> 1
     }
-    val cacheKey = remember(displayModel) {
-        (displayModel as? File)?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+    val thumbnailRequest = remember(thumbnail, thumbnailKey) {
+        thumbnail?.let {
+            ImageRequest.Builder(context).data(it)
+                .apply {
+                    if (thumbnailKey != null) {
+                        memoryCacheKey(thumbnailKey)
+                        placeholderMemoryCacheKey(thumbnailKey)
+                    }
+                }
+                .build()
+        }
     }
-    // Wait for the measured viewport before starting the request. Passing the bare model
-    // first would decode the full-size original and immediately replace it with the sized
-    // request once onSizeChanged fires.
-    val request = remember(displayModel, viewportWidth, viewportHeight, decodeScale, cacheKey) {
-        if (viewportWidth <= 0 || viewportHeight <= 0) null
-        else ImageRequest.Builder(context).data(displayModel)
-            .size(
-                (viewportWidth * decodeScale).coerceAtMost(MAX_DECODE_SIDE),
-                (viewportHeight * decodeScale).coerceAtMost(MAX_DECODE_SIDE)
-            )
-            .apply { if (cacheKey != null) memoryCacheKey(cacheKey) }
-            .build()
+    // A thumbnail is small and usually already in Coil's memory after the wallet drew it.
+    // Start it before the first layout so a shared-element detail entry never shows an empty
+    // card for a frame. The original waits for the measured viewport to avoid decoding it
+    // twice; it is drawn over the thumbnail when ready.
+    val request = remember(displayModel, viewportWidth, viewportHeight, decodeScale, cacheKey, thumbnailRequest, thumbnailKey) {
+        when {
+            !highResolution && thumbnailRequest != null -> thumbnailRequest
+            viewportWidth <= 0 || viewportHeight <= 0 -> null
+            else -> ImageRequest.Builder(context).data(displayModel)
+                .size(
+                    (viewportWidth * decodeScale).coerceAtMost(MAX_DECODE_SIDE),
+                    (viewportHeight * decodeScale).coerceAtMost(MAX_DECODE_SIDE)
+                )
+                .apply {
+                    if (cacheKey != null) memoryCacheKey(cacheKey)
+                    val placeholder = if (highResolution) thumbnailKey else cacheKey
+                    if (placeholder != null) placeholderMemoryCacheKey(placeholder)
+                }
+                .build()
+        }
+    }
+    var highResolutionLoaded by remember(request) { mutableStateOf(false) }
+    val imageScale = if (fit == "Fit") ContentScale.Fit else ContentScale.Crop
+    val imageModifier = Modifier.fillMaxSize().graphicsLayer {
+        scaleX = transform.zoom; scaleY = transform.zoom
+        translationX = horizontal.layerOffset * size.width
+        translationY = vertical.layerOffset * size.height
     }
     Box(Modifier.fillMaxSize().onSizeChanged { viewportWidth = it.width; viewportHeight = it.height }.clipToBounds().then(gesture)) {
-        if (request != null) {
-            AsyncImage(model = request, contentDescription = description,
-                contentScale = if (fit == "Fit") ContentScale.Fit else ContentScale.Crop,
+        // The detail transition composes before the original is decoded. Keep the cached
+        // wallet bitmap underneath so the card never blanks out or resizes mid-transition.
+        if (highResolution && !highResolutionLoaded && thumbnailRequest != null) {
+            AsyncImage(model = thumbnailRequest, contentDescription = null,
+                contentScale = imageScale,
                 alignment = alignment,
                 onSuccess = { state ->
                     val drawable = state.result.drawable
@@ -165,11 +198,20 @@ fun FaceImage(
                         imageRatio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
                     }
                 },
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = transform.zoom; scaleY = transform.zoom
-                    translationX = horizontal.layerOffset * size.width
-                    translationY = vertical.layerOffset * size.height
-                })
+                modifier = imageModifier)
+        }
+        if (request != null) {
+            AsyncImage(model = request, contentDescription = description,
+                contentScale = imageScale,
+                alignment = alignment,
+                onSuccess = { state ->
+                    if (highResolution) highResolutionLoaded = true
+                    val drawable = state.result.drawable
+                    if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                        imageRatio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+                    }
+                },
+                modifier = imageModifier)
         }
     }
 }

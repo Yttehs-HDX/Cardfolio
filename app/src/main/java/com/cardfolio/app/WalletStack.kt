@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,8 +79,10 @@ fun WalletStack(
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
-    val frontIndex = position.roundToInt().coerceIn(0, cards.lastIndex)
-    val measuredPage = cardHeights[cards[frontIndex].entry.id] ?: 0f
+    val pageIndex by remember(cards) {
+        derivedStateOf { position.roundToInt().coerceIn(0, cards.lastIndex) }
+    }
+    val measuredPage = cardHeights[cards[pageIndex].entry.id] ?: 0f
     LaunchedEffect(measuredPage) {
         if (measuredPage > 0f && pageHeightPx != measuredPage) pageHeightPx = measuredPage
     }
@@ -135,15 +138,10 @@ fun WalletStack(
                 }
             }
     ) {
-        val page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
-        val front = floor(position).toInt().coerceIn(0, cards.lastIndex)
-        val fraction = (position - front).coerceIn(0f, 1f)
+        val front by remember(cards) {
+            derivedStateOf { floor(position).toInt().coerceIn(0, cards.lastIndex) }
+        }
         cards.forEachIndexed { index, card ->
-            val y = topInsetPx + when {
-                index == front -> -fraction * page
-                index > front -> (index - position) * fittedPeekPx
-                else -> -page - (front - index) * fittedPeekPx
-            }
             val z = when {
                 index == front -> 0f
                 index > front -> -(index - front).toFloat()
@@ -155,7 +153,18 @@ fun WalletStack(
                         .widthIn(max = 520.dp)
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .offset { IntOffset(0, y.roundToInt()) }
+                        .offset {
+                            val p = position
+                            val f = floor(p).toInt().coerceIn(0, cards.lastIndex)
+                            val fraction = (p - f).coerceIn(0f, 1f)
+                            val page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
+                            val y = topInsetPx + when {
+                                index == f -> -fraction * page
+                                index > f -> (index - p) * fittedPeekPx
+                                else -> -page - (f - index) * fittedPeekPx
+                            }
+                            IntOffset(0, y.roundToInt())
+                        }
                         .zIndex(z)
                         .onSizeChanged {
                             if (it.height > 0) cardHeights[card.entry.id] = it.height.toFloat()

@@ -27,10 +27,11 @@ import androidx.compose.ui.unit.dp
 internal fun CardMetadataDialog(
     entry: WalletEntry,
     onDismiss: () -> Unit,
-    onSave: (CardKind, String?) -> Unit,
+    onSave: (CardKind, String?, String?) -> Unit,
 ) {
     var kind by remember(entry.id, entry.cardKind) { mutableStateOf(entry.cardKind) }
     var network by remember(entry.id, entry.network) { mutableStateOf(entry.network.orEmpty()) }
+    var tier by remember(entry.id, entry.tier) { mutableStateOf(entry.tier.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("卡片信息") },
@@ -39,14 +40,20 @@ internal fun CardMetadataDialog(
                 CardMetadataFields(
                     kind = kind,
                     network = network,
+                    tier = tier,
                     onKindChange = { kind = it },
                     onNetworkChange = { network = it },
+                    onTierChange = { tier = it },
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(kind, if (kind.acceptsNetwork) network.trim().takeIf { it.isNotEmpty() } else null)
+                onSave(
+                    kind,
+                    if (kind.acceptsNetwork) network.trim().takeIf { it.isNotEmpty() } else null,
+                    if (CardRole.PAYMENT in kind.roles) tier.trim().takeIf { it.isNotEmpty() } else null,
+                )
             }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
@@ -67,10 +74,17 @@ private fun joinNetworks(values: Collection<String>): String {
 internal fun CardMetadataFields(
     kind: CardKind,
     network: String,
+    tier: String,
     onKindChange: (CardKind) -> Unit,
     onNetworkChange: (String) -> Unit,
+    onTierChange: (String) -> Unit,
 ) {
     val selectedNetworks = networkTokens(network)
+    val tierOptions = cardTierOptions(selectedNetworks)
+    fun changeNetwork(next: String) {
+        onNetworkChange(next)
+        if (tier.isNotBlank() && tier !in cardTierOptions(networkTokens(next))) onTierChange("")
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "消费卡用于刷卡或展示；账户卡代表账户本身；交通卡用于公交、地铁等出行。可以同时选择多项。",
@@ -91,7 +105,7 @@ internal fun CardMetadataFields(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedNetworks.isEmpty(),
-                    onClick = { onNetworkChange("") },
+                    onClick = { changeNetwork("") },
                     label = { Text("无卡组织") },
                 )
                 CARD_NETWORKS.forEach { name ->
@@ -101,15 +115,37 @@ internal fun CardMetadataFields(
                         onClick = {
                             val next = selectedNetworks.toMutableSet()
                             if (selected) next.remove(name) else next.add(name)
-                            onNetworkChange(joinNetworks(next))
+                            changeNetwork(joinNetworks(next))
                         },
                         label = { Text(name) },
                     )
                 }
             }
+            if (CardRole.PAYMENT in kind.roles && tierOptions.isNotEmpty()) {
+                Text("卡片等级（可选）", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = tier.isBlank(),
+                        onClick = { onTierChange("") },
+                        label = { Text("未设置") },
+                    )
+                    (if (tier.isNotBlank() && tier !in tierOptions) tierOptions + tier else tierOptions).forEach { option ->
+                        FilterChip(
+                            selected = tier == option,
+                            onClick = { onTierChange(if (tier == option) "" else option) },
+                            label = { Text(option) },
+                        )
+                    }
+                }
+                Text(
+                    "等级由卡组织决定；例如 Mastercard 的 Platinum、World。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedTextField(
                 value = network,
-                onValueChange = { onNetworkChange(it.take(120)) },
+                onValueChange = { changeNetwork(it.take(120)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("自定义卡组织") },
                 supportingText = { Text("可多选；没有卡组织可以留空") },

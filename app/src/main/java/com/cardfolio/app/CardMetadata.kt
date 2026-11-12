@@ -39,3 +39,26 @@ enum class CardKind(val roles: Set<CardRole>) {
 
 /** Common networks offered as chips; any other value can still be typed in. */
 val CARD_NETWORKS = listOf("银联", "Visa", "Mastercard", "JCB", "American Express", "Discover", "交通联合")
+
+/** Product tiers published by networks that formalize them; other networks offer no tier menu. */
+val CARD_NETWORK_TIERS: Map<String, List<String>> = mapOf(
+    "银联" to listOf("普卡", "金卡", "白金卡", "钻石卡"),
+    "Visa" to listOf("Classic", "Gold", "Platinum", "Signature", "Infinite"),
+    "Mastercard" to listOf("Standard", "Gold", "Platinum", "World", "World Elite"),
+    "JCB" to listOf("Classic", "Gold", "Platinum"),
+    "American Express" to listOf("Green", "Gold", "Platinum", "Centurion"),
+)
+
+/** Tier choices for the selected networks, deduplicated and in network order. */
+fun cardTierOptions(networks: Collection<String>): List<String> = networks
+    .flatMap { network ->
+        CARD_NETWORK_TIERS.entries.firstOrNull { it.key.equals(network.trim(), ignoreCase = true) }?.value.orEmpty()
+    }
+    .distinct()
+
+/** Trims a tier and rejects control characters; callers drop it when the card is not a payment card. */
+fun normalizeCardTier(value: String?): String? {
+    val tier = value?.trim()?.take(40)?.takeIf { it.isNotEmpty() } ?: return null
+    require(tier.none(Char::isISOControl)) { "卡片等级无效" }
+    return tier
+}

@@ -179,6 +179,46 @@ class PortableRestorePrototypeTest {
         } finally { restored.close() }
     }
 
+    @Test fun cardTierRoundTripsThroughBackup() = runBlocking {
+        source.openHelper.writableDatabase.execSQL(
+            "UPDATE entries SET cardKind='PAYMENT', network='Mastercard', tier='World' WHERE id='card1'")
+        val input = archive()
+        ZipFile(input).use { zip ->
+            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
+            val entry = cards.getAsJsonArray("entries").map { it.asJsonObject }.single { it["id"].asString == "card1" }
+            assertEquals("Mastercard", entry["network"].asString)
+            assertEquals("World", entry["tier"].asString)
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT network,tier FROM entries WHERE id='card1'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Mastercard", it.getString(0))
+                assertEquals("World", it.getString(1))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionSixteenArchiveRestoresWithoutATier() = runBlocking {
+        val legacy = rewrite(archive(), "version-sixteen.cardfolio", schemaVersion = 16) { name, bytes ->
+            if (name.endsWith("cards.json")) {
+                val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("tier") }
+                cards.toString().toByteArray()
+            } else bytes
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(tier) FROM entries").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+                assertEquals(0, it.getInt(1))
+            }
+        } finally { restored.close() }
+    }
+
     @Test fun versionTenArchiveRestoresWithOverlayDefaults() = runBlocking {
         val legacy = rewrite(archive(), "version-ten.cardfolio", schemaVersion = 10) { name, bytes ->
             when {
@@ -187,11 +227,11 @@ class PortableRestorePrototypeTest {
                     cards.getAsJsonArray("faces").forEach { element ->
                         val face = element.asJsonObject
                         listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY",
-                            "overlayTextScale", "overlayTextColor").forEach(face::remove)
+                            "overlayTextScale", "overlayTextColor", "accountNameScale").forEach(face::remove)
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network").forEach(entry::remove)
+                        listOf("cardKind", "network", "tier").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }
@@ -228,11 +268,11 @@ class PortableRestorePrototypeTest {
                     val cards = JsonParser.parseString(String(bytes)).asJsonObject
                     cards.getAsJsonArray("faces").forEach { element ->
                         val face = element.asJsonObject
-                        listOf("overlayTextScale", "overlayTextColor").forEach(face::remove)
+                        listOf("overlayTextScale", "overlayTextColor", "accountNameScale").forEach(face::remove)
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network").forEach(entry::remove)
+                        listOf("cardKind", "network", "tier").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }

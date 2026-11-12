@@ -58,8 +58,9 @@ fun CardDetailScreen(
                 if (card.entry.category.isNotBlank()) Text(card.entry.category, style = MaterialTheme.typography.labelLarge)
                 if (card.entry.description.isNotBlank()) Text(card.entry.description)
                 val network = card.entry.network?.takeIf { card.entry.cardKind.acceptsNetwork }
+                val tier = card.entry.tier?.takeIf { network != null && CardRole.PAYMENT in card.entry.cardKind.roles }
                 val metadataSummary = if (card.entry.cardKind.acceptsNetwork) {
-                    "${card.entry.cardKind.label} · ${network ?: "未填写卡组织"}"
+                    listOfNotNull(card.entry.cardKind.label, network ?: "未填写卡组织", tier).joinToString(" · ")
                 } else card.entry.cardKind.label
                 Card(
                     modifier = Modifier.fillMaxWidth(),

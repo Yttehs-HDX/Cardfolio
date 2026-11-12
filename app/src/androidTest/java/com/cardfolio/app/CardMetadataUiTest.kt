@@ -13,72 +13,86 @@ import org.junit.Test
 class CardMetadataUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun savesNetworkForDualUseCard() {
-        var saved: Pair<CardKind, String?>? = null
+    private fun dialog(entry: WalletEntry, onSave: (CardKind, String?, String?) -> Unit) {
         compose.setContent {
             MaterialTheme {
-                CardMetadataDialog(
-                    WalletEntry("card", "face", "Everyday card", "", "", CardKind.PAYMENT, null),
-                    onDismiss = {},
-                    onSave = { kind, network -> saved = kind to network },
-                )
+                CardMetadataDialog(entry, onDismiss = {}, onSave = onSave)
             }
+        }
+    }
+
+    @Test fun savesTierForDualUseCard() {
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Everyday card", "", "", CardKind.PAYMENT, null)) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
         }
         compose.onNodeWithText("账户卡").performClick()
         compose.onNodeWithText("Visa").performClick()
+        compose.onNodeWithText("Platinum").performScrollTo().performClick()
         compose.onNodeWithText("保存").performClick()
-        compose.runOnIdle { assertEquals(CardKind.BOTH to "Visa", saved) }
+        compose.runOnIdle { assertEquals(Triple(CardKind.BOTH, "Visa", "Platinum"), saved) }
+    }
+
+    @Test fun tierMenuAppearsOnlyAfterATieredNetworkIsSelected() {
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Card", "", "", CardKind.PAYMENT, null)) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
+        }
+        compose.onNodeWithText("卡片等级（可选）").assertDoesNotExist()
+        compose.onAllNodesWithText("Mastercard").onFirst().performScrollTo().performClick()
+        compose.onNodeWithText("卡片等级（可选）").assertIsDisplayed()
+        compose.onNodeWithText("World").performScrollTo().performClick()
+        compose.onAllNodesWithText("Mastercard").onFirst().performClick()
+        compose.onNodeWithText("银联").performScrollTo().performClick()
+        compose.onNodeWithText("World").assertDoesNotExist()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(Triple(CardKind.PAYMENT, "银联", null), saved) }
+    }
+
+    @Test fun tierIsDroppedWhenPaymentRoleIsRemoved() {
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Card", "", "", CardKind.PAYMENT, "Mastercard", "World")) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
+        }
+        compose.onNodeWithText("交通卡").performClick()
+        compose.onNodeWithText("消费卡").performClick()
+        compose.onNodeWithText("卡片等级（可选）").assertDoesNotExist()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(Triple(CardKind.TRANSIT, "Mastercard", null), saved) }
     }
 
     @Test fun transitCardCanReplacePaymentRole() {
-        var saved: Pair<CardKind, String?>? = null
-        compose.setContent {
-            MaterialTheme {
-                CardMetadataDialog(
-                    WalletEntry("card", "face", "Transit card", "", "", CardKind.PAYMENT, null),
-                    onDismiss = {},
-                    onSave = { kind, network -> saved = kind to network },
-                )
-            }
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Transit card", "", "", CardKind.PAYMENT, null)) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
         }
         compose.onNodeWithText("交通卡").performClick()
         compose.onNodeWithText("消费卡").performClick()
         compose.onNodeWithText("保存").performClick()
-        compose.runOnIdle { assertEquals(CardKind.TRANSIT to null, saved) }
+        compose.runOnIdle { assertEquals(Triple(CardKind.TRANSIT, null, null), saved) }
     }
 
     @Test fun lastRoleCannotBeDeselected() {
-        var saved: Pair<CardKind, String?>? = null
-        compose.setContent {
-            MaterialTheme {
-                CardMetadataDialog(
-                    WalletEntry("card", "face", "Transit card", "", "", CardKind.TRANSIT, null),
-                    onDismiss = {},
-                    onSave = { kind, network -> saved = kind to network },
-                )
-            }
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Transit card", "", "", CardKind.TRANSIT, null)) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
         }
         compose.onNodeWithText("交通卡").performClick()
         compose.onNodeWithText("保存").performClick()
-        compose.runOnIdle { assertEquals(CardKind.TRANSIT to null, saved) }
+        compose.runOnIdle { assertEquals(Triple(CardKind.TRANSIT, null, null), saved) }
     }
 
-    @Test fun accountCardClearsHiddenNetwork() {
-        var saved: Pair<CardKind, String?>? = null
-        compose.setContent {
-            MaterialTheme {
-                CardMetadataDialog(
-                    WalletEntry("card", "face", "Account card", "", "", CardKind.ACCOUNT, "Visa"),
-                    onDismiss = {},
-                    onSave = { kind, network -> saved = kind to network },
-                )
-            }
+    @Test fun accountCardClearsHiddenNetworkAndTier() {
+        var saved: Triple<CardKind, String?, String?>? = null
+        dialog(WalletEntry("card", "face", "Account card", "", "", CardKind.ACCOUNT, "Visa", "Platinum")) { kind, network, tier ->
+            saved = Triple(kind, network, tier)
         }
         compose.onNodeWithText("卡组织（可选）").assertDoesNotExist()
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {
-            assertEquals(CardKind.ACCOUNT to null, saved)
+            assertEquals(Triple(CardKind.ACCOUNT, null, null), saved)
             assertNull(saved?.second)
+            assertNull(saved?.third)
         }
     }
 }

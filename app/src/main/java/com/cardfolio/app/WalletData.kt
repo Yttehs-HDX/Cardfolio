@@ -34,6 +34,7 @@ data class EntryEntity(
     val category: String,
     @ColumnInfo(defaultValue = "'PAYMENT'") val cardKind: String = CardKind.PAYMENT.name,
     val network: String? = null,
+    val tier: String? = null,
 )
 @Entity(tableName = "profiles")
 data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
@@ -43,12 +44,12 @@ data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "
 data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     overlay.showAccountName, overlay.showAmount, overlay.accountNameX, overlay.accountNameY, overlay.amountX, overlay.amountY, overlay.textScale, overlay.textColor, overlay.accountNameScale)
-internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category, cardKind.name, network)
+internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category, cardKind.name, network, tier)
 internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, displayCurrency)
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, overlayTextScale, overlayTextColor, accountNameScale))
-private fun EntryEntity.toModel() = WalletEntry(id, faceId, name, description, category, CardKind.fromStorage(cardKind), network)
+private fun EntryEntity.toModel() = WalletEntry(id, faceId, name, description, category, CardKind.fromStorage(cardKind), network, tier)
 private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.valueOf(sourceType))
 
 @Dao
@@ -63,8 +64,8 @@ abstract class WalletDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
     @Upsert abstract suspend fun putFace(face: FaceEntity)
     @Upsert abstract suspend fun putEntry(entry: EntryEntity)
-    @Query("UPDATE entries SET cardKind = :kind, network = :network WHERE id = :id")
-    abstract suspend fun updateCardMetadata(id: String, kind: String, network: String?)
+    @Query("UPDATE entries SET cardKind = :kind, network = :network, tier = :tier WHERE id = :id")
+    abstract suspend fun updateCardMetadata(id: String, kind: String, network: String?, tier: String?)
     @Upsert abstract suspend fun putMembership(item: ProfileEntry)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertMembership(item: ProfileEntry)
     @Transaction open suspend fun addToProfile(profileId: String, entryId: String) {
@@ -119,7 +120,7 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-internal const val WALLET_SCHEMA_VERSION = 16
+internal const val WALLET_SCHEMA_VERSION = 17
 @Database(
     entities = [
         FaceEntity::class,
@@ -320,11 +321,16 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("UPDATE faces SET accountNameScale = overlayTextScale")
             }
         }
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN tier TEXT")
+            }
+        }
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16
+            MIGRATION_15_16, MIGRATION_16_17
         )
     }
 }
@@ -341,13 +347,15 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         val path = dao.permanentlyRemove(id)
         if (path != null) withContext(Dispatchers.IO) { File(path).delete() }
     }
-    suspend fun updateMetadata(id: String, kind: CardKind, network: String?) = DataSafetyCoordinator.locked {
+    suspend fun updateMetadata(id: String, kind: CardKind, network: String?, tier: String?) = DataSafetyCoordinator.locked {
         val value = network?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
         require(value == null || value.none(Char::isISOControl)) { "卡组织名称无效" }
-        dao.updateCardMetadata(id, kind.name, if (kind.acceptsNetwork) value else null)
+        val networkValue = if (kind.acceptsNetwork) value else null
+        dao.updateCardMetadata(id, kind.name, networkValue,
+            if (CardRole.PAYMENT in kind.roles && networkValue != null) normalizeCardTier(tier) else null)
     }
 
-    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f, overlay: CardOverlaySettings = existing?.face?.overlay ?: CardOverlaySettings(), cardKind: CardKind? = null, network: String? = null) = DataSafetyCoordinator.locked {
+    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f, overlay: CardOverlaySettings = existing?.face?.overlay ?: CardOverlaySettings(), cardKind: CardKind? = null, network: String? = null, tier: String? = null) = DataSafetyCoordinator.locked {
         require(overlay.isValid()) { "卡面账户信息位置无效" }
         val path = if (image != null) importImage(image) else existing?.face?.imagePath.orEmpty()
         val face = CardFace(existing?.face?.id ?: UUID.randomUUID().toString(), path, fit, ratio, corner, zoom, offsetX, offsetY, overlay)
@@ -356,6 +364,11 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
             network?.trim()?.take(120)?.takeIf { it.isNotEmpty() }
         } else existing?.entry?.network
         require(resolvedNetwork == null || resolvedNetwork.none(Char::isISOControl)) { "卡组织名称无效" }
+        val resolvedTier = when {
+            CardRole.PAYMENT !in kind.roles || resolvedNetwork == null -> null
+            cardKind != null -> normalizeCardTier(tier)
+            else -> existing?.entry?.tier
+        }
         val entry = WalletEntry(
             existing?.entry?.id ?: UUID.randomUUID().toString(),
             face.id,
@@ -364,6 +377,7 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
             category,
             kind,
             resolvedNetwork,
+            resolvedTier,
         )
         val previous = if (existing == null) {
             dao.save(face.toEntity(), entry.toEntity(), true, profileId)

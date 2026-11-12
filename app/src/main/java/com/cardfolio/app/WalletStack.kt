@@ -47,11 +47,10 @@ import kotlinx.coroutines.launch
 internal val LocalCardScrim = compositionLocalOf { 0f }
 
 /**
- * A full card height of finger travel moves slightly less than one card. The extra
- * distance makes long stacks easier to stop on a chosen card without changing the
- * visual spacing of the stack.
+ * Finger travel per card. Values below 1 make Stack paging more sensitive; the visual
+ * spacing of the stack is unchanged, only the distance needed to advance a card.
  */
-private const val STACK_DRAG_SCALE = 1.35f
+internal const val STACK_DRAG_SCALE = 0.75f
 
 /**
  * A vertical wallet stack that browses cards continuously. One card is in the

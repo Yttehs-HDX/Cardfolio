@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class WalletPagerInteractionTest {
     @get:Rule val compose = createComposeRule()
@@ -75,22 +76,24 @@ class WalletPagerInteractionTest {
             WalletStack(cards, Modifier.fillMaxSize().testTag("stack"), content = content(5))
         }
         compose.waitForIdle()
+        val page = pageHeightPx()
+        val swipeDistance = page * STACK_DRAG_SCALE
         val peek = peekPx()
         val inset = insetPx()
         compose.onNodeWithTag("stack").performTouchInput {
-            swipe(center, center + Offset(0f, -1000f), durationMillis = 250)
+            swipe(center, center + Offset(0f, -swipeDistance), durationMillis = 250)
         }
         compose.waitForIdle()
         val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Green, image[image.width / 2, inset + pageHeightPx() / 2])
+        assertEquals(Color.Green, image[image.width / 2, inset + page / 2])
         assertEquals((inset + peek).toFloat(), compose.onNodeWithTag("card-2").fetchSemanticsNode().boundsInRoot.top - stackTop(), 1f)
 
         compose.onNodeWithTag("stack").performTouchInput {
-            swipe(center, center + Offset(0f, 1000f), durationMillis = 250)
+            swipe(center, center + Offset(0f, swipeDistance), durationMillis = 250)
         }
         compose.waitForIdle()
         val returned = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Red, returned[returned.width / 2, inset + pageHeightPx() / 2])
+        assertEquals(Color.Red, returned[returned.width / 2, inset + page / 2])
     }
 
     @Test fun oneContinuousDragCanPassSeveralCards() {
@@ -102,6 +105,8 @@ class WalletPagerInteractionTest {
         val page = pageHeightPx()
         val inset = insetPx()
         val peek = peekPx()
+        val dragDistance = compose.onNodeWithTag("stack").fetchSemanticsNode().size.height.toFloat() - 80f
+        val target = (dragDistance / (page * STACK_DRAG_SCALE)).roundToInt().coerceIn(0, cards.lastIndex)
         compose.onNodeWithTag("stack").performTouchInput {
             down(Offset(center.x, height - 40f))
             moveBy(Offset(0f, -(height - 80f)))
@@ -109,8 +114,10 @@ class WalletPagerInteractionTest {
         }
         compose.waitForIdle()
         val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Yellow, image[image.width / 2, inset + page / 2])
-        assertEquals((inset + peek).toFloat(), compose.onNodeWithTag("card-4").fetchSemanticsNode().boundsInRoot.top - stackTop(), 1f)
+        assertEquals(colors[target % colors.size], image[image.width / 2, inset + page / 2])
+        if (target < cards.lastIndex) {
+            assertEquals((inset + peek).toFloat(), compose.onNodeWithTag("card-${target + 1}").fetchSemanticsNode().boundsInRoot.top - stackTop(), 1f)
+        }
     }
 
     @Test fun tappingAnExposedEdgeSelectsThatCard() {

@@ -166,7 +166,11 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                         part.amount?.currencyCode?.let { it != target } == true
                     }
                 }
-            }.distinctUntilChanged().collect { needed -> if (needed) fxRates.refreshIfNeeded() }
+            }.distinctUntilChanged()
+                // balanceState owns the user-visible error; this auxiliary FX collector must
+                // not crash the process when an account or profile disappears mid-emission.
+                .catch { }
+                .collect { needed -> if (needed) fxRates.refreshIfNeeded() }
         }
     }
     private fun launch(block: suspend () -> Unit) {

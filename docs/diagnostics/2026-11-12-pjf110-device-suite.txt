@@ -54,3 +54,18 @@ Third full run after adding the "完成" enabled wait:
 
 A diagnostic build now logs WalletViewModel operation failures to logcat so the
 actual binding exception (if any) can be identified on the next full run.
+
+Root cause found on the diagnostic run:
+  com.cardfolio.app.finance.AccountNotFoundException was thrown by an auxiliary
+  WalletViewModel collector that subscribed to rawBalances for FX refresh without
+  a catch. A deleted/racing account could therefore crash the app process instead
+  of being reported as a balance error.
+
+Fix:
+  - The auxiliary FX collector now catches flow failures; balanceState remains the
+    user-visible error owner.
+  - ManualBalanceProvider catches a per-account event-flow failure and emits an
+    unavailable balance for that account instead of failing the whole flow.
+  - Added FinanceRepositoryTest.deletingObservedAccountDoesNotFailTheBalanceFlow.
+
+Fourth full run after the fix: in progress.

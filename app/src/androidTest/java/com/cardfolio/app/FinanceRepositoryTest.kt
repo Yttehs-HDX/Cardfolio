@@ -9,18 +9,23 @@ import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.AccountNotFoundException
 import com.cardfolio.app.finance.CurrencyMismatchException
 import com.cardfolio.app.finance.InvalidCurrencyException
+import com.cardfolio.app.finance.ManualBalanceProvider
 import com.cardfolio.app.finance.ManualProfileRequiredException
 import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.ProfileBalances
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -490,6 +495,24 @@ class FinanceRepositoryTest {
         assertNull(db.financeDao().account("p", account.id))
         assertTrue(db.financeDao().snapshots(account.id).isEmpty())
         assertTrue(db.financeDao().bindings("p", account.id).isEmpty())
+    }
+
+    @Test fun deletingObservedAccountDoesNotFailTheBalanceFlow() = runBlocking {
+        createProfile("p")
+        val account = createAccount("p", "A")
+        events.addSnapshot("p", account.id, day(1), Money.parse("10.00", "USD"))
+        val provider = ManualBalanceProvider(accounts, events)
+        val values = java.util.concurrent.CopyOnWriteArrayList<ProfileBalances>()
+        val job = launch(Dispatchers.Default) { provider.observe("p").collect { values += it } }
+        try {
+            withTimeout(5_000) { while (values.none { it[account.id]?.amount != null }) delay(10) }
+            accounts.deleteAccountAndLedger("p", account.id)
+            withTimeout(5_000) {
+                while (values.none { it[account.id]?.unavailable == "余额不可用" || it[account.id] == null }) delay(10)
+            }
+        } finally {
+            job.cancelAndJoin()
+        }
     }
 
     @Test fun concurrentWritesStayProfileScoped() = runBlocking {

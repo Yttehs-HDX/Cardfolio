@@ -42,9 +42,9 @@ class WalletPagerInteractionTest {
     private fun pageHeightPx(): Int =
         compose.onNodeWithTag("card-0").fetchSemanticsNode().boundsInRoot.height.toInt()
 
-    private fun peekPx(): Int = with(compose.density) { 52.dp.toPx() }.toInt()
+    private fun peekPx(): Int = with(compose.density) { 52.dp.roundToPx() }
 
-    private fun insetPx(): Int = with(compose.density) { WalletTopFadeHeight.toPx() }.toInt()
+    private fun insetPx(): Int = with(compose.density) { WalletTopFadeHeight.roundToPx() }
 
     private fun stackTop(): Float =
         compose.onNodeWithTag("stack").fetchSemanticsNode().boundsInRoot.top

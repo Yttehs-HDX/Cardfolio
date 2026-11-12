@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import java.io.File
 import kotlin.math.max
 
 private const val MAX_DECODE_SIDE = 2560
@@ -121,13 +122,22 @@ fun FaceImage(model: Any, description: String?, fit: String, transform: CropTran
         transform.zoom > 1.25f -> 2
         else -> 1
     }
-    val request = remember(model, viewportWidth, viewportHeight, decodeScale) {
+    val cacheKey = remember(model) {
+        (model as? File)?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+    }
+    val request = remember(model, viewportWidth, viewportHeight, decodeScale, cacheKey) {
         if (viewportWidth <= 0 || viewportHeight <= 0) model
         else ImageRequest.Builder(context).data(model)
             .size(
                 (viewportWidth * decodeScale).coerceAtMost(MAX_DECODE_SIDE),
                 (viewportHeight * decodeScale).coerceAtMost(MAX_DECODE_SIDE)
             )
+            .apply {
+                if (cacheKey != null) {
+                    memoryCacheKey(cacheKey)
+                    diskCacheKey(cacheKey)
+                }
+            }
             .build()
     }
     Box(Modifier.fillMaxSize().onSizeChanged { viewportWidth = it.width; viewportHeight = it.height }.clipToBounds().then(gesture)) {

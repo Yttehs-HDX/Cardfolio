@@ -13,8 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /** Creates only the display entry and binding; the financial account remains independent. */
@@ -50,8 +48,9 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
     }
 
     /**
-     * Rewrites generated account cards after an account rename. A card is only touched when its
+     * Repoints generated account cards after an account rename. A card is only touched when its
      * image still matches the old template pixel-for-pixel, so custom artwork is never overwritten.
+     * The replacement gets a new file path so Coil cannot serve the old bitmap from its cache.
      * Returns the number of refreshed cards.
      */
     suspend fun refreshName(profileId: String, accountId: String, oldName: String, newName: String): Int =
@@ -61,13 +60,23 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
                 val entry = db.walletDao().entryById(entryId) ?: return@forEach
                 if (entry.category != "Account") return@forEach
                 val face = db.walletDao().faceForEntry(entryId) ?: return@forEach
-                val target = File(face.imagePath)
-                if (!target.isFile) return@forEach
+                val oldImage = File(face.imagePath)
+                if (!oldImage.isFile) return@forEach
                 val expected = renderCard(oldName)
                 try {
-                    if (!matchesTemplate(target, expected)) return@forEach
-                    writeReplacement(target, newName)
-                    if (entry.name == oldName) db.walletDao().putEntry(entry.copy(name = newName))
+                    if (!matchesTemplate(oldImage, expected)) return@forEach
+                    val directory = oldImage.parentFile ?: File(context.filesDir, "card-faces").apply { mkdirs() }
+                    val replacement = writeImage(directory, newName)
+                    try {
+                        db.withTransaction {
+                            db.walletDao().putFace(face.copy(imagePath = replacement.absolutePath))
+                            if (entry.name == oldName) db.walletDao().putEntry(entry.copy(name = newName))
+                        }
+                    } catch (failure: Exception) {
+                        replacement.delete()
+                        throw failure
+                    }
+                    if (db.walletDao().imageReferences(face.imagePath) == 0) oldImage.delete()
                     updated++
                 } finally {
                     expected.recycle()
@@ -88,8 +97,8 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
         }
     }
 
-    private suspend fun writeReplacement(target: File, name: String) = withContext(Dispatchers.IO) {
-        val replacement = File.createTempFile("face-", ".image", target.parentFile)
+    private suspend fun writeImage(directory: File, name: String): File = withContext(Dispatchers.IO) {
+        val replacement = File.createTempFile("face-", ".image", directory)
         try {
             val bitmap = renderCard(name)
             try {
@@ -100,11 +109,7 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
             } finally {
                 bitmap.recycle()
             }
-            try {
-                Files.move(replacement.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (e: Exception) {
-                Files.move(replacement.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            replacement
         } catch (e: Exception) {
             replacement.delete()
             throw e

@@ -46,11 +46,15 @@ class AccountCardRenameTest {
         val creator = AccountCardCreator(context, db)
         val entryId = creator.create("p", account.id, "Old")
         val face = db.walletDao().faceForEntry(entryId)!!
-        val file = File(face.imagePath).also(images::add)
-        val before = file.readBytes()
+        val oldFile = File(face.imagePath).also(images::add)
+        val before = oldFile.readBytes()
 
         assertEquals(1, creator.refreshName("p", account.id, "Old", "New"))
-        assertFalse(before.contentEquals(file.readBytes()))
+        val updatedFace = db.walletDao().faceForEntry(entryId)!!
+        val newFile = File(updatedFace.imagePath).also(images::add)
+        assertFalse(face.imagePath == updatedFace.imagePath)
+        assertFalse(oldFile.exists())
+        assertFalse(before.contentEquals(newFile.readBytes()))
         assertEquals("New", db.walletDao().entryById(entryId)!!.name)
     }
 

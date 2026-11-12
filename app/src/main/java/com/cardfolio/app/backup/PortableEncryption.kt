@@ -52,6 +52,7 @@ internal object PortableEncryption {
     }
 
     suspend fun encrypt(source: File, destination: File, password: String) = withContext(Dispatchers.IO) {
+        require(source.absolutePath != destination.absolutePath) { "Source and destination must differ" }
         require(password.length in 8..MAX_PASSWORD) { "Password must be 8 to $MAX_PASSWORD characters" }
         require(source.length() in 1..MAX_ARCHIVE) { "Archive size is invalid" }
         val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
@@ -72,6 +73,7 @@ internal object PortableEncryption {
     }
 
     suspend fun decrypt(source: File, destination: File, password: String) = withContext(Dispatchers.IO) {
+        require(source.absolutePath != destination.absolutePath) { "Source and destination must differ" }
         require(password.isNotEmpty() && password.length <= MAX_PASSWORD) { "Invalid password" }
         try {
             FileInputStream(source).use { fileInput ->

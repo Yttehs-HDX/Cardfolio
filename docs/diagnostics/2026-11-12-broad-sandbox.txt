@@ -1,0 +1,32 @@
+2026-11-12 broad sandbox run
+
+Device: emulator-5554, Medium_Phone, Android 37, freshly wiped, sandbox APKs.
+Command:
+  am instrument -w -e class <all *Test classes except WalletGestureTest,
+    BackupPickerDeviceTest, BackupTransferDeviceTest, PinnedImageDirectoryTest> \
+    com.cardfolio.app.sandbox.test/com.cardfolio.app.SandboxTestRunner
+
+Result:
+  Tests run: 177
+  Failures: 4
+
+Failures:
+  - ImageEditorConcurrencyTest.restoredConflictKeepsDraftVisibleAndDisablesSaving
+    (timeout waiting for cross-instance card update)
+  - AccountBindingUiTest.cardSumsSeveralLocalAccounts (timeout waiting for binding row)
+  - AccountBindingUiTest.cardBindsAndUnbindsAccount (timeout waiting for binding row)
+  - WalletPagerInteractionTest.firstCardIsForegroundAndLaterCardsOnlyShowTheirEdges
+    (expected 293.0, was 295.0)
+
+Follow-up:
+  - ImageEditorConcurrencyTest alone after pm clear: OK (3 tests).
+  - AccountBindingUiTest alone after pm clear: OK (2 tests).
+  - WalletPagerInteractionTest alone after pm clear: failed the same 2px assertion.
+    Root cause: the test truncated dp->px while WalletStack rounds (52dp = 136.5px
+    at emulator density). The test now uses roundToPx() for peek and top inset.
+    Rerun: OK (5 tests).
+
+Interpretation:
+  The two MainActivity tests pass in isolation and their suite-order failures are
+  not reproduced independently. The pager failure was a density-dependent test
+  calculation, not a WalletStack regression.

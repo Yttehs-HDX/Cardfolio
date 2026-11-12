@@ -25,7 +25,7 @@ class ProfileManagementUiTest {
         compose.onNodeWithText("只读令牌").assertIsDisplayed()
         compose.onNodeWithText("REST").performClick()
         compose.onNodeWithText("服务器密码").assertIsDisplayed()
-        compose.onNodeWithText("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
     }
     @Test fun createRenameAndDeleteManualProfile() {
         val app = ApplicationProvider.getApplicationContext<Application>()

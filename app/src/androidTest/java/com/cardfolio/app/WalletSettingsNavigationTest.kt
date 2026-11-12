@@ -60,11 +60,13 @@ class WalletSettingsNavigationTest {
 
     @Test fun settingsRoutesActions() {
         val actions = mutableListOf<String>()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val appearance = AppearanceViewModel(app)
         compose.setContent {
             MaterialTheme {
                 WalletSettingsScreen(false, true, { actions += "back" }, { actions += "privacy" },
                     { actions += "accounts" }, { actions += "library" }, { actions += "rename" },
-                    { actions += "backup" }, { actions += "retry" })
+                    { actions += "backup" }, { actions += "retry" }, appearance = appearance)
             }
         }
         listOf("隐藏所有余额", "账户管理", "卡片素材库", "重命名卡包", "重试余额查询", "备份与恢复").forEach {

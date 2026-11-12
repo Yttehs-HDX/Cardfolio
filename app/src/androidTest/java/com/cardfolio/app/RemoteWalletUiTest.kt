@@ -80,7 +80,7 @@ class RemoteWalletUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.activityRule.scenario.recreate()
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("返回").performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
@@ -95,7 +95,7 @@ class RemoteWalletUiTest {
             compose.onNodeWithText("https://example.invalid\nremote").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-connection" } }
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("返回").performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("切换卡包").performClick()

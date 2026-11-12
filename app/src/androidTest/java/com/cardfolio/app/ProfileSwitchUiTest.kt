@@ -55,8 +55,8 @@ class ProfileSwitchUiTest {
         fun switch(name: String) {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("切换卡包").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("切换卡包").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("$name · MANUAL").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("$name · MANUAL").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(name).performClick()
         }
         try {
             switch(nameA)

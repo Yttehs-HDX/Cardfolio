@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
+import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.wealthfolio.*
 import kotlinx.coroutines.flow.first
@@ -67,6 +70,43 @@ class RemoteDataTest {
         repository.setBindings("p", "e", setOf("a2"), null, "c")
         assertEquals(listOf("a2"), remote.bindingsForEntry("p", "e").map { it.accountId })
         assertNull(wallet.displayCurrency("p", "e"))
+    }
+
+    @Test fun duplicateRemoteBindingIsConfirmedAndScopedToTheConnection() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao()
+        wallet.insertProfile(Profile("p", "P", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+        wallet.save(CardFace("f1", "/missing").toEntity(), WalletEntry("e1", "f1", "Card one", "", "").toEntity(), true, "p")
+        wallet.save(CardFace("f2", "/missing").toEntity(), WalletEntry("e2", "f2", "Card two", "", "").toEntity(), true, "p")
+        val first = RemoteConnectionEntity("c1", "p", "https://one.example", "remote", false, null, false)
+        val second = RemoteConnectionEntity("c2", "p", "https://two.example", "remote", false, null, false)
+        remote.insertConnection(first)
+        remote.replaceCache(first, listOf(RemoteAccountEntity("c1", "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+        remote.insertConnection(second)
+        remote.selectConnection("p", "c2")
+        remote.replaceCache(second, listOf(RemoteAccountEntity("c2", "same", "Cash", "USD", "CASH", "20", "现金余额", null)), 200, false)
+        remote.selectConnection("p", "c1")
+        val repository = RemoteRepository(context, db)
+
+        repository.bind("p", "e1", "same", "c1")
+        val conflict = try {
+            repository.bind("p", "e2", "same", "c1")
+            throw AssertionError("duplicate remote binding accepted")
+        } catch (e: DuplicateBindingException) {
+            e
+        }
+        assertEquals(
+            AccountIdentity(AccountSource.REMOTE, "p", "c1", "same"),
+            conflict.conflicts.single().identity,
+        )
+        assertNull(remote.observeBinding("p", "e2").first())
+
+        repository.bind("p", "e2", "same", "c1", conflict.conflicts.map { it.identity }.toSet())
+        assertEquals("same", remote.observeBinding("p", "e2").first()!!.accountId)
+
+        // The same remote account id under another connection is a different account.
+        remote.selectConnection("p", "c2")
+        repository.bind("p", "e2", "same", "c2")
+        assertEquals("same", remote.observeBinding("p", "e2").first()!!.accountId)
     }
 
     @Test fun credentialsUseKeystoreAndCanBeRemoved() {

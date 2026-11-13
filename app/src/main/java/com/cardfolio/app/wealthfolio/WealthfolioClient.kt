@@ -1,5 +1,8 @@
 package com.cardfolio.app.wealthfolio
 
+import androidx.annotation.StringRes
+import com.cardfolio.app.R
+import com.cardfolio.app.wealthfolio.RemoteInputException
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -24,15 +27,24 @@ import java.math.BigDecimal
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509TrustManager
 
-class WealthfolioException(val reason: Reason, cause: Throwable? = null) : Exception(reason.message, cause) {
-    enum class Reason(val message: String) {
-        AUTH("认证失败或会话已过期"), NETWORK("无法连接服务器"), TIMEOUT("连接超时"), TLS("TLS 证书验证失败"),
-        INCOMPATIBLE("服务器版本或接口不兼容"), PROFILE_MISMATCH("服务器返回的远程 Profile 与所选项不一致"), PASSWORD_AUTH_UNAVAILABLE("服务器未启用密码登录，当前不支持 OIDC 登录"), PARSE("服务器返回的数据格式不受支持"), PROFILE_LOCKED("远程 Profile 解锁失败"), REMOTE("服务器无法读取账户数据")
+class WealthfolioException(val reason: Reason, cause: Throwable? = null) : Exception(reason.name, cause) {
+    enum class Reason(@StringRes val messageRes: Int) {
+        AUTH(R.string.remote_reason_auth),
+        NETWORK(R.string.remote_reason_network),
+        TIMEOUT(R.string.remote_reason_timeout),
+        TLS(R.string.remote_reason_tls),
+        INCOMPATIBLE(R.string.remote_reason_incompatible),
+        PROFILE_MISMATCH(R.string.remote_reason_profile_mismatch),
+        PASSWORD_AUTH_UNAVAILABLE(R.string.remote_reason_password_auth_unavailable),
+        PARSE(R.string.remote_reason_parse),
+        PROFILE_LOCKED(R.string.remote_reason_profile_locked),
+        REMOTE(R.string.remote_reason_remote)
     }
 }
 
@@ -44,8 +56,10 @@ data class RemoteAccount(val id: String, val name: String, val currency: String,
 class WealthfolioClient private constructor(private val base: HttpUrl, private val http: OkHttpClient) {
     companion object {
         fun create(url: String, skipCertificateVerification: Boolean = false, allowHttpForTests: Boolean = false, readTimeoutMillis: Long = 20_000): WealthfolioClient {
-            val input = url.trim().toHttpUrlOrNull() ?: throw IllegalArgumentException("服务器地址无效")
-            require((input.isHttps || (allowHttpForTests && input.host in setOf("127.0.0.1", "localhost"))) && input.username.isEmpty() && input.password.isEmpty() && input.query == null && input.fragment == null) { "请输入不含凭据的 HTTPS 服务器地址" }
+            val input = url.trim().toHttpUrlOrNull() ?: throw RemoteInputException(R.string.remote_error_server_url)
+            if (!((input.isHttps || (allowHttpForTests && input.host in setOf("127.0.0.1", "localhost"))) && input.username.isEmpty() && input.password.isEmpty() && input.query == null && input.fragment == null)) {
+                throw RemoteInputException(R.string.remote_error_https)
+            }
             val lastPath = input.encodedPathSegments.indexOfLast { it.isNotEmpty() }
             val base = if (lastPath >= 0 && input.pathSegments[lastPath] == "mcp") {
                 input.newBuilder().encodedPath("/").apply { input.encodedPathSegments.take(lastPath).forEach(::addEncodedPathSegment) }.build()
@@ -85,8 +99,16 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
         path.split('/').filter { it.isNotEmpty() }.forEach(b::addPathSegment)
         return b.build()
     }
-    private suspend fun execute(path: String, body: JsonObject? = null, scope: String? = null): String {
-        val builder = Request.Builder().url(endpoint(path)).header("Accept", "application/json")
+    private suspend fun execute(
+        path: String,
+        body: JsonObject? = null,
+        scope: String? = null,
+        query: List<Pair<String, String>>? = null,
+    ): String {
+        val url = endpoint(path).newBuilder().apply {
+            query?.forEach { (name, value) -> addQueryParameter(name, value) }
+        }.build()
+        val builder = Request.Builder().url(url).header("Accept", "application/json")
         if (scope != null) builder.header("x-wf-profile-scope", scope)
         if (body == null) builder.get() else builder.post(body.toString().toRequestBody("application/json".toMediaType()))
         return suspendCancellableCoroutine { continuation ->
@@ -128,8 +150,12 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
         val text = execute(path, body, scope)
         return parse { JsonParser.parseString(text).asJsonObject }
     }
-    private suspend fun arrayResponse(path: String, scope: String): JsonArray {
-        val text = execute(path, scope = scope)
+    private suspend fun arrayResponse(
+        path: String,
+        scope: String,
+        query: List<Pair<String, String>>? = null,
+    ): JsonArray {
+        val text = execute(path, scope = scope, query = query)
         return parse { JsonParser.parseString(text).asJsonArray }
     }
     private inline fun <T> parse(block: () -> T): T = try { block() } catch (e: CancellationException) { throw e } catch (e: WealthfolioException) { throw e } catch (e: Exception) { throw WealthfolioException(WealthfolioException.Reason.PARSE, e) }
@@ -151,13 +177,7 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
         }
     }
     suspend fun accounts(password: String, profileId: String, profilePassword: String?): List<RemoteAccount> = withContext(Dispatchers.IO) {
-        login(password)
-        val body = JsonObject().apply { addProperty("profileId", profileId); if (!profilePassword.isNullOrEmpty()) addProperty("proof", profilePassword) }
-        val session = objectResponse("api/v1/profiles/unlock_profile", body)
-        val scope = parse {
-            if (session.required("profileId") != profileId) throw WealthfolioException(WealthfolioException.Reason.PROFILE_MISMATCH)
-            session.required("scopeId").also { require(it.isNotBlank()) }
-        }
+        val scope = unlockScope(password, profileId, profilePassword)
         val accounts = arrayResponse("api/v1/accounts", scope)
         val valuations = arrayResponse("api/v1/valuations/latest", scope)
         parse {
@@ -177,6 +197,46 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
                 RemoteAccount(id, a.required("name"), currency, type, amount,
                     label, if (usable && amount != null) v!!.required("calculatedAt") else null, status)
             }
+        }
+    }
+    /**
+     * Reads `GET /api/v1/valuations/history` once per account. `startDate` and `endDate` are
+     * inclusive; each row is that account's stored daily valuation in its own currency.
+     * [accountCurrencies] supplies the cached currency for an account with no rows.
+     */
+    suspend fun history(
+        password: String,
+        profileId: String,
+        profilePassword: String?,
+        accountCurrencies: Map<String, String>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
+        require(!endDate.isBefore(startDate)) { "Invalid valuation date range" }
+        require(accountCurrencies.isNotEmpty() && accountCurrencies.keys.all { it.isNotBlank() }) { "Missing account ids" }
+        val ids = accountCurrencies.keys.sorted()
+        val scope = unlockScope(password, profileId, profilePassword)
+        ids.map { accountId ->
+            val rows = arrayResponse(
+                "api/v1/valuations/history",
+                scope,
+                listOf(
+                    "accountId" to accountId,
+                    "startDate" to startDate.toString(),
+                    "endDate" to endDate.toString(),
+                ),
+            )
+            parse { RemoteHistoryParser.parse(accountId, accountCurrencies.getValue(accountId), rows) }
+        }
+    }
+
+    private suspend fun unlockScope(password: String, profileId: String, profilePassword: String?): String {
+        login(password)
+        val body = JsonObject().apply { addProperty("profileId", profileId); if (!profilePassword.isNullOrEmpty()) addProperty("proof", profilePassword) }
+        val session = objectResponse("api/v1/profiles/unlock_profile", body)
+        return parse {
+            if (session.required("profileId") != profileId) throw WealthfolioException(WealthfolioException.Reason.PROFILE_MISMATCH)
+            session.required("scopeId").also { require(it.isNotBlank()) }
         }
     }
     private suspend fun login(password: String) {

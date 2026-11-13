@@ -3,7 +3,9 @@ package com.cardfolio.app.wealthfolio
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cardfolio.app.AppLocale
 import com.cardfolio.app.AppStorage
+import com.cardfolio.app.R
 import com.cardfolio.app.WalletDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -45,7 +47,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob = viewModelScope.launch {
             try { repo.refresh(profileId); _refreshedProfile.value = profileId }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (isActive) _error.value = e.message ?: "连接失败" }
+            catch (e: Exception) { if (isActive) _error.value = errorText(e) }
             finally { _refreshing.value = false }
         }
     }
@@ -64,12 +66,18 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun consumeCreatedProfile() { _createdProfile.value = null }
     fun consumeAddedConnection() { _addedConnection.value = null }
     fun clearError() { _error.value = null }
+    private fun errorText(error: Throwable): String = when (error) {
+        is RemoteInputException -> AppLocale.text(getApplication(), error.messageRes)
+        is WealthfolioException -> AppLocale.text(getApplication(), error.reason.messageRes)
+        else -> error.message ?: AppLocale.text(getApplication(), R.string.remote_error_generic)
+    }
+
     private fun action(block: suspend () -> Unit) {
         if (_busy.value) return
         _busy.value = true; _error.value = null
         viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = e.message ?: "连接失败" }
+            catch (e: Exception) { _error.value = errorText(e) }
             finally { _busy.value = false }
         }
     }

@@ -2,6 +2,8 @@ package com.cardfolio.app.wealthfolio
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.cardfolio.app.R
+import com.cardfolio.app.wealthfolio.RemoteInputException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,8 +34,10 @@ fun McpAccounts.asAccountPage(): AccountPage<RemoteAccount> = AccountPage(accoun
 class WealthfolioMcpClient(url: String, private val profileId: String, private val token: String,
                           skipCertificateVerification: Boolean = false, allowHttpForTests: Boolean = false,
                           readTimeoutMillis: Long = 30_000) {
-    private val endpoint = (url.trim().toHttpUrlOrNull() ?: throw IllegalArgumentException("服务器地址无效")).let {
-        require((it.isHttps || (allowHttpForTests && it.host in setOf("127.0.0.1", "localhost"))) && it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null) { "请输入不含凭据的 HTTPS 地址" }
+    private val endpoint = (url.trim().toHttpUrlOrNull() ?: throw RemoteInputException(R.string.remote_error_server_url)).let {
+        if (!((it.isHttps || (allowHttpForTests && it.host in setOf("127.0.0.1", "localhost"))) && it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null)) {
+            throw RemoteInputException(R.string.remote_error_https)
+        }
         if (it.pathSegments.lastOrNull { s -> s.isNotEmpty() } == "mcp") it else it.newBuilder().addPathSegment("mcp").build()
     }
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(10, TimeUnit.SECONDS).readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS).apply {

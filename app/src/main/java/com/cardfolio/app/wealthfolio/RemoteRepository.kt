@@ -1,25 +1,36 @@
 package com.cardfolio.app.wealthfolio
 
+import com.cardfolio.app.AppLocale
 import com.cardfolio.app.AppStorage
-
+import com.cardfolio.app.R
+import androidx.annotation.StringRes
 import android.content.Context
 import androidx.room.withTransaction
 import com.cardfolio.app.Profile
 import com.cardfolio.app.WalletDatabase
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
+import com.cardfolio.app.finance.BindingConflict
+import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.toEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+
+class RemoteInputException(@StringRes val messageRes: Int) : IllegalArgumentException("Remote input error")
 
 class RemoteRepository(private val context: Context, private val db: WalletDatabase,
     private val readAccounts: suspend (String, String, String, Boolean) -> McpAccounts = { url, profile, token, skipTls ->
         WealthfolioMcpClient(url, profile, token, skipTls).accounts()
     }, private val readRestAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
         WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
+    }, private val readRestHistory: suspend (String, String, String, String?, Boolean, Map<String, String>, LocalDate, LocalDate) -> List<RemoteAccountHistory> = { url, profile, password, proof, skipTls, accounts, start, end ->
+        WealthfolioClient.create(url, skipTls).history(password, profile, proof, accounts, start, end)
     }, private val secrets: CredentialStore = AppStorage.secrets(context)) {
     private val dao = db.remoteDao()
     private fun restSecret(password: String, proof: String?) = JsonObject().apply {
@@ -40,9 +51,9 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         WealthfolioClient.create(url, skipTls).profiles(password)
     suspend fun create(name: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean): String = withContext(Dispatchers.IO) {
         val cleanName = name.trim()
-        require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { "请输入有效的卡包名称" }
-        require(runCatching { UUID.fromString(remoteProfileId.trim()) }.isSuccess) { "远程 Profile ID 无效" }
-        require(token.isNotBlank()) { "请输入只读令牌" }
+        require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { AppLocale.text(context, R.string.remote_error_invalid_name) }
+        require(runCatching { UUID.fromString(remoteProfileId.trim()) }.isSuccess) { AppLocale.text(context, R.string.remote_error_invalid_profile_id) }
+        require(token.isNotBlank()) { AppLocale.text(context, R.string.remote_error_token_required) }
         val result = readAccounts(url, remoteProfileId.trim(), token, skipTls)
         val localProfileId = UUID.randomUUID().toString(); val connectionId = UUID.randomUUID().toString()
         val connection = RemoteConnectionEntity(connectionId, localProfileId, url.trim(), remoteProfileId.trim(), skipTls, null, false)
@@ -67,9 +78,9 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
     }
     suspend fun createRest(name: String, url: String, remoteProfile: RemoteProfile, password: String, proof: String?, skipTls: Boolean): String = withContext(Dispatchers.IO) {
         val cleanName = name.trim()
-        require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { "请输入有效的卡包名称" }
-        require(password.isNotEmpty()) { "请输入服务器密码" }
-        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException("远程 Profile ID 无效") }
+        require(cleanName.isNotEmpty() && cleanName.length <= 60 && cleanName.none(Char::isISOControl)) { AppLocale.text(context, R.string.remote_error_invalid_name) }
+        require(password.isNotEmpty()) { AppLocale.text(context, R.string.remote_error_password_required) }
+        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException(AppLocale.text(context, R.string.remote_error_invalid_profile_id)) }
         val localId = UUID.randomUUID().toString(); val connectionId = UUID.randomUUID().toString()
         val connection = RemoteConnectionEntity(connectionId, localId, url.trim(), remoteId, skipTls, null, false, authMode = "REST", displayName = remoteProfile.name)
         val credential = restSecret(password, proof)
@@ -97,7 +108,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
     }
 
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.IO) {
-        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
         val connection = selected.connection
         val result = try {
             val token = secrets.load(connection.id) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
@@ -107,64 +118,123 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         } catch (e: Exception) {
             dao.recordFailure(connection.id, (e as? WealthfolioException)?.reason?.name ?: "ERROR", connection.syncedAt, selected.generation)
             val now = dao.selected(profileId)
-            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("Connection changed")
             throw e
         }
         val page = result.asAccountPage()
         if (!dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount)) {
-            throw CancellationException("连接已更改")
+            throw CancellationException("Connection changed")
         }
         result
     }
-    suspend fun reauthenticate(profileId: String, token: String) = withContext(Dispatchers.IO) {
-        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+    /**
+     * Loads REST valuation history for exactly the accounts currently bound to [entryId] on
+     * [connectionId]. If the selected connection or bindings change while the request is in
+     * flight, the result is discarded instead of being attached to the new context.
+     */
+    suspend fun history(
+        profileId: String,
+        entryId: String,
+        connectionId: String,
+        accountIds: List<String>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
+        val requested = accountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        require(requested.isNotEmpty()) { AppLocale.text(context, R.string.remote_error_unbound) }
+        require(!endDate.isBefore(startDate)) { AppLocale.text(context, R.string.remote_error_history_range) }
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
+        if (selected.connection.id != connectionId) throw CancellationException("Connection changed")
+        val bound = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.distinct().sorted()
+        if (bound != requested) throw CancellationException("Bindings changed")
         val connection = selected.connection
-        require(token.isNotBlank()) { "请输入令牌" }
-        require(connection.authMode == "MCP") { "该连接使用 REST 密码" }
+        require(connection.authMode == "REST") { AppLocale.text(context, R.string.remote_error_history_unsupported) }
+        val cached = dao.accounts(connection.id).associateBy { it.accountId }
+        val currencies = requested.associateWith { accountId ->
+            cached[accountId]?.currency ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_remote_account_missing))
+        }
+        val secret = try {
+            JsonParser.parseString(secrets.load(connection.id) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)).asJsonObject
+        } catch (e: WealthfolioException) {
+            throw e
+        } catch (_: Exception) {
+            throw WealthfolioException(WealthfolioException.Reason.AUTH)
+        }
+        val password = secret.get("password")?.takeUnless { it.isJsonNull }?.asString
+            ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
+        val proof = secret.get("proof")?.takeUnless { it.isJsonNull }?.asString
+        val result = readRestHistory(
+            connection.url,
+            connection.remoteProfileId,
+            password,
+            proof,
+            connection.skipTls,
+            currencies,
+            startDate,
+            endDate,
+        )
+        val now = dao.selected(profileId)
+        if (now?.connection?.id != connectionId || now.generation != selected.generation) {
+            throw CancellationException("Connection changed")
+        }
+        val after = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.distinct().sorted()
+        if (after != requested) throw CancellationException("Bindings changed")
+        val returned = result.map { it.accountId }
+        require(returned.size == requested.size && returned.toSet() == requested.toSet()) {
+            AppLocale.text(context, R.string.remote_error_history_mismatch)
+        }
+        result.sortedBy { it.accountId }
+    }
+
+    suspend fun reauthenticate(profileId: String, token: String) = withContext(Dispatchers.IO) {
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
+        val connection = selected.connection
+        require(token.isNotBlank()) { AppLocale.text(context, R.string.remote_error_token_required_short) }
+        require(connection.authMode == "MCP") { AppLocale.text(context, R.string.remote_error_rest_required) }
         val result = read(connection, token)
         db.withTransaction {
             val now = dao.selected(profileId)
-            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("Connection changed")
             secrets.save(connection.id, token)
             val page = result.asAccountPage()
             dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount)
         }
     }
     suspend fun reauthenticateRest(profileId: String, password: String, proof: String?) = withContext(Dispatchers.IO) {
-        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
         val connection = selected.connection
-        require(connection.authMode == "REST" && password.isNotBlank()) { "请输入服务器密码" }
+        require(connection.authMode == "REST" && password.isNotBlank()) { AppLocale.text(context, R.string.remote_error_password_required) }
         val credential = restSecret(password, proof)
         val result = read(connection, credential)
         db.withTransaction {
             val now = dao.selected(profileId)
-            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+            if (now?.connection?.id != connection.id || now.generation != selected.generation) throw CancellationException("Connection changed")
             secrets.save(connection.id, credential)
             val page = result.asAccountPage()
             check(dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount))
         }
     }
     suspend fun select(profileId: String, connectionId: String) = db.withTransaction {
-        require(dao.selectConnection(profileId, connectionId)) { "远程 Profile 不属于当前卡包" }
+        require(dao.selectConnection(profileId, connectionId)) { AppLocale.text(context, R.string.remote_error_profile_not_in_wallet) }
     }
     suspend fun deleteConnection(profileId: String, connectionId: String) = withContext(Dispatchers.IO) {
         db.withTransaction {
-            require(dao.connectionById(profileId, connectionId) != null) { "连接不存在" }
+            require(dao.connectionById(profileId, connectionId) != null) { AppLocale.text(context, R.string.remote_error_connection_missing) }
             val remaining = dao.listConnectionIds(profileId).filter { it != connectionId }
-            require(remaining.isNotEmpty()) { "最后一个连接可通过删除卡包移除" }
+            require(remaining.isNotEmpty()) { AppLocale.text(context, R.string.remote_error_last_connection) }
             if (dao.connection(profileId)?.id == connectionId) check(dao.selectConnection(profileId, remaining.first()))
             dao.deleteConnection(connectionId)
         }
         try { secrets.delete(connectionId) }
         catch (failure: CancellationException) { throw failure }
-        catch (failure: Exception) { throw IllegalStateException("连接已删除，但本地凭据清理失败", failure) }
+        catch (failure: Exception) { throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_deleted_cleanup), failure) }
     }
     suspend fun addRemoteProfile(profileId: String, url: String, remoteProfileId: String, token: String, skipTls: Boolean) = withContext(Dispatchers.IO) {
-        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
         val origin = selected.connection
         val serverUrl = url.trim()
-        val remoteId = runCatching { UUID.fromString(remoteProfileId.trim()).toString() }.getOrElse { throw IllegalArgumentException("远程 Profile ID 无效") }
-        require(token.isNotBlank()) { "请输入只读令牌" }
+        val remoteId = runCatching { UUID.fromString(remoteProfileId.trim()).toString() }.getOrElse { throw IllegalArgumentException(AppLocale.text(context, R.string.remote_error_invalid_profile_id)) }
+        require(token.isNotBlank()) { AppLocale.text(context, R.string.remote_error_token_required) }
         val result = readAccounts(serverUrl, remoteId, token, skipTls)
         val id = UUID.randomUUID().toString()
         val connection = RemoteConnectionEntity(id, profileId, serverUrl, remoteId, skipTls, null, false)
@@ -172,9 +242,9 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         try {
             db.withTransaction {
                 val now = dao.selected(profileId)
-                if (now?.connection?.id != origin.id || now.generation != selected.generation) throw CancellationException("连接已更改")
+                if (now?.connection?.id != origin.id || now.generation != selected.generation) throw CancellationException("Connection changed")
                 val ids = dao.listConnectionIds(profileId)
-                require(ids.none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "MCP" } == true }) { "该远程 Profile 已添加" }
+                require(ids.none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "MCP" } == true }) { AppLocale.text(context, R.string.remote_error_profile_exists) }
                 dao.insertConnection(connection)
                 check(dao.selectConnection(profileId, id))
                 val page = result.asAccountPage()
@@ -187,10 +257,10 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         id
     }
     suspend fun addRestProfile(profileId: String, url: String, remoteProfile: RemoteProfile, password: String, proof: String?, skipTls: Boolean): String = withContext(Dispatchers.IO) {
-        val selected = dao.selected(profileId) ?: throw IllegalStateException("连接不存在")
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
         val serverUrl = url.trim()
-        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException("远程 Profile ID 无效") }
-        require(password.isNotEmpty()) { "请输入服务器密码" }
+        val remoteId = runCatching { UUID.fromString(remoteProfile.id).toString() }.getOrElse { throw IllegalArgumentException(AppLocale.text(context, R.string.remote_error_invalid_profile_id)) }
+        require(password.isNotEmpty()) { AppLocale.text(context, R.string.remote_error_password_required) }
         val id = UUID.randomUUID().toString()
         val connection = RemoteConnectionEntity(id, profileId, serverUrl, remoteId, skipTls, null, false, authMode = "REST", displayName = remoteProfile.name)
         val credential = restSecret(password, proof)
@@ -199,8 +269,12 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         try {
             db.withTransaction {
                 val now = dao.selected(profileId)
-                if (now?.connection?.id != selected.connection.id || now.generation != selected.generation) throw CancellationException("连接已更改")
-                require(dao.listConnectionIds(profileId).none { existing -> dao.connectionById(profileId, existing)?.let { it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "REST" } == true }) { "该 REST Profile 已添加" }
+                if (now?.connection?.id != selected.connection.id || now.generation != selected.generation) throw CancellationException("Connection changed")
+                require(dao.listConnectionIds(profileId).none { existing ->
+                    dao.connectionById(profileId, existing)?.let {
+                        it.url == serverUrl && it.remoteProfileId == remoteId && it.authMode == "REST"
+                    } == true
+                }) { AppLocale.text(context, R.string.remote_error_rest_profile_exists) }
                 dao.insertConnection(connection)
                 check(dao.selectConnection(profileId, id))
                 val page = result.asAccountPage()
@@ -217,15 +291,22 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         entryId: String,
         accountIds: Set<String>,
         displayCurrency: String?,
-        expectedConnectionId: String? = null
+        expectedConnectionId: String? = null,
+        confirmedConflicts: Set<AccountIdentity> = emptySet(),
     ) = db.withTransaction {
-        val connection = dao.connection(profileId) ?: throw IllegalStateException("连接不存在")
-        require(expectedConnectionId == null || expectedConnectionId == connection.id) { "远程 Profile 已更改，请重新选择账户" }
-        require(db.financeDao().entryMembership(profileId, entryId) != 0) { "卡片不属于当前卡包" }
+        val connection = dao.connection(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
+        require(expectedConnectionId == null || expectedConnectionId == connection.id) { AppLocale.text(context, R.string.remote_error_profile_changed) }
+        require(db.financeDao().entryMembership(profileId, entryId) != 0) { AppLocale.text(context, R.string.remote_error_entry_not_in_wallet) }
         val selected = accountIds.toSortedSet()
         val existing = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.toSet()
         selected.forEach { accountId ->
-            require(accountId in existing || dao.hasAccount(connection.id, accountId) != 0) { "远程账户不存在" }
+            require(accountId in existing || dao.hasAccount(connection.id, accountId) != 0) { AppLocale.text(context, R.string.remote_error_remote_account_missing) }
+        }
+        // Conflicts are scoped to this connection: the same remote account id in another
+        // connection is a different account and must not block this binding.
+        val conflicts = conflicts(profileId, connection.id, entryId, selected - existing)
+        if (conflicts.isNotEmpty() && conflicts.map { it.identity }.toSet() != confirmedConflicts) {
+            throw DuplicateBindingException(conflicts)
         }
         dao.deleteBindingsForEntry(profileId, entryId, connection.id)
         if (selected.isNotEmpty()) {
@@ -234,10 +315,36 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         db.walletDao().setDisplayCurrency(profileId, entryId, displayCurrency)
     }
 
-    suspend fun bind(profileId: String, entryId: String, accountId: String?, expectedConnectionId: String? = null) {
+    suspend fun bind(
+        profileId: String,
+        entryId: String,
+        accountId: String?,
+        expectedConnectionId: String? = null,
+        confirmedConflicts: Set<AccountIdentity> = emptySet(),
+    ) {
         val currency = db.walletDao().displayCurrency(profileId, entryId)
-        setBindings(profileId, entryId, accountId?.let(::setOf).orEmpty(), currency, expectedConnectionId)
+        setBindings(profileId, entryId, accountId?.let(::setOf).orEmpty(), currency, expectedConnectionId, confirmedConflicts)
     }
+    private suspend fun conflicts(
+        profileId: String,
+        connectionId: String,
+        entryId: String,
+        newAccountIds: Set<String>,
+    ): List<BindingConflict> {
+        if (newAccountIds.isEmpty()) return emptyList()
+        return dao.conflictingBindings(profileId, connectionId, entryId)
+            .filter { it.accountId in newAccountIds }
+            .groupBy { it.accountId }
+            .map { (accountId, rows) ->
+                BindingConflict(
+                    identity = AccountIdentity(AccountSource.REMOTE, profileId, connectionId, accountId),
+                    accountName = rows.firstNotNullOfOrNull { it.accountName?.takeIf(String::isNotBlank) }.orEmpty(),
+                    cardNames = rows.map { it.cardName }.filter { it.isNotBlank() }.distinct(),
+                )
+            }
+            .sortedBy { it.identity.accountId }
+    }
+
     private fun McpAccounts.entities(connectionId: String) = accounts.map {
         RemoteAccountEntity(connectionId, it.id, it.name, it.currency, it.type, it.value?.toPlainString(), it.valueType, it.updatedAt)
     }

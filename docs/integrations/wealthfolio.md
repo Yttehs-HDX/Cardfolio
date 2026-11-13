@@ -8,6 +8,8 @@
 - `POST /api/v1/profiles/get_profile_state` 返回 `profiles`；`POST /api/v1/profiles/unlock_profile` 接受 `profileId` 和可选 `proof`，返回 `scopeId`。后续请求使用 `x-wf-profile-scope`。不同 Profile 的会话不得共用 cookie/scope。[Profile 实现](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/apps/server/src/profiles.rs)
 - `GET /api/v1/accounts` 提供 `id`、`name`、`accountType` 和 `currency`，但没有余额。[账户接口](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/apps/server/src/api/accounts.rs)
 - `GET /api/v1/valuations/latest` 的账户估值包含 `accountId`、`accountCurrency`、`cashBalance`、`investmentMarketValue`、`totalValue`、`valueStatus` 和 `calculatedAt`。只在状态为 `COMPLETE` 且币种一致时读取；其他状态和没有估值的账户显示不可用。信用卡不在该接口支持的持仓范围，不能用零代替负债。[路由](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/apps/server/src/api/holdings/mod.rs)、[模型](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/crates/core/src/portfolio/valuation/valuation_model.rs)
+- `GET /api/v1/valuations/history?accountId=…&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` 返回该账户的每日 `DailyAccountValuation` 数组。`startDate` 和 `endDate` 都是闭区间；日期来自服务端用户时区的 `valuationDate`。`totalValue` 是账户币种 `accountCurrency` 下的总估值（现金加投资市值），不是交易流水，也不是基础币种收益。`valueStatus` 可能是 `COMPLETE`、`PARTIAL_UNPRICED` 或 `UNAVAILABLE`；`calculatedAt` 是该日估值在服务端的计算时间。[存储查询](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/crates/storage-sqlite/src/portfolio/valuation/repository.rs)、[处理路由](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/apps/server/src/api/holdings/handlers.rs)
+- MCP 的 `get_valuation_history` 虽然支持 `accountId`，但只返回 Profile 基础币种的 `f64` 金额，并丢弃 `valueStatus`、账户原币和 `calculatedAt`。因此它不能作为账户原币历史余额，也不能判断某日估值是否完整；Cardfolio 不调用该工具生成曲线。[工具源码](https://github.com/wealthfolio/wealthfolio/blob/v3.12.0/crates/agent-tools/src/tools/valuation.rs)
 
 ## MCP
 
@@ -60,6 +62,17 @@ REST 接入的模拟器构建通过 73 项单元测试和 70 项仪器测试，�
 
 账户页将本次会话的成功刷新与之前保存的缓存区分开，并分别显示认证失败和其他刷新失败。卡面标注缓存及账户最后读取时间。REST 投资市值取服务端最近完整估值的 `investmentMarketValue`，不含现金；估值计算时间与 Cardfolio 读取时间分开展示。MCP 投资账户仅展示原币现金头寸，信用卡欠款显示暂不支持。MCP 不返回 Profile 身份回显，客户端提示用户核对 ID。
 
+## 卡片背面历史余额
+
+- 只在卡片翻转后请求，默认「近 1 年」，可切换 1 月/3 月/1 年。请求按当前连接、卡片绑定的账户集合和闭区间日期缓存；同一次 ViewModel 生命周期内重复翻面不重新请求，界面显示本次读取时间。
+- 只读取实际绑定的 Wealthfolio REST 账户。Manual Profile 明确显示暂不支持；远程 Profile 中没有远程绑定的卡片也显示未绑定并说明 Manual 不支持；MCP 连接显示不支持原币历史余额。
+- 信用卡账户不读取历史曲线：上游持仓估值不包含信用卡负债，混合绑定信用卡时整张卡显示不可用，不用零补齐。未知账户类型同样拒绝。
+- 同币种多账户只在所有账户都有 `COMPLETE` 估值的共同日期相加，缺失日期不补零；跨币种按币种分开展示，不做历史汇率折算。界面会说明「共同日期合计」和跳过的不完整日期数量。
+- 单账户只绘制 `COMPLETE` 日期；`PARTIAL_UNPRICED`/`UNAVAILABLE` 和缺失日期不插值、不写零。曲线上的触点数值来自对应日期的 `totalValue`（现金加投资市值），不是收益率或交易额；界面标注「每日总估值（含现金）」，避免与卡面只显示投资市值的口径混淆。
+- 请求失败显示可重试错误；切换卡片、连接或绑定会清除旧曲线，迟到响应按代次丢弃。没有持久化历史缓存，离线时不会把旧曲线当成当前结果。
+- 全局「隐藏余额」开启时，背面只显示已隐藏提示，不发起历史请求，也不显示日期触点的金额；关闭后再读取。
+- 读取始终使用当前选择连接的隔离会话；只发送 `GET /api/v1/valuations/history`，不写远程数据。
+
 ## 客户端无法修复的上游限制
 
 以下限制来自 Wealthfolio 3.12.0 的接口或服务端契约，Cardfolio 只能明确显示不可用，不能用猜测值补齐：
@@ -70,3 +83,5 @@ REST 接入的模拟器构建通过 73 项单元测试和 70 项仪器测试，�
 - **REST 响应 2 MB 上限**：这是客户端的解析内存上限，不是服务器限制；提高上限需要为超大响应设计流式解析和新的验收夹具。
 - **MCP Profile 枚举与身份回显**：服务端不提供列表工具，也不回显 Profile ID；界面要求用户手填并核对。
 - **远程只读凭据**：REST 密码会话具有普通权限，客户端只调用读取接口，但服务端并不强制只读。
+- **MCP 历史余额**：`get_valuation_history` 只返回基础币种 `f64`，没有 `valueStatus` 和账户原币；客户端不把它当作原币历史余额。
+- **信用卡历史余额**：历史估值接口不支持信用卡持仓，负债不能从零或当前欠款反推。

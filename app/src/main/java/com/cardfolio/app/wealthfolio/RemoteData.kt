@@ -19,6 +19,13 @@ data class RemoteAccountEntity(val connectionId: String, val accountId: String, 
 @Entity(tableName = "remote_bindings", primaryKeys = ["profileId", "entryId", "connectionId", "accountId"], foreignKeys = [ForeignKey(entity = ProfileEntry::class, parentColumns = ["profileId", "entryId"], childColumns = ["profileId", "entryId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = RemoteConnectionEntity::class, parentColumns = ["profileId", "id"], childColumns = ["profileId", "connectionId"], onDelete = ForeignKey.CASCADE)], indices = [Index("connectionId"), Index(value = ["profileId", "connectionId"])])
 data class RemoteBindingEntity(val profileId: String, val entryId: String, val connectionId: String, val accountId: String)
 
+data class RemoteBoundCardWarning(
+    val accountId: String,
+    val accountName: String?,
+    val entryId: String,
+    val cardName: String,
+)
+
 @Dao
 abstract class RemoteDao {
     @Query("SELECT c.* FROM remote_connections c JOIN remote_selection s ON s.connectionId = c.id AND s.profileId = c.profileId WHERE s.profileId = :profileId") abstract fun observeConnection(profileId: String): Flow<RemoteConnectionEntity?>
@@ -46,6 +53,7 @@ abstract class RemoteDao {
     @Query("UPDATE remote_connections SET lastFailure = :failure WHERE id = :id AND syncedAt IS :expectedSync AND EXISTS (SELECT 1 FROM remote_selection s WHERE s.profileId = remote_connections.profileId AND s.connectionId = remote_connections.id AND (:expectedGeneration IS NULL OR s.generation = :expectedGeneration))") abstract suspend fun recordFailure(id: String, failure: String, expectedSync: Long?, expectedGeneration: Long? = null)
     @Query("DELETE FROM remote_connections WHERE id = :id") abstract suspend fun deleteConnection(id: String)
     @Query("SELECT * FROM remote_accounts WHERE connectionId = :connectionId ORDER BY name, accountId") abstract fun observeAccounts(connectionId: String): Flow<List<RemoteAccountEntity>>
+    @Query("SELECT * FROM remote_accounts WHERE connectionId = :connectionId ORDER BY name, accountId") abstract suspend fun accounts(connectionId: String): List<RemoteAccountEntity>
     @Query("SELECT COUNT(*) FROM remote_accounts WHERE connectionId = :connectionId AND accountId = :accountId") abstract suspend fun hasAccount(connectionId: String, accountId: String): Int
     @Query("DELETE FROM remote_accounts WHERE connectionId = :connectionId") abstract suspend fun clearAccounts(connectionId: String)
     @Query("UPDATE remote_accounts SET stale = 1 WHERE connectionId = :connectionId") abstract suspend fun markAccountsStale(connectionId: String)
@@ -54,6 +62,14 @@ abstract class RemoteDao {
     @Query("SELECT b.* FROM remote_bindings b JOIN remote_selection s ON s.profileId = b.profileId AND s.connectionId = b.connectionId WHERE b.profileId = :profileId AND b.entryId = :entryId ORDER BY b.accountId LIMIT 1") abstract fun observeBinding(profileId: String, entryId: String): Flow<RemoteBindingEntity?>
     @Query("SELECT b.* FROM remote_bindings b JOIN remote_selection s ON s.profileId = b.profileId AND s.connectionId = b.connectionId WHERE b.profileId = :profileId AND b.entryId = :entryId ORDER BY b.accountId") abstract fun observeBindingsForEntry(profileId: String, entryId: String): Flow<List<RemoteBindingEntity>>
     @Query("SELECT b.* FROM remote_bindings b JOIN remote_selection s ON s.profileId = b.profileId AND s.connectionId = b.connectionId WHERE b.profileId = :profileId AND b.entryId = :entryId ORDER BY b.accountId") abstract suspend fun bindingsForEntry(profileId: String, entryId: String): List<RemoteBindingEntity>
+    @Query(
+        "SELECT b.accountId AS accountId, a.name AS accountName, b.entryId AS entryId, e.name AS cardName " +
+            "FROM remote_bindings b " +
+            "LEFT JOIN remote_accounts a ON a.connectionId = b.connectionId AND a.accountId = b.accountId " +
+            "JOIN entries e ON e.id = b.entryId " +
+            "WHERE b.profileId = :profileId AND b.connectionId = :connectionId AND b.entryId != :entryId " +
+            "ORDER BY b.accountId, e.name, e.id"
+    ) abstract suspend fun conflictingBindings(profileId: String, connectionId: String, entryId: String): List<RemoteBoundCardWarning>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putBinding(binding: RemoteBindingEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putBindings(bindings: List<RemoteBindingEntity>)
     @Query("DELETE FROM remote_bindings WHERE profileId = :profileId AND entryId = :entryId AND connectionId = :connectionId") abstract suspend fun deleteBindingsForEntry(profileId: String, entryId: String, connectionId: String)

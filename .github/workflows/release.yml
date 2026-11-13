@@ -61,7 +61,7 @@ jobs:
           echo "VERSION_CODE=$version_code" >> "$GITHUB_ENV"
           echo "Building $version ($version_code)"
 
-      - name: Configure release signing
+      - name: Decode and validate release keystore
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -76,15 +76,25 @@ jobs:
               exit 1
             fi
           done
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.jks
-          cat > keystore.properties <<EOF
-          storeFile=release.jks
-          storePassword=$STORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          EOF
+          if ! printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.jks; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          if [[ ! -s release.jks ]]; then
+            echo "::error::Decoded release.jks is empty."
+            exit 1
+          fi
+          if ! keytool -list -keystore release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
+            echo "::error::RELEASE_STORE_PASSWORD or RELEASE_KEY_ALIAS does not match the decoded keystore."
+            exit 1
+          fi
 
       - name: Build release APKs
+        env:
+          CARDFOLIO_RELEASE_STORE_FILE: ${{ github.workspace }}/release.jks
+          CARDFOLIO_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          CARDFOLIO_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          CARDFOLIO_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon --stacktrace \
             -PcardfolioAbiSplits=true \

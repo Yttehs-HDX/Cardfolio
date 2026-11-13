@@ -64,7 +64,11 @@ class FxRateRepository internal constructor(
             runCatching { saveCache(fresh) }
             return@withLock fresh
         }
-        val stale = current?.copy(stale = true)
+        val stale = current?.let { snapshot ->
+            // A failed refresh must not invalidate a snapshot that is still within its cache
+            // window; keep using it and try again on the regular cadence.
+            if (now - snapshot.fetchedAt >= FRESH_MILLIS) snapshot.copy(stale = true) else snapshot
+        }
         if (stale != null) mutableRates.value = stale
         stale
     }

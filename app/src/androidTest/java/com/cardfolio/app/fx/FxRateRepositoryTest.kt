@@ -140,4 +140,28 @@ class FxRateRepositoryTest {
             file.delete()
         }
     }
+
+    @Test fun failedForcedRefreshKeepsAYoungCacheUsable() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "fx-${UUID.randomUUID()}.preferences_pb")
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { file }
+        var now = 1_000L
+        try {
+            val writer = Source()
+            FxRateRepository(settings, writer) { now }.refreshIfNeeded()
+            assertEquals(1, writer.calls)
+
+            now += 6L * 60 * 60 * 1000
+            val offline = Source(failure = true)
+            val repository = FxRateRepository(settings, offline) { now }
+            val snapshot = repository.refreshIfNeeded(force = true)
+            assertNotNull(snapshot)
+            assertFalse(snapshot!!.stale)
+            assertEquals(BigDecimal("7.5"), repository.rates.value?.perEur?.get("CNY"))
+            assertEquals(1, offline.calls)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
 }

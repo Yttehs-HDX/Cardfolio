@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- British spellings only; every other key falls back to the English base. -->
+    <string name="state_current_color">Current colour</string>
+    <string name="settings_color_scheme">Colour scheme</string>
+    <string name="color_dynamic_description">Dynamic colour on Android 12 and later</string>
+    <string name="editor_align_center">Centre</string>
+    <string name="editor_text_color">Text colour</string>
+</resources>

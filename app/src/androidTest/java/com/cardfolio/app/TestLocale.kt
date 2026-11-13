@@ -13,7 +13,7 @@ import android.os.LocaleList
 internal object TestLocale {
     fun forceChinese(context: Context) {
         context.getSharedPreferences("language", Context.MODE_PRIVATE).edit()
-            .putString("app_language", AppLanguage.SIMPLIFIED_CHINESE.storageValue)
+            .putString("app_language", AppLanguage.CHINESE_CN.storageValue)
             .commit()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.getSystemService(LocaleManager::class.java)

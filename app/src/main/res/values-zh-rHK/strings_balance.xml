@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">部分戶口無法取得：%1$s</string>
+    <string name="balance_converted">已按匯率換算</string>
+    <string name="balance_missing_rate_original">缺少匯率，顯示原本貨幣</string>
+    <string name="balance_per_currency">按貨幣顯示</string>
+    <string name="balance_missing_rate_per_currency">匯率無法取得，按貨幣顯示</string>
+    <string name="balance_multi_currency_missing_rate">多種貨幣（缺少匯率）</string>
+    <string name="balance_multi_currency">多種貨幣</string>
+    <string name="balance_missing_rate">缺少匯率</string>
+    <string name="balance_rate_loading">正在取得匯率</string>
+    <string name="balance_no_balance">無餘額</string>
+    <string name="balance_partial_unavailable_total">部分戶口無法取得</string>
+    <string name="balance_rate_unavailable">匯率無法取得</string>
+    <string name="balance_cache_incomplete">快取可能不完整</string>
+    <string name="balance_original_currency">原本貨幣 %1$s</string>
+    <string name="balance_valuation_unavailable">無法估值</string>
+    <string name="remote_value_cash">現金餘額</string>
+    <string name="remote_value_cash_original">原本貨幣現金餘額</string>
+    <string name="remote_value_securities">市值（不含現金）</string>
+    <string name="remote_value_market">市值</string>
+    <string name="remote_value_securities_unsupported">尚未支援市值</string>
+    <string name="remote_value_credit">現時欠款金額</string>
+    <string name="remote_value_credit_unsupported">尚未支援現時欠款金額</string>
+</resources>

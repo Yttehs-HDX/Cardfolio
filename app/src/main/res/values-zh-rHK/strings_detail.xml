@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">卡片詳情</string>
+    <string name="detail_back">返回卡包</string>
+    <string name="detail_bind_account">綁定戶口</string>
+    <string name="detail_manage_balance">餘額管理</string>
+    <string name="detail_include_in_total">計入總額</string>
+    <string name="detail_remove_from_profile">從卡包移除</string>
+    <string name="detail_unavailable">此卡片暫不可用，或已從卡包移除。</string>
+    <string name="detail_flip">翻轉卡面</string>
+    <string name="detail_info_title">卡片資訊</string>
+    <string name="detail_info_subtitle">餘額、名稱、類型與卡片屬性</string>
+    <string name="detail_no_description">無描述</string>
+    <string name="detail_currency_balances">貨幣餘額</string>
+    <string name="detail_no_currency_balances">尚無可顯示的貨幣餘額</string>
+    <string name="detail_converted_currency">換算顯示貨幣</string>
+    <string name="detail_type">類型</string>
+    <string name="detail_provider">提供方</string>
+    <string name="detail_spend_currencies">消費貨幣</string>
+    <string name="detail_card_type">卡片類型</string>
+    <string name="detail_network">卡組織</string>
+    <string name="detail_tier">卡片等級</string>
+    <string name="card_preset_label">卡片</string>
+</resources>

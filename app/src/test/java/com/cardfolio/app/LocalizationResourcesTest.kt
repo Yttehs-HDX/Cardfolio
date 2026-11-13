@@ -9,19 +9,23 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
 /**
- * Guards resource completeness without needing an Android runtime. Every shipped locale must
- * expose the same keys as the English base and the same format placeholders; the base folder stays
- * English apart from the language autonyms shown in the picker.
+ * Guards resource completeness without needing an Android runtime. Every full locale must expose
+ * the same keys as the English base and the same format placeholders. Regional overlays (en-GB,
+ * en-AU) may contain only the keys that differ, because Android falls back to the English base.
  */
 class LocalizationResourcesTest {
     private fun folderFor(tag: String): String = when (tag) {
-        "en" -> "values"
-        "zh-CN" -> "values-zh"
-        "zh-Hant" -> "values-b+zh+Hant"
+        "en-US" -> "values"
+        "en-GB" -> "values-en-rGB"
+        "en-AU" -> "values-en-rAU"
+        "zh-CN", "zh-SG" -> "values-zh"
+        "zh-TW" -> "values-zh-rTW"
+        "zh-HK" -> "values-zh-rHK"
         else -> "values-$tag"
     }
 
     private val localeFolders = AppLanguage.entries.mapNotNull { it.languageTag }.map(::folderFor).distinct()
+    private val overlayFolders = setOf("values-en-rGB", "values-en-rAU")
 
     private fun resourceDir(name: String): File {
         val direct = File("src/main/res/$name")
@@ -66,7 +70,12 @@ class LocalizationResourcesTest {
         localeFolders.filter { it != "values" }.forEach { folder ->
             assertTrue("Missing resource folder for $folder", resourceDir(folder).isDirectory)
             val localized = readFolder(folder)
-            assertEquals("Keys differ for $folder", english.keys.sorted(), localized.keys.sorted())
+            if (folder in overlayFolders) {
+                assertTrue("$folder must override at least one key", localized.isNotEmpty())
+                assertTrue("$folder contains keys absent from base", english.keys.containsAll(localized.keys))
+            } else {
+                assertEquals("Keys differ for $folder", english.keys.sorted(), localized.keys.sorted())
+            }
         }
     }
 
@@ -74,11 +83,13 @@ class LocalizationResourcesTest {
         val english = readFolder("values")
         localeFolders.filter { it != "values" }.forEach { folder ->
             val localized = readFolder(folder)
-            english.forEach { (key, element) ->
+            localized.forEach { (key, element) ->
+                val base = english[key]
+                assertTrue("Unknown key $key in $folder", base != null)
                 assertEquals(
                     "Placeholders differ for $key in $folder",
+                    placeholders(base!!),
                     placeholders(element),
-                    placeholders(localized.getValue(key)),
                 )
             }
         }
@@ -93,11 +104,25 @@ class LocalizationResourcesTest {
             }
         }
         // Chinese, Japanese and Korean use a single plural form.
-        listOf("values-zh", "values-b+zh+Hant", "values-ja", "values-ko").forEach { folder ->
+        listOf("values-zh", "values-zh-rTW", "values-zh-rHK", "values-ja", "values-ko").forEach { folder ->
             val localized = readFolder(folder)
             english.filterValues { it.tagName == "plurals" }.keys.forEach { key ->
                 assertEquals("$key must only use other in $folder", setOf("other"), quantities(localized.getValue(key)))
             }
+        }
+    }
+
+    @Test fun englishVariantsUseBritishSpellings() {
+        listOf("values-en-rGB", "values-en-rAU").forEach { folder ->
+            val localized = readFolder(folder)
+            assertEquals("Colour scheme", localized.getValue("settings_color_scheme").textContent)
+            assertEquals("Current colour", localized.getValue("state_current_color").textContent)
+            assertEquals("Text colour", localized.getValue("editor_text_color").textContent)
+            assertEquals("Centre", localized.getValue("editor_align_center").textContent)
+            assertEquals(
+                "Dynamic colour on Android 12 and later",
+                localized.getValue("color_dynamic_description").textContent,
+            )
         }
     }
 

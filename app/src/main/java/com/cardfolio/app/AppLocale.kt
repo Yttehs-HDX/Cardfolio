@@ -20,9 +20,13 @@ import java.util.Locale
  */
 enum class AppLanguage(val storageValue: String, val languageTag: String?, @StringRes val labelRes: Int) {
     SYSTEM("system", null, R.string.language_system),
-    ENGLISH("en", "en", R.string.language_english),
-    SIMPLIFIED_CHINESE("zh-CN", "zh-CN", R.string.language_chinese),
-    TRADITIONAL_CHINESE("zh-Hant", "zh-Hant", R.string.language_traditional_chinese),
+    ENGLISH_US("en-US", "en-US", R.string.language_english_us),
+    ENGLISH_UK("en-GB", "en-GB", R.string.language_english_uk),
+    ENGLISH_AUSTRALIA("en-AU", "en-AU", R.string.language_english_australia),
+    CHINESE_CN("zh-CN", "zh-CN", R.string.language_chinese_cn),
+    CHINESE_SG("zh-SG", "zh-SG", R.string.language_chinese_sg),
+    TRADITIONAL_CHINESE_TAIWAN("zh-TW", "zh-TW", R.string.language_traditional_chinese_taiwan),
+    TRADITIONAL_CHINESE_HONG_KONG("zh-HK", "zh-HK", R.string.language_traditional_chinese_hong_kong),
     JAPANESE("ja", "ja", R.string.language_japanese),
     KOREAN("ko", "ko", R.string.language_korean),
     SPANISH("es", "es", R.string.language_spanish),
@@ -31,14 +35,30 @@ enum class AppLanguage(val storageValue: String, val languageTag: String?, @Stri
 
     companion object {
         fun fromStorage(value: String?): AppLanguage =
-            entries.firstOrNull { it.storageValue == value } ?: SYSTEM
+            entries.firstOrNull { it.storageValue == value } ?: when (value) {
+                // Preferences written before regional variants existed.
+                "en" -> ENGLISH_US
+                "zh-Hant" -> TRADITIONAL_CHINESE_TAIWAN
+                else -> SYSTEM
+            }
 
         fun fromTag(tag: String?): AppLanguage {
             if (tag.isNullOrBlank()) return SYSTEM
             val locale = Locale.forLanguageTag(tag)
+            val country = locale.country.uppercase(Locale.ROOT)
+            val traditional = locale.isTraditionalChinese()
             return when (locale.language.lowercase(Locale.ROOT)) {
-                "en" -> ENGLISH
-                "zh" -> if (locale.isTraditionalChinese()) TRADITIONAL_CHINESE else SIMPLIFIED_CHINESE
+                "en" -> when (country) {
+                    "GB", "UK" -> ENGLISH_UK
+                    "AU" -> ENGLISH_AUSTRALIA
+                    else -> ENGLISH_US
+                }
+                "zh" -> when {
+                    country == "HK" || country == "MO" -> TRADITIONAL_CHINESE_HONG_KONG
+                    traditional -> TRADITIONAL_CHINESE_TAIWAN
+                    country == "SG" -> CHINESE_SG
+                    else -> CHINESE_CN
+                }
                 "ja" -> JAPANESE
                 "ko" -> KOREAN
                 "es" -> SPANISH

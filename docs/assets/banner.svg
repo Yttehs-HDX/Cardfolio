@@ -40,7 +40,6 @@
 
   <text x="196" y="146" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', sans-serif" font-size="62" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF">Cardfolio</text>
   <text x="200" y="186" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0.4" fill="#D9C39A">Your cards. Your data. Your device.</text>
-  <text x="200" y="224" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', 'PingFang SC', sans-serif" font-size="20" fill="#AEBED6">离线优先的私人卡包 · 自定义卡面 · 多卡包 · 余额与账本</text>
 
-  <rect x="200" y="248" width="128" height="4" rx="2" fill="url(#glow)"/>
+  <rect x="200" y="212" width="128" height="4" rx="2" fill="url(#glow)"/>
 </svg>

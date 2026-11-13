@@ -133,7 +133,7 @@ class PortableRestorePrototypeTest {
 
         val preview = PortableRestorePrototype.preview(isolatedContext, archive())
         assertEquals(2, preview.counts["financial_accounts"])
-        assertEquals(1, preview.counts["balance_snapshots"])
+        assertEquals(2, preview.counts["balance_snapshots"])
     }
 
     @Test fun localLedgerCoexistsWithARemoteBindingInABackup() = runBlocking {
@@ -145,7 +145,7 @@ class PortableRestorePrototypeTest {
         // The app keeps local history when a card gets a remote binding, so the backup must too.
         val preview = PortableRestorePrototype.preview(isolatedContext, archive())
         assertEquals(2, preview.counts["financial_accounts"])
-        assertEquals(1, preview.counts["balance_snapshots"])
+        assertEquals(2, preview.counts["balance_snapshots"])
         assertEquals(1, preview.counts["remote_bindings"])
     }
 

@@ -84,8 +84,16 @@ jobs:
             echo "::error::Decoded release.jks is empty."
             exit 1
           fi
-          if ! keytool -list -keystore release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
-            echo "::error::RELEASE_STORE_PASSWORD or RELEASE_KEY_ALIAS does not match the decoded keystore."
+          if ! keytool -list -keystore release.jks -storepass "$STORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::RELEASE_STORE_PASSWORD does not match the decoded keystore."
+            exit 1
+          fi
+          if ! keytool -list -keystore release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::RELEASE_KEY_ALIAS is not present in the decoded keystore."
+            exit 1
+          fi
+          if ! keytool -certreq -keystore release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" -keypass "$KEY_PASSWORD" -file "$RUNNER_TEMP/certreq.csr" > /dev/null 2>&1; then
+            echo "::error::RELEASE_KEY_PASSWORD does not match the key."
             exit 1
           fi
 

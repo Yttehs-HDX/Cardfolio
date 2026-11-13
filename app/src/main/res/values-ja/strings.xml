@@ -192,6 +192,10 @@
     <string name="about_version_label">バージョン</string>
     <string name="about_build_label">ビルド</string>
     <string name="about_package_label">パッケージ</string>
+    <string name="about_section_project">プロジェクト</string>
+    <string name="about_author_label">作者</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_repo_label">リポジトリ</string>
     <string name="about_footer">ローカル優先、プライベートなコレクションのために。</string>
     <string name="color_dynamic_wallpaper">システムの壁紙に合わせる</string>
     <string name="color_dynamic_description">Android 12 以降のダイナミックカラー</string>

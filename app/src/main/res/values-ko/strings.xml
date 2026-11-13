@@ -192,6 +192,10 @@
     <string name="about_version_label">버전</string>
     <string name="about_build_label">빌드</string>
     <string name="about_package_label">패키지</string>
+    <string name="about_section_project">프로젝트</string>
+    <string name="about_author_label">제작자</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_repo_label">저장소</string>
     <string name="about_footer">로컬 우선, 개인 컬렉션을 위해 만들었습니다.</string>
     <string name="color_dynamic_wallpaper">시스템 배경화면 따르기</string>
     <string name="color_dynamic_description">Android 12 이상의 동적 색상</string>

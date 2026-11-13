@@ -193,6 +193,10 @@
     <string name="about_version_label">Version</string>
     <string name="about_build_label">Build</string>
     <string name="about_package_label">Package</string>
+    <string name="about_section_project">Project</string>
+    <string name="about_author_label">Author</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_repo_label">Repository</string>
     <string name="about_footer">Local-first, and built for a private collection.</string>
     <string name="color_dynamic_wallpaper">Follow system wallpaper</string>
     <string name="color_dynamic_description">Dynamic color on Android 12 and later</string>

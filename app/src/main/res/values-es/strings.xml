@@ -193,6 +193,10 @@
     <string name="about_version_label">Versión</string>
     <string name="about_build_label">Compilación</string>
     <string name="about_package_label">Paquete</string>
+    <string name="about_section_project">Proyecto</string>
+    <string name="about_author_label">Autor</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_repo_label">Repositorio</string>
     <string name="about_footer">Local primero, creado para una colección privada.</string>
     <string name="color_dynamic_wallpaper">Seguir el fondo de pantalla del sistema</string>
     <string name="color_dynamic_description">Color dinámico en Android 12 o posterior</string>

@@ -192,6 +192,10 @@
     <string name="about_version_label">版本</string>
     <string name="about_build_label">建置</string>
     <string name="about_package_label">套件名稱</string>
+    <string name="about_section_project">專案</string>
+    <string name="about_author_label">作者</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_repo_label">儲存庫</string>
     <string name="about_footer">本機優先，為私人收藏而設計。</string>
     <string name="color_dynamic_wallpaper">跟隨系統桌布</string>
     <string name="color_dynamic_description">Android 12 以上支援動態色彩</string>

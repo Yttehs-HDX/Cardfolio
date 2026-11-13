@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,12 +40,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+private const val AUTHOR_NAME = "Shetty Yttehs"
+private const val AUTHOR_HANDLE = "@Yttehs-HDX"
+private const val AUTHOR_URL = "https://github.com/Yttehs-HDX"
+private const val REPO_LABEL = "Yttehs-HDX/Cardfolio"
+private const val REPO_URL = "$AUTHOR_URL/Cardfolio"
 
 /**
  * About page reached from Settings. The stacked-card mark is the single ornamental element;
@@ -109,6 +118,11 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 AboutFact(stringResource(R.string.about_version_label), info.versionName)
                 AboutFact(stringResource(R.string.about_build_label), buildType)
                 AboutFact(stringResource(R.string.about_package_label), info.packageName, monospace = true)
+            }
+            AboutSection(stringResource(R.string.about_section_project)) {
+                AboutFact(stringResource(R.string.about_author_label), AUTHOR_NAME)
+                AboutLink(stringResource(R.string.about_github_label), AUTHOR_HANDLE, AUTHOR_URL)
+                AboutLink(stringResource(R.string.about_repo_label), REPO_LABEL, REPO_URL)
             }
             Spacer(Modifier.height(32.dp))
             Text(
@@ -202,6 +216,38 @@ private fun AboutParagraph(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         lineHeight = 22.sp,
     )
+}
+
+@Composable
+private fun AboutLink(label: String, value: String, url: String) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { runCatching { uriHandler.openUri(url) } }
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.End,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
 }
 
 @Composable

@@ -18,6 +18,7 @@ val releaseVersionCode = providers.gradleProperty("cardfolioVersionCode").orNull
 } ?: 1
 // CI passes -PcardfolioAbiSplits=true; local debug and test builds keep single APKs.
 val abiSplits = providers.gradleProperty("cardfolioAbiSplits").orNull == "true"
+val skipReleaseLint = providers.gradleProperty("cardfolioSkipReleaseLint").orNull == "true"
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
 val restoreCheck = providers.gradleProperty("cardfolioRestoreCheck").orNull == "true"
 val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
@@ -85,6 +86,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     bundle { language { enableSplit = false } }
+    lint { checkReleaseBuilds = !skipReleaseLint }
 }
 gradle.taskGraph.whenReady {
     if (allTasks.any { it.name.startsWith("connected") && it.name.endsWith("AndroidTest") }) {

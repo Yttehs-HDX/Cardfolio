@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Cardfolio — a private, offline card wallet">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101D36"/>
+      <stop offset="1" stop-color="#1C355F"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#D9C39A" stop-opacity="0"/>
+      <stop offset="1" stop-color="#D9C39A" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="26" fill="url(#bg)"/>
+  <circle cx="1120" cy="40" r="180" fill="#FFFFFF" opacity="0.03"/>
+  <circle cx="980" cy="300" r="150" fill="#D9C39A" opacity="0.05"/>
+
+  <g opacity="0.16" transform="rotate(-10 1010 160)">
+    <rect x="880" y="76" width="250" height="160" rx="18" fill="#FFFFFF"/>
+  </g>
+  <g opacity="0.28" transform="rotate(6 1010 170)">
+    <rect x="905" y="86" width="250" height="160" rx="18" fill="#D9C39A"/>
+  </g>
+  <g transform="rotate(-4 1020 180)">
+    <rect x="930" y="96" width="250" height="160" rx="18" fill="#F7F1E6"/>
+    <rect x="954" y="128" width="42" height="30" rx="6" fill="#D9C39A"/>
+    <rect x="954" y="184" width="120" height="10" rx="5" fill="#1A2B4F" opacity="0.22"/>
+    <rect x="954" y="204" width="76" height="10" rx="5" fill="#1A2B4F" opacity="0.14"/>
+    <circle cx="1140" cy="222" r="12" fill="#1A2B4F" opacity="0.12"/>
+  </g>
+
+  <g transform="translate(56 96)">
+    <rect width="112" height="112" rx="26" fill="#1A2B4F" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <g transform="translate(56 56) scale(0.9) translate(-54 -54)">
+      <path fill="#FFFFFF" fill-opacity="0.4" d="M45 28H75A5 5 0 0 1 80 33V53A5 5 0 0 1 75 58H45A5 5 0 0 1 40 53V33A5 5 0 0 1 45 28Z"/>
+      <path fill="#FFFFFF" d="M34 44H74A6 6 0 0 1 80 50V74A6 6 0 0 1 74 80H34A6 6 0 0 1 28 74V50A6 6 0 0 1 34 44Z"/>
+      <path fill="#1B2F57" d="M38 66H44A2 2 0 0 1 46 68V69A2 2 0 0 1 44 71H38A2 2 0 0 1 36 69V68A2 2 0 0 1 38 66Z"/>
+      <circle fill="#D9C39A" cx="70" cy="52" r="3"/>
+    </g>
+  </g>
+
+  <text x="196" y="146" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', sans-serif" font-size="62" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF">Cardfolio</text>
+  <text x="200" y="186" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0.4" fill="#D9C39A">Your cards. Your data. Your device.</text>
+  <text x="200" y="224" font-family="Inter, 'Segoe UI', 'Noto Sans', 'Noto Sans SC', 'PingFang SC', sans-serif" font-size="20" fill="#AEBED6">离线优先的私人卡包 · 自定义卡面 · 多卡包 · 余额与账本</text>
+
+  <rect x="200" y="248" width="128" height="4" rx="2" fill="url(#glow)"/>
+</svg>

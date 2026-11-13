@@ -71,30 +71,39 @@ internal fun PresetCardFace(name: String, category: String, modifier: Modifier =
                 if (description != null) contentDescription = description
             }
     ) {
+        val compact = maxWidth < 280.dp || maxHeight < 180.dp
         val glyphSize = (maxWidth.value * 0.30f).coerceIn(18f, 110f).sp
-        Box(Modifier.fillMaxSize().padding(20.dp)) {
-            Box(Modifier.size(width = 38.dp, height = 28.dp).clip(RoundedCornerShape(6.dp)).background(onContainer.copy(alpha = 0.20f))) {
+        Box(Modifier.fillMaxSize().padding(if (compact) 14.dp else 20.dp)) {
+            Box(
+                Modifier
+                    .size(width = if (compact) 28.dp else 38.dp, height = if (compact) 20.dp else 28.dp)
+                    .clip(RoundedCornerShape(if (compact) 4.dp else 6.dp))
+                    .background(onContainer.copy(alpha = 0.20f))
+            ) {
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.fillMaxSize().padding(
+                        horizontal = if (compact) 4.dp else 6.dp,
+                        vertical = if (compact) 6.dp else 8.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(onContainer.copy(alpha = 0.35f)))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(onContainer.copy(alpha = 0.35f)))
                 }
             }
             Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(42.dp))
+                Spacer(Modifier.height(if (compact) 24.dp else 42.dp))
                 Text(
                     category.ifBlank { stringResource(R.string.card_preset_label) }.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 1.5.sp,
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    letterSpacing = if (compact) 1.sp else 1.5.sp,
                     color = onContainer.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     name.ifBlank { stringResource(R.string.state_unnamed_card) },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = onContainer,
                     maxLines = 1,

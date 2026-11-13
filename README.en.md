@@ -1,0 +1,138 @@
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Cardfolio — a private, offline-first card wallet" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white" alt="Download APK"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/languages-13-6E56CF" alt="13 languages">
+</p>
+
+<p align="center">
+  <strong>Your bank, transit and membership cards, collected in a wallet that belongs to you.</strong><br>
+  Offline-first · Custom card faces · Multiple profiles · Balances and ledgers · Encrypted backups
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="Stack, Grid and Carousel layouts">
+</p>
+
+<p align="center"><sub>Stack · Grid · Carousel</sub></p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card editor">
+</p>
+
+<p align="center"><sub>Card details and the card-face editor · Demo data</sub></p>
+
+## What it is
+
+Cardfolio is an **offline-first, private card wallet for Android**. It brings card faces, card details and optional account balances together, so you can browse your cards like a physical card album. It does not process payments and never reads real card numbers.
+
+- **Not a banking app**: it does not connect to banks, initiate payments or authenticate bank cards.
+- **Your data stays yours**: cards, accounts and ledgers live on this device by default. No account system, ads or telemetry.
+- **Optional network access**: only when you configure Wealthfolio or need currency conversion.
+
+## Features
+
+### Card-face workbench
+Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the account name and balance shown on the face.
+
+### Three ways to browse
+Switch between Stack, Grid and Carousel at any time. Each profile keeps its own layout, card order and balance visibility. Carousel uses dots to show the current position and moves at most one card per gesture.
+
+### Multiple profiles and a card library
+Create separate profiles for different purposes, such as everyday, travel or collection, each with its own name, ordering and visible cards. Removing a card from a profile keeps it in the library, where you can add it back or delete it permanently. The library can be searched by name, provider, category or description.
+
+### Balance overview
+The top bar de-duplicates accounts, totals the balances of every card included in the summary, and converts each currency to your primary currency. A card can use its own balance-display currency, or be excluded from the total. Balances can be hidden globally, and archived accounts are excluded automatically.
+
+### Ledger
+A manual account supports two ways to record money: a **snapshot** of the real balance at a point in time, or individual **income and expenses**. Both share the same ledger, so switching views never double-counts anything. Amounts are stored in the account's original currency and validated against that currency's decimal places.
+
+### Wealthfolio integration
+An optional Wealthfolio connection supports password sign-in or a read-only token. Accounts and card links are managed separately. Balances and daily valuation charts are read-only and never written back to the remote server. The back of a card can show historical valuations from one day to one year.
+
+### Backup and restore
+Export a `.cardfolio` backup, optionally protected with a password (AES-256). Before restoring, Cardfolio validates the backup and then replaces the current data as a whole. Remote connection credentials are never included in backups and must be re-entered after a restore.
+
+### Appearance and language
+Use light, dark or system theme. Pick dynamic colors from the system wallpaper, or one of six brand palettes: Jade, Indigo, Plum, Slate, Ochre and Ink. The interface is available in 13 languages and regions, with amounts and dates formatted for the selected locale.
+
+## Download and install
+
+Choose the signed APK that matches your device from [GitHub Releases](https://github.com/Yttehs-HDX/Cardfolio/releases/latest):
+
+| Item | Requirement |
+|---|---|
+| System | Android 8.0 (API 26) or newer |
+| Installation | Allow "install unknown apps" in your browser or file manager |
+| Updates | Install a newer build with the same signing key to keep your data |
+| Store | Not on an app store yet; distributed through GitHub Releases |
+
+Releases include APKs split by device architecture plus a universal APK:
+
+| APK | Devices |
+|---|---|
+| `arm64-v8a` | Most recent phones and tablets |
+| `armeabi-v7a` | Older 32-bit devices |
+| `x86_64` / `x86` | Android emulators |
+| `universal` | Use when unsure; larger, but compatible with every device |
+
+> [!WARNING]
+> Uninstalling the app deletes all data in its private storage. Export and keep backups regularly; a lost backup password cannot be recovered.
+
+On first launch, Cardfolio guides you through creating your first profile. Then you can:
+
+1. Create a card and choose a preset face or import an image.
+2. Crop the face, add text and set the card type in the editor.
+3. Optional: create a manual account and record snapshots or transactions in Balance management.
+4. Optional: add a Wealthfolio connection and link a remote account.
+5. Export your first backup from Settings → Backup and restore.
+
+## Privacy and data
+
+- **Local-first**: cards, accounts, ledgers and images are stored in the app's private storage and excluded from Android auto backup.
+- **No telemetry**: no analytics, advertising or crash-reporting SDKs, and no account to create.
+- **Limited network use**: Cardfolio requests European Central Bank reference rates from Frankfurter when currency conversion is needed, sending only currency codes. If you configure Wealthfolio, it accesses the server you entered.
+- **No real card numbers**: Cardfolio does not process payments or authenticate bank cards, and never asks for a card number, CVV or expiry date.
+- **Recoverable**: backups are unencrypted by default, so set a password. Restore replaces data rather than merging; a failed restore leaves the original data untouched.
+
+## FAQ
+
+**Does it read my card numbers or passwords?**
+No. Cardfolio does not process payments, transfers or bank-card authentication, and never asks for a card number, CVV, expiry date or bank password.
+
+**Does it need an internet connection?**
+No. Cards, accounts and ledgers work offline by default. Cardfolio only goes online when currency conversion is needed or when you configure Wealthfolio.
+
+**What happens if I uninstall the app?**
+All local data is deleted. Export a backup from Settings → Backup and restore first; a lost backup password cannot be recovered.
+
+**Which devices are supported?**
+Android 8.0 and newer. Releases provide arm64, armv7 and x86 builds; choose universal if you are unsure.
+
+**Is my data uploaded to the cloud?**
+No. There is no account system, advertising or telemetry, and remote connection credentials are not included in backups.
+
+## Release notes
+
+Cardfolio is under active development. New versions keep your existing data, but features and the interface may continue to change. Export backups regularly.
+
+---
+
+<p align="center">
+  <sub><strong>Cardfolio</strong> · Local-first, and built for a private collection.</sub>
+</p>

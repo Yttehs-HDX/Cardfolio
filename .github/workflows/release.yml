@@ -143,3 +143,46 @@ jobs:
           files: |
             dist/*.apk
             dist/*.sha256
+
+  badge:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Update README release badges
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          tag = os.environ["TAG"]
+          escaped = tag.replace("-", "--").replace("_", "__")
+          url = f"https://img.shields.io/badge/Release-{escaped}-1A2B4F?logo=github&logoColor=white"
+          pattern = re.compile(r"https://img\.shields\.io/badge/Release-[^\"]*")
+
+          for name in ("README.md", "README.en.md"):
+              path = pathlib.Path(name)
+              text = path.read_text()
+              updated, count = pattern.subn(url, text)
+              if count != 1:
+                  raise SystemExit(f"{name}: expected exactly one release badge, found {count}")
+              path.write_text(updated)
+          PY
+
+          if git diff --quiet; then
+            echo "Release badge already points at ${TAG}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "docs: release badge ${TAG}"
+          git push

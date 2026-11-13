@@ -34,7 +34,7 @@
     <string name="editor_type_caption">カード種別、ネットワーク、等級、通貨</string>
     <string name="editor_image_title">画像</string>
     <string name="editor_layout_title">カードフェイスと形状</string>
-    <string name="editor_layout_caption">トリミング、比率、角の丸み</string>
+    <string name="editor_layout_caption">トリミングと角の丸み</string>
     <string name="editor_preset_face">プリセットフェイス</string>
     <string name="editor_image_face">画像フェイス</string>
     <string name="editor_use_preset">プリセットフェイスを使用</string>
@@ -68,11 +68,6 @@
     <string name="editor_preview_hidden">残高は全体で非表示です。プレビューにはプレースホルダーのテキストが表示されます。</string>
     <string name="editor_preview_unbound">アカウントが紐付けられていません。プレビューにはプレースホルダーのテキストが表示されます。</string>
     <string name="editor_bind_hint">アカウントを紐付け、「カード残高を表示」を有効にすると、ウォレットにアカウント情報が表示されます。</string>
-    <string name="editor_aspect_ratio">カードの縦横比</string>
-    <string name="editor_ratio_standard">標準</string>
-    <string name="editor_ratio_square">スクエア</string>
-    <string name="editor_ratio_wide">ワイド</string>
-    <string name="editor_ratio_value">比率 %1$s</string>
     <string name="editor_corner_title">角の半径</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">デビット、クレジット、プリペイドのいずれか。空欄でもかまいません。</string>

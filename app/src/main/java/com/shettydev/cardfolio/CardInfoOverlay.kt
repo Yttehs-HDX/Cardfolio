@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
- * Draws the account name and amount directly on the card face without a background.
+ * Draws the card name and amount directly on the card face without a background.
  *
  * Positions are normalized within the movable area. In [editable] mode each label consumes its
  * own drag/tap so the editor preview does not open its image picker; in read-only mode the
@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun CardInfoOverlay(
-    accountName: String,
+    cardName: String,
     amountText: String,
     settings: CardOverlaySettings,
     textColor: Color,
@@ -85,7 +85,7 @@ internal fun CardInfoOverlay(
         val maxContentWidth = (maxWidth - inset * 2).coerceAtLeast(0.dp)
         val change = onSettingsChange
 
-        if (settings.showAccountName && accountName.isNotBlank()) {
+        if (settings.showAccountName && cardName.isNotBlank()) {
             PositionedCardLabel(
                 x = settings.accountNameX,
                 y = settings.accountNameY,
@@ -97,7 +97,7 @@ internal fun CardInfoOverlay(
                 testTag = "$testTagPrefix-account-name"
             ) {
                 Text(
-                    text = accountName,
+                    text = cardName,
                     color = resolvedColor.copy(alpha = .92f),
                     style = nameStyle,
                     maxLines = 1,

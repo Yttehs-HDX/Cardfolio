@@ -15,7 +15,7 @@ import java.io.File
 /** Compact card face preview shared by the library and the ordering screen. */
 @Composable
 internal fun CardFaceThumbnail(card: DisplayCard, modifier: Modifier = Modifier) {
-    Box(modifier.width(64.dp).aspectRatio(1.586f).clip(RoundedCornerShape(8.dp))) {
+    Box(modifier.width(64.dp).aspectRatio(BankCardAspectRatio).clip(RoundedCornerShape(8.dp))) {
         if (card.face.imagePath.isBlank()) {
             Box(Modifier.fillMaxSize().background(presetFaceColors(card.entry.name).container))
         } else {

@@ -34,7 +34,7 @@
     <string name="editor_type_caption">Kinds, networks, tiers and currencies</string>
     <string name="editor_image_title">Image</string>
     <string name="editor_layout_title">Face and shape</string>
-    <string name="editor_layout_caption">Crop, ratio and corner radius</string>
+    <string name="editor_layout_caption">Crop and corner radius</string>
     <string name="editor_preset_face">Preset face</string>
     <string name="editor_image_face">Image face</string>
     <string name="editor_use_preset">Use preset face</string>
@@ -68,11 +68,6 @@
     <string name="editor_preview_hidden">Balances are hidden globally; the preview uses placeholder text.</string>
     <string name="editor_preview_unbound">No account is bound; the preview uses placeholder text.</string>
     <string name="editor_bind_hint">Account info appears in the wallet only after binding an account and enabling Show card balance.</string>
-    <string name="editor_aspect_ratio">Card aspect ratio</string>
-    <string name="editor_ratio_standard">Standard</string>
-    <string name="editor_ratio_square">Square</string>
-    <string name="editor_ratio_wide">Wide</string>
-    <string name="editor_ratio_value">Ratio %1$s</string>
     <string name="editor_corner_title">Corner radius</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Debit, credit or prepaid; may be left blank.</string>

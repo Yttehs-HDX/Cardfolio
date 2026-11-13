@@ -10,7 +10,17 @@ val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-fun signingValue(name: String): String? = keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+fun signingValue(name: String): String? {
+    keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }?.let { return it }
+    val environmentName = when (name) {
+        "storeFile" -> "CARDFOLIO_RELEASE_STORE_FILE"
+        "storePassword" -> "CARDFOLIO_RELEASE_STORE_PASSWORD"
+        "keyAlias" -> "CARDFOLIO_RELEASE_KEY_ALIAS"
+        "keyPassword" -> "CARDFOLIO_RELEASE_KEY_PASSWORD"
+        else -> return null
+    }
+    return System.getenv(environmentName)?.takeIf { it.isNotBlank() }
+}
 val releaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { signingValue(it) != null }
 val releaseVersionName = providers.gradleProperty("cardfolioVersionName").orNull ?: "0.1.0"
 val releaseVersionCode = providers.gradleProperty("cardfolioVersionCode").orNull?.let {

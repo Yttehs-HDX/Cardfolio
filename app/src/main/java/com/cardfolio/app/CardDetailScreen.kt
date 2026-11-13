@@ -113,7 +113,7 @@ fun CardDetailScreen(
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
                 Column(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     CardFaceView(
                         card,
@@ -129,7 +129,6 @@ fun CardDetailScreen(
                         onHistoryRange = onHistoryRange,
                         onHistoryRetry = onHistoryRetry,
                     )
-                    Spacer(Modifier.height(6.dp))
                     CardInfoSection(
                         entry = card.entry,
                         supportedCurrencies = card.supportedCurrencies,

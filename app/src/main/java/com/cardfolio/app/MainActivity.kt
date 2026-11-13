@@ -238,7 +238,6 @@ internal fun editFingerprint(card: DisplayCard): String {
             throw cancellation
         }
     }
-    var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
     var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
@@ -372,7 +371,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     onBack = { settingsPage = false },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
-                    rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
+                    openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
                     primaryCurrency = primaryCurrency,
                     onPrimaryCurrency = vm::setPrimaryCurrency,
                 )
@@ -526,7 +525,6 @@ internal fun editFingerprint(card: DisplayCard): String {
             Text(stringResource(R.string.library_delete_body, card.entry.name, pluralStringResource(R.plurals.profile_references_count, count, count)))
         }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.library_delete_confirm)) } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text(stringResource(R.string.action_cancel)) } })
     }
-    if (rename) { var name by remember { mutableStateOf(profile?.name.orEmpty()) }; AlertDialog(onDismissRequest = { rename = false }, title = { Text(stringResource(R.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.label_name)) }) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); rename = false }) { Text(stringResource(R.string.action_save)) } }, dismissButton = { TextButton(onClick = { rename = false }) { Text(stringResource(R.string.action_cancel)) } }) }
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(R.string.delete_from_profile_title)) }, text = { Text(stringResource(R.string.delete_from_profile_body, card.entry.name)) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.action_remove)) } }, dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.action_cancel)) } }) }
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }

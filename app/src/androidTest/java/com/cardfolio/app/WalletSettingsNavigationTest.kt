@@ -52,7 +52,8 @@ class WalletSettingsNavigationTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("隐藏所有余额").assertDoesNotExist()
             compose.onNodeWithText("切换卡包").assertDoesNotExist()
-            listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
+            compose.onNodeWithText("重命名卡包").assertDoesNotExist()
+            listOf("账户管理", "卡片素材库", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()
         } finally { store.clear(); db.close() }
@@ -65,13 +66,13 @@ class WalletSettingsNavigationTest {
         compose.setContent {
             MaterialTheme {
                 WalletSettingsScreen(true, { actions += "back" },
-                    { actions += "accounts" }, { actions += "library" }, { actions += "order" }, { actions += "rename" },
+                    { actions += "accounts" }, { actions += "library" }, { actions += "order" },
                     { actions += "backup" }, { actions += "retry" }, appearance = appearance)
             }
         }
-        listOf("账户管理", "卡片素材库", "卡片排序", "重命名卡包", "重试余额查询", "备份与恢复").forEach {
+        listOf("账户管理", "卡片素材库", "卡片排序", "重试余额查询", "备份与恢复").forEach {
             compose.onNodeWithText(it).performScrollTo().performClick()
         }
-        assertEquals(listOf("accounts", "library", "order", "rename", "retry", "backup"), actions)
+        assertEquals(listOf("accounts", "library", "order", "retry", "backup"), actions)
     }
 }

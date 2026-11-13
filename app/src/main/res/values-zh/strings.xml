@@ -150,8 +150,6 @@
     <string name="settings_library_subtitle">复用卡片或永久删除</string>
     <string name="settings_card_order">卡片排序</string>
     <string name="settings_card_order_subtitle">拖动调整卡包内卡片顺序</string>
-    <string name="settings_rename_profile">重命名卡包</string>
-    <string name="settings_rename_profile_subtitle">修改当前卡包的名称</string>
     <string name="settings_section_appearance">外观</string>
     <string name="settings_theme">主题</string>
     <string name="settings_color_scheme">配色方案</string>

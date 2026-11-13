@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
@@ -47,7 +46,6 @@ fun WalletSettingsScreen(
     openAccounts: () -> Unit,
     openLibrary: () -> Unit,
     openOrder: () -> Unit,
-    rename: () -> Unit,
     openBackup: () -> Unit,
     retry: () -> Unit,
     primaryCurrency: String = com.cardfolio.app.finance.defaultCurrencyCode(),
@@ -83,7 +81,6 @@ fun WalletSettingsScreen(
             SettingRow(stringResource(R.string.settings_accounts), stringResource(R.string.settings_accounts_subtitle), Icons.Default.AccountBalanceWallet, openAccounts)
             SettingRow(stringResource(R.string.settings_library), stringResource(R.string.settings_library_subtitle), Icons.Default.PhotoLibrary, openLibrary)
             SettingRow(stringResource(R.string.settings_card_order), stringResource(R.string.settings_card_order_subtitle), Icons.Default.DragHandle, openOrder)
-            SettingRow(stringResource(R.string.settings_rename_profile), stringResource(R.string.settings_rename_profile_subtitle), Icons.Default.Edit, rename)
             HorizontalDivider()
             SectionHeader(stringResource(R.string.settings_section_appearance))
             SettingRow(stringResource(R.string.settings_theme), stringResource(display.mode.labelRes), Icons.Default.DarkMode) { themeDialog = true }

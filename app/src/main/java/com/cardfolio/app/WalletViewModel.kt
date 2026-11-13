@@ -460,11 +460,6 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     }
     fun clearError() { _error.value = null }
         fun setLayout(layout: String) = launch { repo.layout(layout) }
-    fun rename(name: String) = launch {
-        val value = name.trim()
-        require(value.isNotEmpty() && value.length <= 60 && value.none(Char::isISOControl)) { AppLocale.text(getApplication(), R.string.error_name_invalid) }
-        repo.rename(value)
-    }
     fun delete(id: String) = launch { repo.delete(id) }
     fun reorder(ids: List<String>, done: (Boolean) -> Unit) {
         activeOperations++

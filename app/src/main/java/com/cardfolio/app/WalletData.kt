@@ -374,7 +374,6 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
     val profile = dao.profile(profileId).map { it?.toModel() }
     val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance, it.includeInTotal, it.displayCurrency, decodeCurrencyCodes(it.supportedCurrencies)) } }
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
-    suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
     suspend fun delete(id: String) = dao.removeFromProfile(profileId, id)
     suspend fun permanentlyDelete(id: String) = DataSafetyCoordinator.locked {

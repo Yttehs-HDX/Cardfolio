@@ -227,10 +227,16 @@ private fun CardInfoSection(
                     Modifier.padding(top = 14.dp, bottom = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
                 )
+                val category = entry.category.trim()
+                SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_none) }, muted = category.isBlank())
                 val visibleBalance = balance?.takeIf {
                     !it.loading && (it.perCurrency.isNotEmpty() || it.amount != null)
                 }
                 if (visibleBalance != null) {
+                    HorizontalDivider(
+                        Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    )
                     val rows = visibleBalance.perCurrency.ifEmpty { visibleBalance.subtotals }
                     Text(
                         stringResource(R.string.detail_currency_balances),
@@ -289,8 +295,6 @@ private fun CardInfoSection(
                     )
                 }
                 val provider = entry.provider.trim()
-                val category = entry.category.trim()
-                SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_none) }, muted = category.isBlank())
                 SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_none) }, muted = provider.isBlank())
                 SpecRow(
                     stringResource(R.string.detail_spend_currencies),

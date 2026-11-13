@@ -51,6 +51,7 @@ class WalletSettingsNavigationTest {
             compose.openWalletMenu("设置")
             compose.waitUntil(5000) { compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("隐藏所有余额").assertDoesNotExist()
+            compose.onNodeWithText("切换卡包").assertDoesNotExist()
             listOf("账户管理", "卡片素材库", "重命名卡包", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
             compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()

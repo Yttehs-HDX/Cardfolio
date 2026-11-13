@@ -372,7 +372,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
                     rename = { rename = true }, openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
-                    openProfiles = { settingsPage = false; openProfiles() },
                     primaryCurrency = primaryCurrency,
                     onPrimaryCurrency = vm::setPrimaryCurrency,
                 )

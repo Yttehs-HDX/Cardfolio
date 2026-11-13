@@ -144,8 +144,6 @@
     <string name="settings_section_accounts">账户</string>
     <string name="settings_primary_currency">主要币种</string>
     <string name="settings_primary_currency_subtitle">%1$s · %2$s · 卡面与总余额折算</string>
-    <string name="settings_switch_profile">切换卡包</string>
-    <string name="settings_switch_profile_subtitle">Manual 与 Wealthfolio 账户</string>
     <string name="settings_accounts">账户管理</string>
     <string name="settings_accounts_subtitle">创建、编辑与绑定账户</string>
     <string name="settings_library">卡片素材库</string>

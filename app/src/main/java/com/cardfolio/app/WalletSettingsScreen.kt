@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -51,7 +50,6 @@ fun WalletSettingsScreen(
     rename: () -> Unit,
     openBackup: () -> Unit,
     retry: () -> Unit,
-    openProfiles: () -> Unit = {},
     primaryCurrency: String = com.cardfolio.app.finance.defaultCurrencyCode(),
     onPrimaryCurrency: (String) -> Unit = {},
     appearance: AppearanceViewModel = viewModel(),
@@ -82,7 +80,6 @@ fun WalletSettingsScreen(
                 ),
                 Icons.Default.Payments,
             ) { currencyDialog = true }
-            SettingRow(stringResource(R.string.settings_switch_profile), stringResource(R.string.settings_switch_profile_subtitle), Icons.Default.People, openProfiles)
             SettingRow(stringResource(R.string.settings_accounts), stringResource(R.string.settings_accounts_subtitle), Icons.Default.AccountBalanceWallet, openAccounts)
             SettingRow(stringResource(R.string.settings_library), stringResource(R.string.settings_library_subtitle), Icons.Default.PhotoLibrary, openLibrary)
             SettingRow(stringResource(R.string.settings_card_order), stringResource(R.string.settings_card_order_subtitle), Icons.Default.DragHandle, openOrder)

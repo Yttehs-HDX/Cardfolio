@@ -145,8 +145,6 @@
     <string name="settings_section_accounts">Accounts</string>
     <string name="settings_primary_currency">Primary currency</string>
     <string name="settings_primary_currency_subtitle">%1$s · %2$s · Used for card faces and total conversion</string>
-    <string name="settings_switch_profile">Switch profile</string>
-    <string name="settings_switch_profile_subtitle">Manual and Wealthfolio profiles</string>
     <string name="settings_accounts">Manage accounts</string>
     <string name="settings_accounts_subtitle">Create, edit and bind accounts</string>
     <string name="settings_library">Card library</string>

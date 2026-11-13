@@ -14,16 +14,14 @@ import org.w3c.dom.Element
  * English apart from the language autonyms shown in the picker.
  */
 class LocalizationResourcesTest {
-    private val localeFolders = listOf(
-        "values",
-        "values-zh",
-        "values-b+zh+Hant",
-        "values-ja",
-        "values-ko",
-        "values-es",
-        "values-fr",
-        "values-de",
-    )
+    private fun folderFor(tag: String): String = when (tag) {
+        "en" -> "values"
+        "zh-CN" -> "values-zh"
+        "zh-Hant" -> "values-b+zh+Hant"
+        else -> "values-$tag"
+    }
+
+    private val localeFolders = AppLanguage.entries.mapNotNull { it.languageTag }.map(::folderFor).distinct()
 
     private fun resourceDir(name: String): File {
         val direct = File("src/main/res/$name")
@@ -65,7 +63,8 @@ class LocalizationResourcesTest {
 
     @Test fun everyLocaleExposesTheSameKeys() {
         val english = readFolder("values")
-        localeFolders.drop(1).forEach { folder ->
+        localeFolders.filter { it != "values" }.forEach { folder ->
+            assertTrue("Missing resource folder for $folder", resourceDir(folder).isDirectory)
             val localized = readFolder(folder)
             assertEquals("Keys differ for $folder", english.keys.sorted(), localized.keys.sorted())
         }
@@ -73,7 +72,7 @@ class LocalizationResourcesTest {
 
     @Test fun formatPlaceholdersMatchPerKey() {
         val english = readFolder("values")
-        localeFolders.drop(1).forEach { folder ->
+        localeFolders.filter { it != "values" }.forEach { folder ->
             val localized = readFolder(folder)
             english.forEach { (key, element) ->
                 assertEquals(

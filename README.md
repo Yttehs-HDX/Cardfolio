@@ -52,6 +52,28 @@ keyPassword=...
 
 四个字段都存在时，`./gradlew :app:assembleRelease` 会使用该签名并启用 R8/资源收缩；否则仍产出 unsigned APK。`*.jks`、`*.keystore` 和 `keystore.properties` 已在 `.gitignore` 中排除。
 
+### CI 发布构建
+
+`.github/workflows/release.yml` 在推送 `v*` 标签时运行单元测试、构建签名的 release APK，并把 APK 与 SHA-256 校验文件附加到同名 GitHub Release。标签必须是 `v1.2.3` 或 `v1.2.3-rc1` 形式：CI 去掉前缀 `v` 作为 `versionName`，并按 `major * 1_000_000 + minor * 1_000 + patch` 生成 `versionCode`（`v0.2.0` → `2000`）。
+
+在仓库 Settings → Secrets and variables → Actions 中添加：
+
+| Secret | 内容 |
+|---|---|
+| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.jks` 的输出 |
+| `RELEASE_STORE_PASSWORD` | keystore 密码 |
+| `RELEASE_KEY_ALIAS` | key alias |
+| `RELEASE_KEY_PASSWORD` | key 密码 |
+
+推送标签即可触发：
+
+```sh
+git tag -a v0.2.0 -m "Cardfolio v0.2.0"
+git push origin v0.2.0
+```
+
+四个 secret 缺任意一个时工作流会在构建前失败，不会发布未签名 APK。CI 生成的 `keystore.properties` 与 `release.jks` 只存在于 runner 上。本地 `keystore.properties` 以及 `-PcardfolioVersionName` / `-PcardfolioVersionCode` 覆盖仍然可用。
+
 仓库的 Nix flake 提供最小空开发环境，运行 `nix develop` 进入。它不安装 JDK 或 Android SDK，构建前仍需自行提供这些工具。
 
 ## 当前功能

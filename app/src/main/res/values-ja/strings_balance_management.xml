@@ -110,4 +110,8 @@
     <string name="bm_remote_bound_local_blocked">このカードは Wealthfolio アカウントに紐付いています。ローカル台帳を作成・編集する前に紐付けを解除してください</string>
     <string name="bm_card_removed_retry">カードがプロファイルから削除されました。戻ってもう一度お試しください。</string>
     <string name="bm_account_created">手動アカウントを作成し、このカードに紐付けました</string>
+    <string name="bm_delete_account">アカウントを削除</string>
+    <string name="bm_delete_account_title">このローカルアカウントを削除しますか？</string>
+    <string name="bm_delete_account_body">アカウント、スナップショット、取引履歴を完全に削除し、このアカウントに紐づくすべてのカードから解除します。この操作は元に戻せません。</string>
+    <string name="bm_account_deleted">アカウントを削除しました</string>
 </resources>

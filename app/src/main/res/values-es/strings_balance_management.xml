@@ -111,4 +111,8 @@
     <string name="bm_remote_bound_local_blocked">Esta tarjeta está vinculada a una cuenta de Wealthfolio; desvincúlala antes de crear o editar un libro mayor local</string>
     <string name="bm_card_removed_retry">La tarjeta se eliminó del perfil. Vuelve atrás e inténtalo de nuevo.</string>
     <string name="bm_account_created">Cuenta manual creada y vinculada a esta tarjeta</string>
+    <string name="bm_delete_account">Eliminar cuenta</string>
+    <string name="bm_delete_account_title">¿Eliminar esta cuenta local?</string>
+    <string name="bm_delete_account_body">Se eliminarán permanentemente la cuenta, sus instantáneas y transacciones, y se quitará de todas las tarjetas vinculadas. Esta acción no se puede deshacer.</string>
+    <string name="bm_account_deleted">Cuenta eliminada</string>
 </resources>

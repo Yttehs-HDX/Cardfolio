@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
@@ -128,6 +129,7 @@ fun BalanceManagementScreen(
     val entryId = card?.entry?.id
     LaunchedEffect(entryId) { entryId?.let(vm::open) }
     var revoke by remember { mutableStateOf<BalanceEvent?>(null) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var retainedDraft by remember { mutableStateOf<BalanceEntryDraft?>(null) }
     SideEffect { if (state.draft != null) retainedDraft = state.draft }
@@ -197,6 +199,7 @@ fun BalanceManagementScreen(
                             onEdit = vm::edit,
                             onRevoke = { revoke = it },
                             onCreateAccount = vm::startCreateAccount,
+                            onDeleteAccount = { confirmDeleteAccount = true },
                             onRequestBind = { onRequestBind(card.entry.id) },
                             onDismissSuccess = vm::clearSuccess,
                         )
@@ -260,6 +263,21 @@ fun BalanceManagementScreen(
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.action_continue_editing)) } },
         )
     }
+    if (confirmDeleteAccount && state.accounts.any { it.key == state.selectedKey && it.source == ProfileSource.MANUAL }) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAccount = false },
+            title = { Text(stringResource(R.string.bm_delete_account_title)) },
+            text = { Text(stringResource(R.string.bm_delete_account_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmDeleteAccount = false; vm.deleteAccount() },
+                    modifier = Modifier.testTag("balance-delete-confirm"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
     revoke?.let { event ->
         AlertDialog(
             onDismissRequest = { revoke = null },
@@ -301,6 +319,7 @@ private fun BalancePage(
     onEdit: (BalanceEvent) -> Unit,
     onRevoke: (BalanceEvent) -> Unit,
     onCreateAccount: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onRequestBind: () -> Unit,
     onDismissSuccess: () -> Unit,
 ) {
@@ -415,6 +434,18 @@ private fun BalancePage(
                                 onEdit = { onEdit(event) },
                                 onRevoke = { onRevoke(event) },
                             )
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = onDeleteAccount,
+                            enabled = !state.saving && state.draft == null,
+                            modifier = Modifier.fillMaxWidth().testTag("balance-delete-account"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                            Text(stringResource(R.string.bm_delete_account))
                         }
                     }
                 } else {

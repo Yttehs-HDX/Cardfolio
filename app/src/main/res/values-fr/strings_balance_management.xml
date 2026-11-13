@@ -111,4 +111,8 @@
     <string name="bm_remote_bound_local_blocked">Cette carte est associée à un compte Wealthfolio ; dissociez-la avant de créer ou modifier un registre local</string>
     <string name="bm_card_removed_retry">La carte a été retirée du profil. Revenez en arrière et réessayez.</string>
     <string name="bm_account_created">Compte manuel créé et associé à cette carte</string>
+    <string name="bm_delete_account">Supprimer le compte</string>
+    <string name="bm_delete_account_title">Supprimer ce compte local ?</string>
+    <string name="bm_delete_account_body">Le compte, ses instantanés et ses transactions seront définitivement supprimés et retirés de toutes les cartes associées. Cette action est irréversible.</string>
+    <string name="bm_account_deleted">Compte supprimé</string>
 </resources>

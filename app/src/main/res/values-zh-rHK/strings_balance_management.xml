@@ -110,4 +110,8 @@
     <string name="bm_remote_bound_local_blocked">此卡片已綁定 Wealthfolio 戶口；請先解除綁定，再建立或編輯本機賬簿</string>
     <string name="bm_card_removed_retry">卡片已從卡包中移除。請返回後再試一次。</string>
     <string name="bm_account_created">手動戶口已建立並綁定到此卡片</string>
+    <string name="bm_delete_account">刪除戶口</string>
+    <string name="bm_delete_account_title">刪除這個本機戶口？</string>
+    <string name="bm_delete_account_body">將永久刪除該戶口及其快照、交易紀錄，並解除與所有卡片的綁定。此操作無法復原。</string>
+    <string name="bm_account_deleted">戶口已刪除</string>
 </resources>

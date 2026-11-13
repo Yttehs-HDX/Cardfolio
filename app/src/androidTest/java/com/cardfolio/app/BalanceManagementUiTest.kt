@@ -30,6 +30,7 @@ import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -242,5 +243,66 @@ class BalanceManagementUiTest {
         compose.onNodeWithTag("balance-draft-save").performClick()
         compose.waitUntil(15000) { vm.state.value.accounts.single().balance == Money.parse("66.66", "USD") }
         assertEquals("Offline wallet", vm.state.value.accounts.single().name)
+    }
+
+    @Test fun wealthfolioProfileDeletesLocalAccountWithLedgerAndBinding() {
+        val remoteProfile = "delete-$profileId"
+        val remoteFace = "face-$remoteProfile"
+        val remoteEntry = "card-$remoteProfile"
+        runBlocking {
+            db.walletDao().insertProfile(Profile(remoteProfile, "Delete balance test", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            db.walletDao().save(
+                FaceEntity(remoteFace, "", "Crop", 1.586f, 20),
+                EntryEntity(
+                    id = remoteEntry,
+                    faceId = remoteFace,
+                    name = "Local ledger card",
+                    description = "",
+                    category = "",
+                ),
+                isNew = true,
+                profileId = remoteProfile,
+            )
+        }
+        val remoteCard = DisplayCard(
+            WalletEntry(remoteEntry, remoteFace, "Local ledger card", "", ""),
+            CardFace(remoteFace, ""),
+        )
+        val accounts = RoomFinancialAccountRepository(db, db.financeDao())
+        val events = RoomBalanceEventRepository(db, db.financeDao())
+        val account = runBlocking {
+            accounts.createAccountAndBind(
+                remoteProfile,
+                remoteEntry,
+                "Local ledger",
+                AccountCategory.BANK,
+                AccountKind.ASSET,
+                "USD",
+            ).also { created ->
+                events.addSnapshot(remoteProfile, created.id, now.minusSeconds(60), Money.parse("10.00", "USD"))
+            }
+        }
+        val vm = BalanceManagementViewModel(app, remoteProfile, SavedStateHandle(), db)
+        compose.setContent {
+            MaterialTheme {
+                BalanceManagementScreen(
+                    card = remoteCard,
+                    profileId = remoteProfile,
+                    hideBalances = false,
+                    onBack = {},
+                    onRequestBind = {},
+                    vm = vm,
+                )
+            }
+        }
+        compose.waitUntil(15000) { vm.state.value.accounts.singleOrNull()?.writable == true }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag("balance-delete-account"))
+        compose.onNodeWithTag("balance-delete-account").performClick()
+        compose.onNodeWithTag("balance-delete-confirm").performClick()
+        compose.waitUntil(15000) { vm.state.value.accounts.isEmpty() && !vm.state.value.saving }
+        assertEquals("账户已删除", vm.state.value.success)
+        assertTrue(runBlocking { accounts.account(remoteProfile, account.id) == null })
+        assertTrue(runBlocking { db.financeDao().bindingsForAccount(remoteProfile, account.id).isEmpty() })
+        assertTrue(runBlocking { db.financeDao().snapshots(account.id).isEmpty() })
     }
 }

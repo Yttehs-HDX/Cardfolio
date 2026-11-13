@@ -111,4 +111,8 @@
     <string name="bm_remote_bound_local_blocked">This card is bound to a Wealthfolio account; unbind it before creating or editing a local ledger</string>
     <string name="bm_card_removed_retry">The card was removed from the profile. Go back and try again.</string>
     <string name="bm_account_created">Manual account created and bound to this card</string>
+    <string name="bm_delete_account">Delete account</string>
+    <string name="bm_delete_account_title">Delete this local account?</string>
+    <string name="bm_delete_account_body">This permanently deletes the account, its snapshots and transactions, and removes it from every card bound to it. This cannot be undone.</string>
+    <string name="bm_account_deleted">Account deleted</string>
 </resources>

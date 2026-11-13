@@ -673,6 +673,42 @@ class BalanceManagementViewModel(
         }
     }
 
+    /**
+     * Deletes the selected local account together with its ledger and every card binding.
+     *
+     * This is the only account-management path available in a Wealthfolio profile, where local
+     * accounts created for unbound cards would otherwise stay behind forever. The account row is
+     * local by definition, so the remote-binding read-only rule does not apply: removing it cannot
+     * rewrite remote data or the local records kept for reference.
+     */
+    fun deleteAccount() {
+        val row = selectedAccount() ?: return
+        if (_state.value.saving || _state.value.draft != null) return
+        if (row.source != ProfileSource.MANUAL) {
+            _state.update { it.copy(error = AppLocale.text(getApplication(), R.string.error_read_only_balance)) }
+            return
+        }
+        _state.update { it.copy(saving = true, error = null, success = null) }
+        viewModelScope.launch {
+            try {
+                accounts.deleteAccountAndLedger(profileId, row.accountId)
+                selectedKey.value = null
+                pendingSelection.value = null
+                _state.update {
+                    it.copy(
+                        saving = false,
+                        selectedKey = null,
+                        success = AppLocale.text(getApplication(), R.string.bm_account_deleted),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(saving = false, error = readable(e, row.currencyCode)) }
+            }
+        }
+    }
+
     fun startCreateAccount() {
         if (!_state.value.localLedgerAllowed || _state.value.saving || _state.value.draft != null) return
         _state.update {

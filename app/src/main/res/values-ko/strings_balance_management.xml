@@ -110,4 +110,8 @@
     <string name="bm_remote_bound_local_blocked">이 카드는 Wealthfolio 계정에 연결되어 있습니다. 로컬 원장을 만들거나 편집하려면 먼저 연결을 해제하세요</string>
     <string name="bm_card_removed_retry">카드가 프로필에서 제거되었습니다. 돌아가서 다시 시도하세요.</string>
     <string name="bm_account_created">수동 계정을 만들고 이 카드에 연결했습니다</string>
+    <string name="bm_delete_account">계정 삭제</string>
+    <string name="bm_delete_account_title">이 로컬 계정을 삭제할까요?</string>
+    <string name="bm_delete_account_body">계정과 스냅샷, 거래 내역을 영구히 삭제하고 이 계정에 연결된 모든 카드에서 해제합니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="bm_account_deleted">계정을 삭제했습니다</string>
 </resources>

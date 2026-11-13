@@ -111,10 +111,26 @@ jobs:
             -PcardfolioVersionCode="$VERSION_CODE" \
             :app:assembleRelease
 
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-${{ github.ref_name }}
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/seeds.txt
+            app/build/outputs/mapping/release/usage.txt
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Verify and package APKs
         shell: bash
         run: |
           set -euo pipefail
+          mapping="app/build/outputs/mapping/release/mapping.txt"
+          if [[ ! -s "$mapping" ]]; then
+            echo "::error::R8 mapping is missing; the release APK is not minified."
+            exit 1
+          fi
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           for abi in arm64-v8a armeabi-v7a x86 x86_64 universal; do

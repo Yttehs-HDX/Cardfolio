@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import com.cardfolio.app.finance.ProfileSource
+import java.util.Locale
 
 /** Positions are fractions of the movable area: 0 = left/top, 1 = right/bottom. */
 data class CardOverlaySettings(
@@ -42,6 +43,21 @@ data class WalletEntry(
     val cardKind: CardKind = CardKind.PAYMENT,
     val network: String? = null,
     val networkTiers: Map<String, String> = emptyMap(),
+    val provider: String = "",
 )
 data class Profile(val id: String, val name: String, val layout: String = "Stack", val sourceType: ProfileSource = ProfileSource.MANUAL)
-data class DisplayCard(val entry: WalletEntry, val face: CardFace, val showBalance: Boolean = false, val displayCurrency: String? = null)
+data class DisplayCard(
+    val entry: WalletEntry,
+    val face: CardFace,
+    val showBalance: Boolean = false,
+    val displayCurrency: String? = null,
+    val supportedCurrencies: Set<String> = emptySet(),
+)
+
+/** Decorative spend currencies, stored as a sorted comma-separated list; blank means unset. */
+internal fun decodeCurrencyCodes(raw: String?): Set<String> =
+    raw.orEmpty().split(',').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+
+internal fun encodeCurrencyCodes(codes: Set<String>): String? =
+    codes.map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct().sorted()
+        .takeIf { it.isNotEmpty() }?.joinToString(",")

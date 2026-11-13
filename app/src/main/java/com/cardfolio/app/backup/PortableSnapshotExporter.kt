@@ -11,6 +11,7 @@ import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.WALLET_SCHEMA_VERSION
 import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.HIDE_BALANCES
+import com.cardfolio.app.PRIMARY_CURRENCY
 import com.cardfolio.app.DataSafetyCoordinator
 import com.google.gson.stream.JsonWriter
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,11 @@ import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 /** The portable, non-secret subset of settings. */
-internal data class PortablePreferences(val currentProfile: String, val hideBalances: Boolean)
+internal data class PortablePreferences(
+    val currentProfile: String,
+    val hideBalances: Boolean,
+    val primaryCurrency: String? = null,
+)
 
 /** Prototype only. It is not wired to SAF or a user-facing export action. */
 internal object PortableSnapshotExporter {
@@ -45,12 +50,12 @@ internal object PortableSnapshotExporter {
     private fun b(name: String) = Field(name, name, Kind.BOOLEAN)
     private val sections = listOf(
         Section("cards", listOf(
-            Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
+            Table("entries", "entries", listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("provider"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
             Table("faces", "faces", listOf(s("id"), Field("imagePath", "image", Kind.IMAGE), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale")))
         )),
         Section("profiles", listOf(
             Table("profiles", "profiles", listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
-            Table("profile_entries", "memberships", listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true)))
+            Table("profile_entries", "memberships", listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true), s("supportedCurrencies", true)))
         )),
         Section("accounts", listOf(Table("financial_accounts", "accounts", listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))))),
         Section("ledger", listOf(
@@ -71,7 +76,11 @@ internal object PortableSnapshotExporter {
         context, database, destination, appVersion, createdAt,
         preferences = {
             val values = settings.data.first()
-            PortablePreferences(values[CURRENT_PROFILE] ?: "default", values[HIDE_BALANCES] ?: false)
+            PortablePreferences(
+                values[CURRENT_PROFILE] ?: "default",
+                values[HIDE_BALANCES] ?: false,
+                values[PRIMARY_CURRENCY],
+            )
         }, validate = { PortableRestorePrototype.preview(context, it) }
     )
 
@@ -129,7 +138,12 @@ internal object PortableSnapshotExporter {
                                 val bytes = ByteArrayOutputStream()
                                 JsonWriter(OutputStreamWriter(bytes, StandardCharsets.UTF_8)).use { writer ->
                                     writer.beginObject().name("currentProfile").value(limitedString(snapshotPreferences.currentProfile))
-                                        .name("hideBalances").value(snapshotPreferences.hideBalances).endObject()
+                                        .name("hideBalances").value(snapshotPreferences.hideBalances)
+                                        .name("primaryCurrency").apply {
+                                            val code = snapshotPreferences.primaryCurrency
+                                            if (code == null) nullValue() else value(limitedString(code))
+                                        }
+                                        .endObject()
                                 }
                                 ByteArrayInputStream(bytes.toByteArray())
                             } + images.values.map { (name, image) ->

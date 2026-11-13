@@ -39,6 +39,35 @@ class CardKindMigrationTest {
         }
     }
 
+    @Test fun versionNineteenAddsProviderAndNormalizesCardCategories() {
+        val name = "card-provider-migration-nineteen"
+        helper.createDatabase(name, 18).apply {
+            execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES ('p','Wallet','Stack','MANUAL')")
+            execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner) VALUES ('f1','/missing','Crop',1.5,16)")
+            listOf(
+                "a" to "银行储蓄",
+                "b" to "信用卡",
+                "c" to "钱包",
+                "d" to "交通卡",
+                "e" to "其他",
+                "f" to "",
+            ).forEach { (id, category) ->
+                execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES ('$id','f1','Card $id','','$category')")
+            }
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 19, true, WalletDatabase.MIGRATION_18_19).use { db ->
+            db.query("SELECT category,provider FROM entries ORDER BY id").use {
+                val expected = listOf("借记卡", "信用卡", "预付卡", "预付卡", "", "")
+                expected.forEach { category ->
+                    check(it.moveToNext())
+                    assertEquals(category, it.getString(0))
+                    assertEquals("", it.getString(1))
+                }
+            }
+        }
+    }
+
     @Test fun versionEighteenAddsPerNetworkTiersWithoutChangingLegacyTier() {
         val name = "card-tiers-migration-eighteen"
         helper.createDatabase(name, 17).apply {

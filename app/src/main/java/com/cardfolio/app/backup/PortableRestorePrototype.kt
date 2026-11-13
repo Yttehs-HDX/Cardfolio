@@ -14,16 +14,22 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cardfolio.app.AppLocale
 import com.cardfolio.app.AppStorage
+import com.cardfolio.app.CARD_CATEGORIES
+import com.cardfolio.app.R
 import com.cardfolio.app.CURRENT_PROFILE
 import com.cardfolio.app.CardKind
 import com.cardfolio.app.DataSafetyCoordinator
 import com.cardfolio.app.FaceThumbnails
 import com.cardfolio.app.HIDE_BALANCES
+import com.cardfolio.app.PRIMARY_CURRENCY
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.WALLET_SCHEMA_VERSION
 import com.cardfolio.app.decodeNetworkTiers
+import com.cardfolio.app.decodeCurrencyCodes
 import com.cardfolio.app.networkTokens
+import com.cardfolio.app.normalizeCardCategory
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.ProfileSource
@@ -81,8 +87,8 @@ internal object PortableRestorePrototype {
     private val tables = listOf(
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
         Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale"))),
-        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
-        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true))),
+        Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("provider"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
+        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true), s("supportedCurrencies", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
         Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
         Table("ledger", "snapshots", "balance_snapshots", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
@@ -156,7 +162,11 @@ internal object PortableRestorePrototype {
                 val oldImages = database.walletDao().imagePaths().filter { it.isNotBlank() }
                 val oldConnections = database.remoteDao().allConnectionIds()
                 val previousPreferences = settings.data.first().let { values ->
-                    PortablePreferences(values[CURRENT_PROFILE] ?: "default", values[HIDE_BALANCES] ?: false)
+                    PortablePreferences(
+                        values[CURRENT_PROFILE] ?: "default",
+                        values[HIDE_BALANCES] ?: false,
+                        values[PRIMARY_CURRENCY],
+                    )
                 }
                 val secrets = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE)
                 val connectionIds = remapConnectionIds(snapshot.rows.getValue("remote_connections"), secrets)
@@ -192,7 +202,7 @@ internal object PortableRestorePrototype {
                 if (!applyPreferences(settings, snapshot.preferences)) {
                     images.values.forEach { it.delete() }
                     RestoreJournal.clear(context)
-                    throw IllegalStateException("无法写入恢复偏好，现有数据未修改")
+                    throw IllegalStateException(AppLocale.text(context, R.string.backup_restore_preference_failed))
                 }
                 try {
                     database.withTransaction {
@@ -207,7 +217,7 @@ internal object PortableRestorePrototype {
                 }
                 val settled = settleCommittedRestore(context, database, settings, pending)
                 if (settled) RestoreJournal.clear(context)
-                val warning = if (settled) null else "数据已恢复，但旧数据清理或偏好应用未完成，将在下次启动时重试。"
+                val warning = if (settled) null else AppLocale.text(context, R.string.backup_restore_warning_cleanup)
                 WorkspaceRestoreResult(snapshot.preferences, manifest.counts, warning)
             }
         }
@@ -252,6 +262,8 @@ internal object PortableRestorePrototype {
         settings.edit { values ->
             values[CURRENT_PROFILE] = preferences.currentProfile
             values[HIDE_BALANCES] = preferences.hideBalances
+            preferences.primaryCurrency?.let { values[PRIMARY_CURRENCY] = it }
+                ?: values.remove(PRIMARY_CURRENCY)
         }
         true
     } catch (failure: CancellationException) {
@@ -432,11 +444,15 @@ internal object PortableRestorePrototype {
                 schemaVersion <= 13 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(3))
                 schemaVersion <= 15 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(1))
                 schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
+                schemaVersion <= 19 && table.sqlName == "profile_entries" ->
+                    table.copy(fields = table.fields.filterNot { it.name == "supportedCurrencies" })
                 schemaVersion <= 12 && table.sqlName == "entries" -> table.copy(fields = table.fields.take(5))
                 schemaVersion <= 16 && table.sqlName == "entries" ->
-                    table.copy(fields = table.fields.filterNot { it.name == "tier" || it.name == "tiers" })
+                    table.copy(fields = table.fields.filterNot { it.name in setOf("provider", "tier", "tiers") })
                 schemaVersion == 17 && table.sqlName == "entries" ->
-                    table.copy(fields = table.fields.filterNot { it.name == "tiers" })
+                    table.copy(fields = table.fields.filterNot { it.name in setOf("provider", "tiers") })
+                schemaVersion == 18 && table.sqlName == "entries" ->
+                    table.copy(fields = table.fields.filterNot { it.name == "provider" })
                 else -> table
             }
         }
@@ -471,6 +487,9 @@ internal object PortableRestorePrototype {
         if (schemaVersion <= 11) {
             rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("displayCurrency" to null) }
         }
+        if (schemaVersion <= 19) {
+            rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("supportedCurrencies" to null) }
+        }
         if (schemaVersion <= 12) {
             rows["entries"] = rows.getValue("entries").map { row ->
                 row + ("cardKind" to if (row["category"] == "Account") "ACCOUNT" else "PAYMENT") + ("network" to null)
@@ -492,12 +511,17 @@ internal object PortableRestorePrototype {
         if (schemaVersion == 17) {
             rows["entries"] = rows.getValue("entries").map { row -> row + ("tiers" to null) }
         }
+        rows["entries"] = rows.getValue("entries").map { row ->
+            row + ("provider" to ((row["provider"] as? String).orEmpty())) +
+                ("category" to normalizeCardCategory(row["category"] as? String))
+        }
         val preferencesEntry = requireNotNull(zip.getEntry("${PREFIX}data/preferences.json"))
         val preferences = BoundedJsonReader(strictUtf8(zip.getInputStream(preferencesEntry))).use { input ->
             JsonReader(input).use { reader ->
                 reader.strictness = Strictness.STRICT
                 var current: String? = null
                 var hidden: Boolean? = null
+                var primary: String? = null
                 val seen = mutableSetOf<String>()
                 reader.beginObject()
                 while (reader.hasNext()) {
@@ -506,12 +530,16 @@ internal object PortableRestorePrototype {
                     when (name) {
                         "currentProfile" -> current = text(reader, budget)
                         "hideBalances" -> { require(reader.peek() == JsonToken.BOOLEAN); hidden = reader.nextBoolean() }
+                        "primaryCurrency" -> {
+                            primary = if (reader.peek() == JsonToken.NULL) { reader.nextNull(); null }
+                            else text(reader, budget).also { currency(it) }
+                        }
                         else -> error("Unknown preference")
                     }
                 }
                 reader.endObject()
                 require(reader.peek() == JsonToken.END_DOCUMENT)
-                PortablePreferences(requireNotNull(current), requireNotNull(hidden))
+                PortablePreferences(requireNotNull(current), requireNotNull(hidden), primary)
             }
         }
         return Snapshot(rows, preferences)
@@ -625,6 +653,8 @@ internal object PortableRestorePrototype {
         }
         cards.values.forEach { row ->
             require(row.string("faceId") in faces) { "Card face is missing" }
+            require(row.string("category") in CARD_CATEGORIES || row.string("category").isEmpty()) { "Invalid card category" }
+            require(row.string("provider").length <= 120 && row.string("provider").none(Char::isISOControl)) { "Invalid card provider" }
             require(row.string("cardKind") in CardKind.entries.map { it.name }) { "Invalid card kind" }
             (row["network"] as? String)?.let { network ->
                 require(network.isNotBlank() && network.length <= 120 && network.none(Char::isISOControl)) { "Invalid card network" }
@@ -646,6 +676,13 @@ internal object PortableRestorePrototype {
             require(row.string("profileId") in profiles && row.string("entryId") in cards)
             require(row.long("position") in 0..1000000)
             (row["displayCurrency"] as? String)?.let { currency(it) }
+            (row["supportedCurrencies"] as? String)?.let { raw ->
+                val codes = decodeCurrencyCodes(raw)
+                require(codes.isNotEmpty() && codes.size <= 20 && codes.joinToString(",") == raw) {
+                    "Invalid supported currencies"
+                }
+                codes.forEach { currency(it) }
+            }
         }
         accounts.values.forEach { row ->
             val profile = requireNotNull(profiles[row.string("profileId")])

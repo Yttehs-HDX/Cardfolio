@@ -24,13 +24,13 @@ class CardKindTest {
 
     @Test fun legacyBothValueKeepsWorking() {
         assertEquals(CardKind.BOTH, CardKind.fromStorage("BOTH"))
-        assertEquals("消费卡 · 账户卡", CardKind.fromStorage("BOTH").label)
+        assertEquals(setOf(CardRole.PAYMENT, CardRole.ACCOUNT), CardKind.fromStorage("BOTH").roles)
         assertEquals(CardKind.PAYMENT, CardKind.fromStorage("UNKNOWN"))
     }
 
-    @Test fun transitCardIsLabelledAndKeepsItsNetwork() {
-        assertEquals("交通卡", CardKind.TRANSIT.label)
-        assertEquals("消费卡 · 账户卡 · 交通卡", CardKind.ALL.label)
+    @Test fun transitCardKeepsItsRolesAndNetwork() {
+        assertEquals(setOf(CardRole.TRANSIT), CardKind.TRANSIT.roles)
+        assertEquals(CardRole.entries.toSet(), CardKind.ALL.roles)
         assertTrue(CardKind.TRANSIT.acceptsNetwork)
         assertTrue(CardKind.ACCOUNT_TRANSIT.acceptsNetwork)
         assertFalse(CardKind.ACCOUNT.acceptsNetwork)
@@ -64,6 +64,17 @@ class CardKindTest {
             resolveNetworkTiers(null, "World", "Mastercard, Visa"),
         )
         assertTrue(resolveNetworkTiers(null, "World", null).isEmpty())
+    }
+
+    @Test fun legacyCardCategoriesNormalizeToTheFixedChoices() {
+        assertEquals(listOf("借记卡", "信用卡", "预付卡"), CARD_CATEGORIES)
+        assertEquals("借记卡", normalizeCardCategory("银行储蓄"))
+        assertEquals("借记卡", normalizeCardCategory("debit"))
+        assertEquals("信用卡", normalizeCardCategory("Credit"))
+        assertEquals("预付卡", normalizeCardCategory("钱包"))
+        assertEquals("预付卡", normalizeCardCategory("交通卡"))
+        assertEquals("", normalizeCardCategory("其他"))
+        assertEquals("", normalizeCardCategory(null))
     }
 
     @Test fun tierSanitizingKeepsOnlySelectedNetworks() {

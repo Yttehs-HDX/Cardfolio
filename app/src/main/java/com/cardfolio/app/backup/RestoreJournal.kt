@@ -49,10 +49,12 @@ internal object RestoreJournal {
                 add("preferences", JsonObject().apply {
                     addProperty("currentProfile", pending.preferences.currentProfile)
                     addProperty("hideBalances", pending.preferences.hideBalances)
+                    addProperty("primaryCurrency", pending.preferences.primaryCurrency)
                 })
                 add("previousPreferences", JsonObject().apply {
                     addProperty("currentProfile", pending.previousPreferences.currentProfile)
                     addProperty("hideBalances", pending.previousPreferences.hideBalances)
+                    addProperty("primaryCurrency", pending.previousPreferences.primaryCurrency)
                 })
                 add("fingerprints", JsonObject().apply {
                     pending.fingerprints.forEach { (table, value) -> addProperty(table, value) }
@@ -91,7 +93,8 @@ internal object RestoreJournal {
             val values = document.getAsJsonObject(name)
             return PortablePreferences(
                 requireNotNull(values.get("currentProfile")).asString,
-                requireNotNull(values.get("hideBalances")).asBoolean
+                requireNotNull(values.get("hideBalances")).asBoolean,
+                values.get("primaryCurrency")?.takeIf { !it.isJsonNull }?.asString,
             )
         }
         val fingerprintValues = document.getAsJsonObject("fingerprints")

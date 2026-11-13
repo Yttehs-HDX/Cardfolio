@@ -43,6 +43,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -72,7 +73,10 @@ fun CardOrderScreen(
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
     val listState = rememberLazyListState()
     var pending by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Int?>(null) }
+    val dragDescription = stringResource(R.string.order_drag_handle)
+    val moveUpLabel = stringResource(R.string.action_move_up)
+    val moveDownLabel = stringResource(R.string.action_move_down)
 
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
         order.add(to.index, order.removeAt(from.index))
@@ -91,9 +95,9 @@ fun CardOrderScreen(
         latestReorder(desired) { success ->
             pending = false
             if (success) {
-                Toast.makeText(context, "顺序已保存", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.order_saved, Toast.LENGTH_SHORT).show()
             } else {
-                message = "排序未保存，已恢复原顺序"
+                message = R.string.order_save_failed
                 order.clear(); order.addAll(latestCards.map { it.entry.id })
             }
         }
@@ -118,19 +122,19 @@ fun CardOrderScreen(
     val commitDrag by rememberUpdatedState(::commit)
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("卡片排序") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") }
+        TopAppBar(title = { Text(stringResource(R.string.order_title)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.order_back)) }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Text(
-                "长按右侧手柄拖动排序；其他卡片会实时让位，手柄支持无障碍上移/下移。",
+                stringResource(R.string.order_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
             message?.let {
-                Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                Text(stringResource(it), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             LazyColumn(
@@ -144,10 +148,14 @@ fun CardOrderScreen(
                     if (card != null) {
                         ReorderableItem(reorderableState, key = id) { isDragging ->
                             ListItem(
+                                leadingContent = { CardFaceThumbnail(card, Modifier.testTag("order-thumbnail-${card.entry.id}")) },
                                 headlineContent = { Text(card.entry.name) },
                                 supportingContent = {
                                     Text(
-                                        card.entry.category.ifBlank { card.entry.cardKind.label },
+                                        listOfNotNull(
+                                            card.entry.provider.trim().takeIf { it.isNotEmpty() },
+                                            card.entry.category.trim().takeIf { it.isNotEmpty() }?.let { cardCategoryLabel(it) } ?: card.entry.cardKind.displayLabel(),
+                                        ).joinToString(" · "),
                                         maxLines = 1,
                                     )
                                 },
@@ -166,10 +174,10 @@ fun CardOrderScreen(
                                             )
                                             .testTag("drag-handle-$id")
                                             .semantics {
-                                                contentDescription = "拖动排序"
+                                                contentDescription = dragDescription
                                                 customActions = listOf(
-                                                    CustomAccessibilityAction("上移") { moveBy(id, -1); true },
-                                                    CustomAccessibilityAction("下移") { moveBy(id, 1); true },
+                                                    CustomAccessibilityAction(moveUpLabel) { moveBy(id, -1); true },
+                                                    CustomAccessibilityAction(moveDownLabel) { moveBy(id, 1); true },
                                                 )
                                             },
                                         contentAlignment = Alignment.Center,

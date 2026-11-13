@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 private fun joinNetworks(values: Collection<String>): String {
@@ -55,8 +56,8 @@ internal fun CardMetadataFields(
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         MetadataSection(
-            title = "卡片类型",
-            caption = "可多选：刷卡展示、账户或出行。",
+            title = stringResource(R.string.metadata_kind_title),
+            caption = stringResource(R.string.metadata_kind_caption),
         ) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -66,15 +67,15 @@ internal fun CardMetadataFields(
                     FilterChip(
                         selected = role in kind.roles,
                         onClick = { onKindChange(kind.toggle(role)) },
-                        label = { Text(role.label) },
+                        label = { Text(stringResource(role.labelRes)) },
                     )
                 }
             }
         }
         if (kind.acceptsNetwork) {
             MetadataSection(
-                title = "卡组织",
-                caption = "可多选，也可留空。",
+                title = stringResource(R.string.metadata_network_title),
+                caption = stringResource(R.string.metadata_network_caption),
             ) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -83,7 +84,7 @@ internal fun CardMetadataFields(
                     FilterChip(
                         selected = selectedNetworks.isEmpty(),
                         onClick = { changeNetwork("") },
-                        label = { Text("无卡组织") },
+                        label = { Text(stringResource(R.string.metadata_no_network)) },
                     )
                     CARD_NETWORKS.forEach { name ->
                         val selected = name in selectedNetworks
@@ -94,22 +95,22 @@ internal fun CardMetadataFields(
                                 if (selected) next.remove(name) else next.add(name)
                                 changeNetwork(joinNetworks(next))
                             },
-                            label = { Text(name) },
+                            label = { Text(cardNetworkLabel(name)) },
                         )
                     }
                 }
             }
             if (CardRole.PAYMENT in kind.roles && tieredNetworks.isNotEmpty()) {
                 MetadataSection(
-                    title = "卡片等级",
-                    caption = "每个卡组织单独设置；金色标记为高端等级。",
+                    title = stringResource(R.string.metadata_tier_title),
+                    caption = stringResource(R.string.metadata_tier_caption),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         tieredNetworks.forEach { (networkName, options) ->
                             val selectedTier = networkTiers[networkName].orEmpty()
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    networkName,
+                                    cardNetworkLabel(networkName),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -121,7 +122,7 @@ internal fun CardMetadataFields(
                                         selected = selectedTier.isBlank(),
                                         onClick = { changeTier(networkName, "") },
                                         modifier = Modifier.testTag("tier-chip-$networkName-none"),
-                                        label = { Text("未设置") },
+                                        label = { Text(stringResource(R.string.metadata_tier_unset)) },
                                     )
                                     val all = if (selectedTier.isNotBlank() && selectedTier !in options) options + selectedTier else options
                                     all.forEach { option ->
@@ -140,7 +141,7 @@ internal fun CardMetadataFields(
                                             selected = selectedTier == option,
                                             onClick = { changeTier(networkName, if (selectedTier == option) "" else option) },
                                             modifier = Modifier.testTag("tier-chip-$networkName-$option"),
-                                            label = { Text(option) },
+                                            label = { Text(cardTierLabel(networkName, option)) },
                                             leadingIcon = premiumIcon,
                                         )
                                     }
@@ -151,20 +152,20 @@ internal fun CardMetadataFields(
                 }
             }
             MetadataSection(
-                title = "自定义卡组织",
-                caption = "没有在列表中的可手动填写。",
+                title = stringResource(R.string.metadata_custom_network_title),
+                caption = stringResource(R.string.metadata_custom_network_caption),
             ) {
                 OutlinedTextField(
                     value = network,
                     onValueChange = { changeNetwork(it.take(120)) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("卡组织名称") },
+                    label = { Text(stringResource(R.string.metadata_network_name)) },
                     singleLine = true,
                 )
             }
         } else {
             Text(
-                "账户卡通常没有卡组织；如果它也是银行卡或交通卡，请同时选择对应类型。",
+                stringResource(R.string.metadata_account_card_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -1,13 +1,17 @@
 package com.cardfolio.app
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import java.util.Locale
 
 /** What a card can be used as. A card can combine several roles. */
-enum class CardRole(val label: String) {
-    PAYMENT("消费卡"),
-    ACCOUNT("账户卡"),
-    TRANSIT("交通卡"),
+enum class CardRole(@StringRes val labelRes: Int) {
+    PAYMENT(R.string.card_role_payment),
+    ACCOUNT(R.string.card_role_account),
+    TRANSIT(R.string.card_role_transit),
 }
 
 /** The selected roles of a card, stored by enum name for backward compatibility. */
@@ -19,8 +23,6 @@ enum class CardKind(val roles: Set<CardRole>) {
     PAYMENT_TRANSIT(setOf(CardRole.PAYMENT, CardRole.TRANSIT)),
     ACCOUNT_TRANSIT(setOf(CardRole.ACCOUNT, CardRole.TRANSIT)),
     ALL(setOf(CardRole.PAYMENT, CardRole.ACCOUNT, CardRole.TRANSIT));
-
-    val label: String get() = CardRole.entries.filter { it in roles }.joinToString(" · ") { it.label }
 
     /** Every role except a pure account card carries an issuing network. */
     val acceptsNetwork: Boolean get() = roles.any { it != CardRole.ACCOUNT }
@@ -42,6 +44,70 @@ enum class CardKind(val roles: Set<CardRole>) {
 
 /** Common networks offered as chips; any other value can still be typed in. */
 val CARD_NETWORKS = listOf("银联", "Visa", "Mastercard", "JCB", "American Express", "Discover", "交通联合")
+
+/** Fixed category choices shown as a single-choice row in the card editor. */
+val CARD_CATEGORIES = listOf("借记卡", "信用卡", "预付卡")
+
+@Composable
+fun CardKind.displayLabel(): String {
+    val labels = ArrayList<String>(roles.size)
+    for (role in CardRole.entries) {
+        if (role in roles) labels.add(stringResource(role.labelRes))
+    }
+    return labels.joinToString(" · ")
+}
+
+@StringRes
+fun cardCategoryLabelRes(value: String): Int? = when (value) {
+    "借记卡" -> R.string.card_category_debit
+    "信用卡" -> R.string.card_category_credit
+    "预付卡" -> R.string.card_category_prepaid
+    else -> null
+}
+
+@Composable
+fun cardCategoryLabel(value: String): String =
+    cardCategoryLabelRes(value)?.let { stringResource(it) } ?: value
+
+@StringRes
+fun cardNetworkLabelRes(value: String): Int? = when (value.trim()) {
+    "银联" -> R.string.card_network_unionpay
+    "交通联合" -> R.string.card_network_transit_union
+    else -> null
+}
+
+/** Known preset networks have a localized display name; custom networks stay as entered. */
+@Composable
+fun cardNetworkLabel(value: String): String =
+    cardNetworkLabelRes(value)?.let { stringResource(it) } ?: value
+
+@Composable
+fun cardTierLabel(network: String, tier: String): String {
+    val res = when (network.trim()) {
+        "银联" -> when (tier) {
+            "普卡" -> R.string.card_tier_classic
+            "金卡" -> R.string.card_tier_gold
+            "白金卡" -> R.string.card_tier_platinum
+            "钻石卡" -> R.string.card_tier_diamond
+            else -> null
+        }
+        else -> null
+    }
+    return res?.let { stringResource(it) } ?: tier
+}
+
+/** Maps the legacy free-text category values onto [CARD_CATEGORIES]; unknown values become blank. */
+fun normalizeCardCategory(value: String?): String {
+    val raw = value.orEmpty().trim()
+    if (raw.isEmpty()) return ""
+    val lower = raw.lowercase(Locale.ROOT)
+    return when {
+        lower == "debit" || raw in setOf("借记卡", "银行储蓄", "储蓄卡") -> "借记卡"
+        lower == "credit" || raw == "信用卡" -> "信用卡"
+        lower == "prepaid" || raw in setOf("预付卡", "钱包", "交通卡") -> "预付卡"
+        else -> ""
+    }
+}
 
 /** Product tiers published by networks that formalize them; other networks offer no tier menu. */
 val CARD_NETWORK_TIERS: Map<String, List<String>> = mapOf(
@@ -118,6 +184,6 @@ fun sanitizeNetworkTiers(tiers: Map<String, String>, networks: Collection<String
 /** Trims a tier and rejects control characters; callers drop it when the card is not a payment card. */
 fun normalizeCardTier(value: String?): String? {
     val tier = value?.trim()?.take(40)?.takeIf { it.isNotEmpty() } ?: return null
-    require(tier.none(Char::isISOControl)) { "卡片等级无效" }
+    require(tier.none(Char::isISOControl)) { "Invalid card tier" }
     return tier
 }

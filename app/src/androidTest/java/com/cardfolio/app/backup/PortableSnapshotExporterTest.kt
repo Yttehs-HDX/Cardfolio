@@ -121,11 +121,13 @@ class PortableSnapshotExporterTest {
             assertArrayEquals(image.readBytes(), zip.getInputStream(imageEntry).readBytes())
             assertEquals(3, json(zip, "profiles").getAsJsonArray("memberships").size())
             assertTrue(json(zip, "profiles").getAsJsonArray("memberships").all { it.asJsonObject.has("displayCurrency") && it.asJsonObject["displayCurrency"].isJsonNull })
+            assertTrue(json(zip, "profiles").getAsJsonArray("memberships").all { it.asJsonObject.has("supportedCurrencies") && it.asJsonObject["supportedCurrencies"].isJsonNull })
             assertTrue(json(zip, "accounts").getAsJsonArray("accounts")[0].asJsonObject["archived"].asBoolean)
             assertEquals(-250, json(zip, "ledger").getAsJsonArray("transactions")[0].asJsonObject["signedAmountMinor"].asInt)
             assertEquals(2, json(zip, "bindings").getAsJsonArray("bindings").size())
             assertEquals(1, json(zip, "remote").getAsJsonArray("bindings").size())
             assertTrue(json(zip, "preferences")["hideBalances"].asBoolean)
+            assertTrue(json(zip, "preferences")["primaryCurrency"].isJsonNull)
             zip.entries().toList().filterNot { it.name.contains("/images/") }.forEach {
                 assertFalse(zip.getInputStream(it).bufferedReader().readText().contains(marker))
             }
@@ -163,7 +165,7 @@ class PortableSnapshotExporterTest {
             }
             entered.await()
             val saving = async(start = CoroutineStart.UNDISPATCHED) {
-                repo.save(oldCard, "Updated", "", "", Uri.fromFile(replacement), "Crop", 1.5f, 8)
+                repo.save(oldCard, "Updated", "", "", "", Uri.fromFile(replacement), "Crop", 1.5f, 8)
             }
             val preferencesChange = async(start = CoroutineStart.UNDISPATCHED) {
                 DataSafetyCoordinator.locked { settings.edit { it[CURRENT_PROFILE] = "p1"; it[HIDE_BALANCES] = false } }

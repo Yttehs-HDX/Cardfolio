@@ -202,13 +202,69 @@ class PortableRestorePrototypeTest {
         } finally { restored.close() }
     }
 
+    @Test fun providerAndFixedCategoryRoundTripThroughBackup() = runBlocking {
+        source.openHelper.writableDatabase.execSQL(
+            "UPDATE entries SET provider='招商银行', category='信用卡' WHERE id='card1'")
+        val input = archive()
+        ZipFile(input).use { zip ->
+            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
+            val entry = cards.getAsJsonArray("entries").map { it.asJsonObject }.single { it["id"].asString == "card1" }
+            assertEquals("招商银行", entry["provider"].asString)
+            assertEquals("信用卡", entry["category"].asString)
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT provider,category FROM entries WHERE id='card1'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("招商银行", it.getString(0))
+                assertEquals("信用卡", it.getString(1))
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun versionEighteenArchiveGetsAnEmptyProvider() = runBlocking {
+        val legacy = rewrite(archive(), "version-eighteen.cardfolio", schemaVersion = 18) { name, bytes ->
+            when {
+                name.endsWith("cards.json") -> {
+                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                    cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("provider") }
+                    cards.toString().toByteArray()
+                }
+                name.endsWith("profiles.json") -> {
+                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.toString().toByteArray()
+                }
+                else -> bytes
+            }
+        }
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(NULLIF(provider,'')) FROM entries").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+                assertEquals(0, it.getInt(1))
+            }
+        } finally { restored.close() }
+    }
+
     @Test fun versionSixteenArchiveRestoresWithoutATier() = runBlocking {
         val legacy = rewrite(archive(), "version-sixteen.cardfolio", schemaVersion = 16) { name, bytes ->
-            if (name.endsWith("cards.json")) {
-                val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("tier"); it.asJsonObject.remove("tiers") }
-                cards.toString().toByteArray()
-            } else bytes
+            when {
+                name.endsWith("cards.json") -> {
+                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
+                    cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("provider"); it.asJsonObject.remove("tier"); it.asJsonObject.remove("tiers") }
+                    cards.toString().toByteArray()
+                }
+                name.endsWith("profiles.json") -> {
+                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.toString().toByteArray()
+                }
+                else -> bytes
+            }
         }
         val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
@@ -233,13 +289,13 @@ class PortableRestorePrototypeTest {
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network", "tier", "tiers").forEach(entry::remove)
+                        listOf("provider", "cardKind", "network", "tier", "tiers").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes
@@ -274,13 +330,13 @@ class PortableRestorePrototypeTest {
                     }
                     cards.getAsJsonArray("entries").forEach { element ->
                         val entry = element.asJsonObject
-                        listOf("cardKind", "network", "tier", "tiers").forEach(entry::remove)
+                        listOf("provider", "cardKind", "network", "tier", "tiers").forEach(entry::remove)
                     }
                     cards.toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes

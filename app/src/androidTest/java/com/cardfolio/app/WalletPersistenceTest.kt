@@ -85,7 +85,7 @@ class WalletPersistenceTest {
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
         val repository = WalletRepository(context, dao, "p")
-        repository.save(null, "Preset", "", "", null, "Crop", 1.586f, 20)
+        repository.save(null, "Preset", "", "", "", null, "Crop", 1.586f, 20)
         val card = dao.cards("p").first().single()
         assertEquals("", card.face.imagePath)
         repository.permanentlyDelete(card.entry.id)
@@ -99,7 +99,7 @@ class WalletPersistenceTest {
         original.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
         val repository = WalletRepository(context, db.walletDao())
-        repository.save(null, "Card", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
+        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
         val stored = db.walletDao().cards("default").first().single().face.imagePath
         org.junit.Assert.assertTrue("Imported faces are stored as WebP", stored.endsWith(".webp"))
         val bytes = java.io.File(stored).readBytes()
@@ -125,18 +125,54 @@ class WalletPersistenceTest {
         }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
         val repository = WalletRepository(context, db.walletDao())
-        repository.save(null, "Card", "", "", android.net.Uri.fromFile(png("face-first.png")), "Crop", 1.586f, 20)
+        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(png("face-first.png")), "Crop", 1.586f, 20)
         val card = db.walletDao().cards("default").first().single().toDisplayCard()
         val firstPath = card.face.imagePath
-        repository.save(card, "Card", "", "", android.net.Uri.fromFile(png("face-second.png")), "Crop", 1.586f, 20)
+        repository.save(card, "Card", "", "", "", android.net.Uri.fromFile(png("face-second.png")), "Crop", 1.586f, 20)
         val replacedCard = db.walletDao().cards("default").first().single().toDisplayCard()
         val replaced = replacedCard.face.imagePath
         assertNotEquals(firstPath, replaced)
         assertFalse(java.io.File(firstPath).exists())
         assertTrue(java.io.File(replaced).exists())
-        repository.save(replacedCard, "Card", "", "", null, "Crop", 1.586f, 20, removeImage = true)
+        repository.save(replacedCard, "Card", "", "", "", null, "Crop", 1.586f, 20, removeImage = true)
         assertEquals("", db.walletDao().cards("default").first().single().face.imagePath)
         assertFalse(java.io.File(replaced).exists())
+    }
+
+    @Test fun duplicateNamesPersistWithProviderAndCategory() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(null, "同名卡", "", "招商银行", "借记卡", null, "Crop", 1.586f, 20)
+        repository.save(null, "同名卡", "", "中国银行", "信用卡", null, "Crop", 1.586f, 20)
+        val cards = dao.cards("p").first()
+        assertEquals(2, cards.size)
+        assertEquals(setOf("同名卡"), cards.map { it.entry.name }.toSet())
+        val byProvider = cards.associateBy { it.entry.provider }
+        assertEquals("借记卡", byProvider.getValue("招商银行").entry.category)
+        assertEquals("信用卡", byProvider.getValue("中国银行").entry.category)
+    }
+
+    @Test fun spendAndDisplayCurrenciesPersistOnTheCard() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(
+            null, "Currency card", "", "招商银行", "信用卡", null, "Crop", 1.586f, 20,
+            supportedCurrencies = setOf("CNY", "USD"), displayCurrency = "USD",
+        )
+        val card = dao.cards("p").first().single()
+        assertEquals(setOf("CNY", "USD"), card.supportedCurrencies)
+        assertEquals("USD", card.displayCurrency)
+        repository.save(
+            card.toDisplayCard(), "Currency card", "", "招商银行", "信用卡", null, "Crop", 1.586f, 20,
+            supportedCurrencies = emptySet(), displayCurrency = null,
+        )
+        val cleared = dao.cards("p").first().single()
+        org.junit.Assert.assertTrue(cleared.supportedCurrencies.orEmpty().isEmpty())
+        org.junit.Assert.assertNull(cleared.displayCurrency)
     }
 
     @Test fun cardMetadataSurvivesArtEdit() = runBlocking {
@@ -144,20 +180,20 @@ class WalletPersistenceTest {
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
         val repository = WalletRepository(context, dao, "p")
-        repository.save(null, "Everyday", "", "", null, "Crop", 1.586f, 20)
+        repository.save(null, "Everyday", "", "", "", null, "Crop", 1.586f, 20)
         val card = dao.cards("p").first().single().toDisplayCard()
-        repository.save(card, "Everyday", "", "", null, "Crop", 1.586f, 20,
+        repository.save(card, "Everyday", "", "", "", null, "Crop", 1.586f, 20,
             cardKind = CardKind.BOTH, network = "Visa", networkTiers = mapOf("Visa" to "Platinum"))
         val tagged = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.BOTH, tagged.entry.cardKind)
         assertEquals("Visa", tagged.entry.network)
         assertEquals(mapOf("Visa" to "Platinum"), tagged.entry.networkTiers)
-        repository.save(tagged, "Everyday", "", "", null, "Crop", 1.586f, 20, zoom = 1.4f)
+        repository.save(tagged, "Everyday", "", "", "", null, "Crop", 1.586f, 20, zoom = 1.4f)
         val edited = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.BOTH, edited.entry.cardKind)
         assertEquals("Visa", edited.entry.network)
         assertEquals(mapOf("Visa" to "Platinum"), edited.entry.networkTiers)
-        repository.save(edited, "Everyday", "", "", null, "Crop", 1.586f, 20,
+        repository.save(edited, "Everyday", "", "", "", null, "Crop", 1.586f, 20,
             cardKind = CardKind.ACCOUNT, network = "Visa", networkTiers = mapOf("Visa" to "Platinum"))
         val account = dao.cards("p").first().single().toDisplayCard()
         assertEquals(CardKind.ACCOUNT, account.entry.cardKind)

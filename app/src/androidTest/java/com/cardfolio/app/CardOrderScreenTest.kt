@@ -2,6 +2,7 @@ package com.cardfolio.app
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -28,6 +29,7 @@ class CardOrderScreenTest {
                 })
             }
         }
+        compose.onAllNodesWithTag("order-thumbnail-a", useUnmergedTree = true).onFirst().assertIsDisplayed()
         compose.onAllNodesWithTag("drag-handle-a", useUnmergedTree = true).onFirst().performTouchInput {
             down(center)
             advanceEventTime(700)

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 @Entity(tableName = "faces")
@@ -36,23 +37,24 @@ data class EntryEntity(
     val network: String? = null,
     val tier: String? = null,
     val tiers: String? = null,
+    @ColumnInfo(defaultValue = "''") val provider: String = "",
 )
 @Entity(tableName = "profiles")
 data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
-data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false, val displayCurrency: String? = null)
-data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val displayCurrency: String? = null)
+data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
+data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
 data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     overlay.showAccountName, overlay.showAmount, overlay.accountNameX, overlay.accountNameY, overlay.amountX, overlay.amountY, overlay.textScale, overlay.textColor, overlay.accountNameScale)
-internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category, cardKind.name, network, null, encodeNetworkTiers(networkTiers))
-internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, displayCurrency)
+internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category, cardKind.name, network, null, encodeNetworkTiers(networkTiers), provider)
+internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, displayCurrency, decodeCurrencyCodes(supportedCurrencies))
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, overlayTextScale, overlayTextColor, accountNameScale))
 private fun EntryEntity.toModel(): WalletEntry = WalletEntry(
     id, faceId, name, description, category, CardKind.fromStorage(cardKind), network,
-    resolveNetworkTiers(tiers, tier, network),
+    resolveNetworkTiers(tiers, tier, network), provider,
 )
 private fun ProfileEntity.toModel() = Profile(id, name, layout, ProfileSource.valueOf(sourceType))
 
@@ -61,8 +63,8 @@ abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
     @Query("SELECT * FROM profiles ORDER BY name, id") abstract fun profiles(): Flow<List<ProfileEntity>>
     @Query("DELETE FROM profiles WHERE id = :id") abstract suspend fun deleteProfile(id: String): Int
-    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.displayCurrency AS displayCurrency, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
-    @Query("SELECT entries.*, 0 AS showBalance, NULL AS displayCurrency, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
+    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.displayCurrency AS displayCurrency, profile_entries.supportedCurrencies AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, 0 AS showBalance, NULL AS displayCurrency, NULL AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
     abstract fun library(): Flow<List<DisplayCardRow>>
     @Query("SELECT entryId, COUNT(*) AS count FROM profile_entries GROUP BY entryId") abstract fun libraryReferences(): Flow<List<LibraryReference>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
@@ -76,6 +78,8 @@ abstract class WalletDao {
     @Query("UPDATE profile_entries SET showBalance = :shown WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setShowBalance(profileId: String, entryId: String, shown: Boolean)
     @Query("UPDATE profile_entries SET displayCurrency = :currency WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setDisplayCurrency(profileId: String, entryId: String, currency: String?)
     @Query("SELECT displayCurrency FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun displayCurrency(profileId: String, entryId: String): String?
+    @Query("UPDATE profile_entries SET supportedCurrencies = :currencies WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setSupportedCurrencies(profileId: String, entryId: String, currencies: String?)
+    @Query("SELECT supportedCurrencies FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun supportedCurrencies(profileId: String, entryId: String): String?
     @Query("UPDATE profiles SET layout = :layout WHERE id = :profileId") abstract suspend fun setLayout(profileId: String, layout: String)
     @Query("UPDATE profiles SET name = :name WHERE id = :profileId") abstract suspend fun renameProfile(profileId: String, name: String)
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM profile_entries WHERE profileId = :profileId") abstract suspend fun nextPosition(profileId: String): Int
@@ -122,7 +126,7 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-internal const val WALLET_SCHEMA_VERSION = 18
+internal const val WALLET_SCHEMA_VERSION = 20
 @Database(
     entities = [
         FaceEntity::class,
@@ -333,18 +337,36 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE entries ADD COLUMN tiers TEXT")
             }
         }
+        // Free-text categories collapse to the fixed card types; provider starts empty.
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN provider TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE entries SET category = CASE " +
+                        "WHEN category IN ('借记卡','银行储蓄','储蓄卡','Debit','DEBIT') THEN '借记卡' " +
+                        "WHEN category IN ('信用卡','Credit','CREDIT') THEN '信用卡' " +
+                        "WHEN category IN ('预付卡','钱包','交通卡','Prepaid','PREPAID') THEN '预付卡' " +
+                        "ELSE '' END"
+                )
+            }
+        }
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE profile_entries ADD COLUMN supportedCurrencies TEXT")
+            }
+        }
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
+            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
         )
     }
 }
 
 class WalletRepository(private val context: Context, private val dao: WalletDao, val profileId: String = "default") {
     val profile = dao.profile(profileId).map { it?.toModel() }
-    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance, it.displayCurrency) } }
+    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance, it.displayCurrency, decodeCurrencyCodes(it.supportedCurrencies)) } }
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)
@@ -356,8 +378,18 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
             File(path).delete()
         }
     }
-    suspend fun save(existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f, overlay: CardOverlaySettings = existing?.face?.overlay ?: CardOverlaySettings(), cardKind: CardKind? = null, network: String? = null, networkTiers: Map<String, String> = emptyMap(), removeImage: Boolean = false) = DataSafetyCoordinator.locked {
-        require(overlay.isValid()) { "卡面账户信息位置无效" }
+    suspend fun save(existing: DisplayCard?, name: String, description: String, provider: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float = 1f, offsetX: Float = 0f, offsetY: Float = 0f, overlay: CardOverlaySettings = existing?.face?.overlay ?: CardOverlaySettings(), cardKind: CardKind? = null, network: String? = null, networkTiers: Map<String, String> = emptyMap(), supportedCurrencies: Set<String>? = existing?.supportedCurrencies, displayCurrency: String? = existing?.displayCurrency, removeImage: Boolean = false) = DataSafetyCoordinator.locked {
+        require(overlay.isValid()) { AppLocale.text(context, R.string.error_overlay_position) }
+        val resolvedProvider = provider.trim().take(120)
+        require(resolvedProvider.none(Char::isISOControl)) { AppLocale.text(context, R.string.error_provider_name) }
+        val resolvedSupported = (supportedCurrencies ?: emptySet())
+            .map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        require(resolvedSupported.size <= 20) { AppLocale.text(context, R.string.error_spend_currency_limit) }
+        resolvedSupported.forEach { require(isCurrencyCode(it)) { AppLocale.text(context, R.string.error_spend_currency_code) } }
+        val resolvedDisplay = displayCurrency?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        require(resolvedDisplay == null || isCurrencyCode(resolvedDisplay)) { AppLocale.text(context, R.string.error_display_currency) }
         val path = when {
             removeImage -> ""
             image != null -> importImage(image)
@@ -368,7 +400,7 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         val resolvedNetwork = if (!kind.acceptsNetwork) null else if (cardKind != null) {
             network?.trim()?.take(120)?.takeIf { it.isNotEmpty() }
         } else existing?.entry?.network
-        require(resolvedNetwork == null || resolvedNetwork.none(Char::isISOControl)) { "卡组织名称无效" }
+        require(resolvedNetwork == null || resolvedNetwork.none(Char::isISOControl)) { AppLocale.text(context, R.string.error_network_name) }
         val resolvedTiers = when {
             CardRole.PAYMENT !in kind.roles || resolvedNetwork == null -> emptyMap()
             cardKind != null -> sanitizeNetworkTiers(networkTiers, networkTokens(resolvedNetwork))
@@ -379,15 +411,26 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
             face.id,
             name,
             description,
-            category,
+            normalizeCardCategory(category),
             kind,
             resolvedNetwork,
             resolvedTiers,
+            resolvedProvider,
         )
         val previous = if (existing == null) {
             dao.save(face.toEntity(), entry.toEntity(), true, profileId)
             null
-        } else dao.saveExisting(face.toEntity(), entry.toEntity(), existing.face.toEntity(), existing.entry.toEntity())
+        } else try {
+            dao.saveExisting(face.toEntity(), entry.toEntity(), existing.face.toEntity(), existing.entry.toEntity())
+        } catch (error: IllegalStateException) {
+            throw IllegalStateException(AppLocale.text(context, R.string.error_card_changed), error)
+        }
+        dao.setSupportedCurrencies(
+            profileId,
+            entry.id,
+            encodeCurrencyCodes(if (CardRole.PAYMENT in kind.roles) resolvedSupported else emptySet()),
+        )
+        dao.setDisplayCurrency(profileId, entry.id, resolvedDisplay)
         if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) {
             FaceThumbnails.delete(context, previous)
             File(previous).delete()
@@ -398,10 +441,10 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         val source = File.createTempFile("face-", ".source", dir)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
-                requireNotNull(input) { "无法打开图片" }
+                requireNotNull(input) { AppLocale.text(context, R.string.error_image_open) }
                 source.outputStream().use { input.copyTo(it) }
             }
-            require(source.length() > 0) { "图片为空" }
+            require(source.length() > 0) { AppLocale.text(context, R.string.error_image_empty) }
             val stored = File(dir, "face-${UUID.randomUUID()}.webp")
             if (FaceImages.writeWebp(source, stored, FaceImages.STORED_MAX_SIDE, FaceImages.STORED_QUALITY)) {
                 source.delete()

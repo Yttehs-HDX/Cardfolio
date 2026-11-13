@@ -93,10 +93,10 @@ class ImageSafetyTest {
         val fixture = Fixture()
         try {
             fixture.seed()
-            fixture.repo.save(fixture.existing, "First", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
+            fixture.repo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
             val afterFirst = fixture.db.walletDao().library().first().single()
             try {
-                fixture.repo.save(fixture.existing, "Stale", "", "", null, "Crop", 1.586f, 20)
+                fixture.repo.save(fixture.existing, "Stale", "", "", "", null, "Crop", 1.586f, 20)
                 fail("A stale card save must be rejected")
             } catch (_: IllegalArgumentException) { }
             val current = fixture.db.walletDao().library().first().single()
@@ -115,7 +115,7 @@ class ImageSafetyTest {
             fixture.seed()
             gate.armed.set(true)
             val job = CoroutineScope(dispatcher).launch {
-                fixture.repo.save(fixture.existing, "Committed", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20)
+                fixture.repo.save(fixture.existing, "Committed", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20)
             }
             assertTrue("Room did not reach the commit gate", gate.committed.await(20, TimeUnit.SECONDS))
             job.cancel()
@@ -137,10 +137,10 @@ class ImageSafetyTest {
         val (otherDb, otherRepo) = fixture.secondRepository()
         try {
             fixture.seed()
-            otherRepo.save(fixture.existing, "First", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
+            otherRepo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
             val afterFirst = fixture.db.walletDao().library().first().single()
             try {
-                fixture.repo.save(fixture.existing, "Stale", "", "", null, "Crop", 1.586f, 20)
+                fixture.repo.save(fixture.existing, "Stale", "", "", "", null, "Crop", 1.586f, 20)
                 fail("A stale card save must be rejected")
             } catch (_: IllegalArgumentException) { }
             val current = fixture.db.walletDao().library().first().single()
@@ -157,7 +157,7 @@ class ImageSafetyTest {
             fixture.seed()
             fixture.db.walletDao().permanentlyRemove("entry")
             try {
-                fixture.repo.save(fixture.existing, "Deleted", "", "", null, "Crop", 1.586f, 20)
+                fixture.repo.save(fixture.existing, "Deleted", "", "", "", null, "Crop", 1.586f, 20)
                 fail("A deleted card must not be recreated")
             } catch (_: IllegalStateException) { }
             assertTrue(fixture.db.walletDao().library().first().isEmpty())

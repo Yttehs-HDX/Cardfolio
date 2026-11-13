@@ -20,19 +20,38 @@ import java.util.Locale
  */
 enum class AppLanguage(val storageValue: String, val languageTag: String?, @StringRes val labelRes: Int) {
     SYSTEM("system", null, R.string.language_system),
+    ENGLISH("en", "en", R.string.language_english),
     SIMPLIFIED_CHINESE("zh-CN", "zh-CN", R.string.language_chinese),
-    ENGLISH("en", "en", R.string.language_english);
+    TRADITIONAL_CHINESE("zh-Hant", "zh-Hant", R.string.language_traditional_chinese),
+    JAPANESE("ja", "ja", R.string.language_japanese),
+    KOREAN("ko", "ko", R.string.language_korean),
+    SPANISH("es", "es", R.string.language_spanish),
+    FRENCH("fr", "fr", R.string.language_french),
+    GERMAN("de", "de", R.string.language_german);
 
     companion object {
         fun fromStorage(value: String?): AppLanguage =
             entries.firstOrNull { it.storageValue == value } ?: SYSTEM
 
-        fun fromTag(tag: String?): AppLanguage = when {
-            tag.isNullOrBlank() -> SYSTEM
-            tag.startsWith("zh", ignoreCase = true) -> SIMPLIFIED_CHINESE
-            tag.startsWith("en", ignoreCase = true) -> ENGLISH
-            else -> SYSTEM
+        fun fromTag(tag: String?): AppLanguage {
+            if (tag.isNullOrBlank()) return SYSTEM
+            val locale = Locale.forLanguageTag(tag)
+            return when (locale.language.lowercase(Locale.ROOT)) {
+                "en" -> ENGLISH
+                "zh" -> if (locale.isTraditionalChinese()) TRADITIONAL_CHINESE else SIMPLIFIED_CHINESE
+                "ja" -> JAPANESE
+                "ko" -> KOREAN
+                "es" -> SPANISH
+                "fr" -> FRENCH
+                "de" -> GERMAN
+                else -> SYSTEM
+            }
         }
+
+        /** A Chinese locale is traditional when it uses the Hant script or a TW/HK/MO region. */
+        private fun Locale.isTraditionalChinese(): Boolean =
+            script.equals("Hant", ignoreCase = true) ||
+                country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")
 
         /** Reads the platform per-app locale on Android 13+, the stored preference before that. */
         fun current(context: Context): AppLanguage {

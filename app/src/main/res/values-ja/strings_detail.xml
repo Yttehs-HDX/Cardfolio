@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">カードの詳細</string>
+    <string name="detail_back">ウォレットに戻る</string>
+    <string name="detail_bind_account">アカウントを紐付け</string>
+    <string name="detail_manage_balance">残高管理</string>
+    <string name="detail_include_in_total">合計に含める</string>
+    <string name="detail_remove_from_profile">プロファイルから削除</string>
+    <string name="detail_unavailable">このカードは利用できないか、プロファイルから削除されています。</string>
+    <string name="detail_flip">カードを裏返す</string>
+    <string name="detail_info_title">カード情報</string>
+    <string name="detail_info_subtitle">残高、名前、種類、カード属性</string>
+    <string name="detail_no_description">説明なし</string>
+    <string name="detail_currency_balances">通貨別残高</string>
+    <string name="detail_no_currency_balances">表示できる通貨残高はありません</string>
+    <string name="detail_converted_currency">換算表示通貨</string>
+    <string name="detail_type">種類</string>
+    <string name="detail_provider">発行会社</string>
+    <string name="detail_spend_currencies">利用通貨</string>
+    <string name="detail_card_type">カード種別</string>
+    <string name="detail_network">カードブランド</string>
+    <string name="detail_tier">カードグレード</string>
+    <string name="card_preset_label">カード</string>
+</resources>

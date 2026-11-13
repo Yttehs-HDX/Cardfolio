@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">Algunas cuentas no están disponibles: %1$s</string>
+    <string name="balance_converted">Convertido con tipos de cambio</string>
+    <string name="balance_missing_rate_original">Falta el tipo de cambio; se muestra la moneda original</string>
+    <string name="balance_per_currency">Mostrado por moneda</string>
+    <string name="balance_missing_rate_per_currency">Tipo de cambio no disponible; mostrado por moneda</string>
+    <string name="balance_multi_currency_missing_rate">Varias monedas (falta el tipo de cambio)</string>
+    <string name="balance_multi_currency">Varias monedas</string>
+    <string name="balance_missing_rate">Falta el tipo de cambio</string>
+    <string name="balance_rate_loading">Obteniendo tipos de cambio</string>
+    <string name="balance_no_balance">Sin saldo</string>
+    <string name="balance_partial_unavailable_total">Algunas cuentas no están disponibles</string>
+    <string name="balance_rate_unavailable">Tipo de cambio no disponible</string>
+    <string name="balance_cache_incomplete">La caché puede estar incompleta</string>
+    <string name="balance_original_currency">Moneda original %1$s</string>
+    <string name="balance_valuation_unavailable">Valoración no disponible</string>
+    <string name="remote_value_cash">Saldo en efectivo</string>
+    <string name="remote_value_cash_original">Saldo en efectivo en moneda original</string>
+    <string name="remote_value_securities">Valor de mercado (sin efectivo)</string>
+    <string name="remote_value_market">Valor de mercado</string>
+    <string name="remote_value_securities_unsupported">El valor de mercado aún no es compatible</string>
+    <string name="remote_value_credit">Importe pendiente actual</string>
+    <string name="remote_value_credit_unsupported">El importe pendiente actual aún no es compatible</string>
+</resources>

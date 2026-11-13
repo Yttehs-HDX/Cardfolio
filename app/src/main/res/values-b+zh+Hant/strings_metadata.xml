@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">支付卡</string>
+    <string name="card_role_account">帳戶卡</string>
+    <string name="card_role_transit">交通卡</string>
+    <string name="card_category_debit">簽帳金融卡</string>
+    <string name="card_category_credit">信用卡</string>
+    <string name="card_category_prepaid">預付卡</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">經典卡</string>
+    <string name="card_tier_gold">金卡</string>
+    <string name="card_tier_platinum">白金卡</string>
+    <string name="card_tier_diamond">鑽石卡</string>
+    <string name="metadata_kind_title">卡片類型</string>
+    <string name="metadata_kind_caption">可多選：支付、帳戶或交通。</string>
+    <string name="metadata_network_title">卡組織</string>
+    <string name="metadata_network_caption">可多選，或留空。</string>
+    <string name="metadata_no_network">無卡組織</string>
+    <string name="metadata_tier_title">卡片等級</string>
+    <string name="metadata_tier_caption">依卡組織個別設定；金色代表高等級卡別。</string>
+    <string name="metadata_tier_unset">未設定</string>
+    <string name="metadata_custom_network_title">自訂卡組織</string>
+    <string name="metadata_custom_network_caption">新增未列於此處的卡組織。</string>
+    <string name="metadata_network_name">卡組織名稱</string>
+    <string name="metadata_account_card_hint">帳戶卡通常沒有卡組織；若同時也是銀行卡或交通卡，請一併選擇該類型。</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">Las conexiones %1$s aún no son compatibles</string>
+    <string name="profile_switch">Cambiar de perfil</string>
+    <string name="profile_create_first">Crea tu primer perfil</string>
+    <string name="profile_create_first_body">Los perfiles mantienen separados las tarjetas, las cuentas y el orden. Los datos permanecen en este dispositivo.</string>
+    <string name="profile_name_label">Nombre del perfil</string>
+    <string name="profile_name_placeholder">Por ejemplo: Mi cartera</string>
+    <string name="profile_create">Crear perfil</string>
+    <string name="profile_connect_wealthfolio">Conectar Wealthfolio</string>
+    <string name="profile_dialog_title">Perfiles</string>
+    <string name="profile_backup_restore">Copia de seguridad y restauración</string>
+    <string name="profile_current_subtitle">%1$s · Perfil actual</string>
+    <string name="profile_rename_description">Cambiar el nombre del perfil %1$s</string>
+    <string name="profile_delete_description">Eliminar el perfil %1$s</string>
+    <string name="profile_keep_one">Conserva al menos un perfil; no se puede eliminar el último.</string>
+    <string name="profile_add_wealthfolio">Añadir Wealthfolio</string>
+    <string name="profile_create_manual">Nuevo perfil Manual</string>
+    <string name="profile_create_title">Nuevo perfil</string>
+    <string name="profile_rename_title">Cambiar nombre del perfil</string>
+    <string name="profile_delete_title">¿Eliminar el perfil?</string>
+    <string name="profile_delete_wealthfolio_body">Al eliminar %1$s se quitan su conexión local, sus credenciales, su caché y sus vinculaciones. Las cuentas y los libros mayores remotos, y los visuales de tarjeta compartidos, no se modifican.</string>
+    <string name="profile_delete_manual_body">Al eliminar %1$s se quitan las cuentas, los libros mayores y las vinculaciones de ese perfil. Los visuales de tarjeta compartidos y los demás perfiles se conservan.</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

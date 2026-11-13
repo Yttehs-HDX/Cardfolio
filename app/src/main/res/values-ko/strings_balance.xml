@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">일부 계정을 불러올 수 없음: %1$s</string>
+    <string name="balance_converted">환율로 환산됨</string>
+    <string name="balance_missing_rate_original">환율이 없어 원래 통화로 표시</string>
+    <string name="balance_per_currency">통화별로 표시</string>
+    <string name="balance_missing_rate_per_currency">환율을 불러올 수 없어 통화별로 표시</string>
+    <string name="balance_multi_currency_missing_rate">여러 통화(환율 없음)</string>
+    <string name="balance_multi_currency">여러 통화</string>
+    <string name="balance_missing_rate">환율 없음</string>
+    <string name="balance_rate_loading">환율을 가져오는 중</string>
+    <string name="balance_no_balance">잔액 없음</string>
+    <string name="balance_partial_unavailable_total">일부 계정을 불러올 수 없음</string>
+    <string name="balance_rate_unavailable">환율을 불러올 수 없음</string>
+    <string name="balance_cache_incomplete">캐시가 불완전할 수 있음</string>
+    <string name="balance_original_currency">원래 통화 %1$s</string>
+    <string name="balance_valuation_unavailable">평가액을 불러올 수 없음</string>
+    <string name="remote_value_cash">현금 잔액</string>
+    <string name="remote_value_cash_original">원래 통화 현금 잔액</string>
+    <string name="remote_value_securities">시장 가치(현금 제외)</string>
+    <string name="remote_value_market">시장 가치</string>
+    <string name="remote_value_securities_unsupported">시장 가치는 아직 지원되지 않음</string>
+    <string name="remote_value_credit">현재 미결제 금액</string>
+    <string name="remote_value_credit_unsupported">현재 미결제 금액은 아직 지원되지 않음</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">Solde et historique</string>
+    <string name="ledger_edit_record">Modifier l\'enregistrement</string>
+    <string name="ledger_revoke_title">Révoquer l\'enregistrement ?</string>
+    <string name="ledger_revoke_body">Après révocation, le solde est recalculé à partir des enregistrements actifs restants.</string>
+    <string name="ledger_confirm_revoke">Révoquer</string>
+    <string name="ledger_operation_failed">Échec de l\'opération</string>
+    <string name="ledger_balance_unavailable">Solde indisponible</string>
+    <string name="ledger_loading">Chargement…</string>
+    <string name="ledger_archived_only">Archivé · historique uniquement</string>
+    <string name="ledger_current_balance">Solde actuel</string>
+    <string name="ledger_archived_hint">Ce compte est archivé ; seul son historique peut être consulté.</string>
+    <string name="ledger_set_balance">Définir le solde</string>
+    <string name="ledger_income">Revenu</string>
+    <string name="ledger_expense">Dépense</string>
+    <string name="ledger_adjustment">Ajustement</string>
+    <string name="ledger_snapshot_title">Instantané de solde</string>
+    <string name="ledger_query_history">Consulter l\'historique du solde</string>
+    <string name="ledger_history_time">Point dans l\'historique</string>
+    <string name="ledger_local_time_pattern">Heure locale : yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">Consulter le solde</string>
+    <string name="ledger_balance_at">Solde à ce moment : %1$s</string>
+    <string name="ledger_history_records">Historique</string>
+    <string name="ledger_no_records">Aucun enregistrement de solde</string>
+    <string name="ledger_no_records_body">Enregistrez un instantané de solde ou ajoutez un revenu ou une dépense.</string>
+    <string name="ledger_revoked_badge">Révoqué</string>
+    <string name="ledger_unsupported_edit">Ce type d\'enregistrement ne peut pas être modifié ici</string>
+    <string name="ledger_revoke">Révoquer</string>
+    <string name="ledger_snapshot_help">Un instantané est un solde absolu et sert de base aux soldes suivants. Les transactions antérieures ou égales au dernier instantané ne sont jamais comptées deux fois ; modifier un instantané plus ancien peut changer les soldes historiques.</string>
+    <string name="ledger_amount_label">Montant (%1$s)</string>
+    <string name="ledger_current_after_preview">Solde actuel : %1$s → après enregistrement : %2$s</string>
+    <string name="ledger_absolute_balance">Solde absolu défini : %1$s</string>
+    <string name="ledger_change_amount">Variation du montant : %1$s</string>
+    <string name="ledger_choose_datetime">Choisir la date et l\'heure</string>
+    <string name="ledger_choose_time">Choisir l\'heure</string>
+    <string name="ledger_next">Suivant</string>
+    <string name="ledger_error_time_invalid">Cette heure locale n\'existe pas ou est ambiguë. Choisissez une autre heure.</string>
+    <string name="ledger_saved">Enregistré</string>
+    <string name="ledger_revoked">Révoqué</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="other">%1$d개의 연결된 계정</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="other">%1$d개의 계정</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="other">%1$d개의 프로필</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="other">불완전하거나 정렬되지 않은 날짜 %1$d개를 건너뛰었습니다.</item>
+    </plurals>
+    <plurals name="history_skipped_short_plural">
+        <item quantity="other">불완전한 날 %1$d일</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="other">기준점 이후 거래 %1$d건이 집계됩니다. 스냅샷 시점의 거래는 중복 집계되지 않습니다.</item>
+    </plurals>
+</resources>

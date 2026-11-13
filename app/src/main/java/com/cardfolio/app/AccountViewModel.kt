@@ -30,7 +30,7 @@ data class AccountDraft(
     val name: String = "",
     val category: AccountCategory = AccountCategory.BANK,
     val kind: AccountKind = AccountKind.ASSET,
-    val currency: String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault(""),
+    val currency: String = runCatching { Currency.getInstance(AppLocale.deviceLocale()).currencyCode }.getOrDefault(""),
     val note: String = "",
     val addCard: Boolean = false
 )

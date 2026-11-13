@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">카드 상세</string>
+    <string name="detail_back">지갑으로 돌아가기</string>
+    <string name="detail_bind_account">계정 연결</string>
+    <string name="detail_manage_balance">잔액 관리</string>
+    <string name="detail_include_in_total">합계에 포함</string>
+    <string name="detail_remove_from_profile">프로필에서 제거</string>
+    <string name="detail_unavailable">이 카드는 사용할 수 없거나 프로필에서 제거되었습니다.</string>
+    <string name="detail_flip">카드 뒤집기</string>
+    <string name="detail_info_title">카드 정보</string>
+    <string name="detail_info_subtitle">잔액, 이름, 유형 및 카드 속성</string>
+    <string name="detail_no_description">설명 없음</string>
+    <string name="detail_currency_balances">통화별 잔액</string>
+    <string name="detail_no_currency_balances">표시할 통화 잔액이 없습니다</string>
+    <string name="detail_converted_currency">환산 표시 통화</string>
+    <string name="detail_type">유형</string>
+    <string name="detail_provider">발급사</string>
+    <string name="detail_spend_currencies">사용 통화</string>
+    <string name="detail_card_type">카드 유형</string>
+    <string name="detail_network">카드 브랜드</string>
+    <string name="detail_tier">카드 등급</string>
+    <string name="card_preset_label">카드</string>
+</resources>

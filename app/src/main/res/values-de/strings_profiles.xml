@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">%1$s-Verbindungen werden noch nicht unterstützt</string>
+    <string name="profile_switch">Profil wechseln</string>
+    <string name="profile_create_first">Erstes Profil erstellen</string>
+    <string name="profile_create_first_body">Profile trennen Karten, Konten und Reihenfolge voneinander. Die Daten bleiben auf diesem Gerät.</string>
+    <string name="profile_name_label">Profilname</string>
+    <string name="profile_name_placeholder">Zum Beispiel: Mein Wallet</string>
+    <string name="profile_create">Profil erstellen</string>
+    <string name="profile_connect_wealthfolio">Wealthfolio verbinden</string>
+    <string name="profile_dialog_title">Profile</string>
+    <string name="profile_backup_restore">Sicherung und Wiederherstellung</string>
+    <string name="profile_current_subtitle">%1$s · Aktuelles Profil</string>
+    <string name="profile_rename_description">Profil %1$s umbenennen</string>
+    <string name="profile_delete_description">Profil %1$s löschen</string>
+    <string name="profile_keep_one">Mindestens ein Profil behalten; das letzte kann nicht gelöscht werden.</string>
+    <string name="profile_add_wealthfolio">Wealthfolio hinzufügen</string>
+    <string name="profile_create_manual">Neues Manual-Profil</string>
+    <string name="profile_create_title">Neues Profil</string>
+    <string name="profile_rename_title">Profil umbenennen</string>
+    <string name="profile_delete_title">Profil löschen?</string>
+    <string name="profile_delete_wealthfolio_body">Beim Löschen von %1$s werden die lokale Verbindung, die Anmeldedaten, der Cache und die Verknüpfungen entfernt. Entfernte Konten, Ledger und gemeinsam genutzte Kartenmotive bleiben unverändert.</string>
+    <string name="profile_delete_manual_body">Beim Löschen von %1$s werden die Konten, Ledger und Verknüpfungen dieses Profils entfernt. Gemeinsam genutzte Kartenmotive und andere Profile bleiben erhalten.</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

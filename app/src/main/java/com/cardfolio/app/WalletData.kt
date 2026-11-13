@@ -107,9 +107,9 @@ abstract class WalletDao {
         if (isNew) putMembership(ProfileEntry(profileId, entry.id, nextPosition(profileId)))
     }
     @Transaction open suspend fun saveExisting(face: FaceEntity, entry: EntryEntity, expectedFace: FaceEntity, expectedEntry: EntryEntity): String? {
-        val currentEntry = entryById(entry.id) ?: throw IllegalStateException("卡片已删除，请重新打开卡包")
-        val currentFace = faceForEntry(entry.id) ?: throw IllegalStateException("卡面不存在，请重新打开卡包")
-        require(currentEntry.toModel() == expectedEntry.toModel() && currentFace == expectedFace) { "卡片已更改，请重新打开后再保存" }
+        val currentEntry = entryById(entry.id) ?: throw IllegalStateException("Card was deleted; reopen the wallet")
+        val currentFace = faceForEntry(entry.id) ?: throw IllegalStateException("Card face is missing; reopen the wallet")
+        require(currentEntry.toModel() == expectedEntry.toModel() && currentFace == expectedFace) { "Card changed; reopen before saving" }
         putFace(face)
         putEntry(entry)
         return currentFace.imagePath.takeIf { it != face.imagePath }

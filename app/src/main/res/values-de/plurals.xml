@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="one">%1$d verknüpftes Konto</item>
+        <item quantity="other">%1$d verknüpfte Konten</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="one">%1$d Konto</item>
+        <item quantity="other">%1$d Konten</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="one">%1$d Profil</item>
+        <item quantity="other">%1$d Profile</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="one">%1$d unvollständiges oder nicht ausgerichtetes Datum übersprungen.</item>
+        <item quantity="other">%1$d unvollständige oder nicht ausgerichtete Daten übersprungen.</item>
+    </plurals>
+    <plurals name="history_skipped_short_plural">
+        <item quantity="one">%1$d unvollständiger Tag</item>
+        <item quantity="other">%1$d unvollständige Tage</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="one">%1$d Transaktion zählt nach dem Referenzpunkt; Transaktionen zum Zeitpunkt des Snapshots werden nicht doppelt gezählt.</item>
+        <item quantity="other">%1$d Transaktionen zählen nach dem Referenzpunkt; Transaktionen zum Zeitpunkt des Snapshots werden nicht doppelt gezählt.</item>
+    </plurals>
+</resources>

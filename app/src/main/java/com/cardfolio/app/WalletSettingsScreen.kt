@@ -196,7 +196,7 @@ private fun LanguageDialog(current: AppLanguage, onDismiss: () -> Unit, onSelect
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_language)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 AppLanguage.entries.forEach { language ->
                     Row(
                         Modifier.fillMaxWidth()

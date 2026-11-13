@@ -110,9 +110,9 @@ class CardHistoryTest {
         assertTrue(request.cacheKey != otherRange.cacheKey)
     }
 
-    @Test fun dayAndWeekRangesUseInclusiveWindows() {
+    @Test fun dayRangeIncludesYesterdayAsBaselineAndWeekUsesInclusiveWindow() {
         val day = HistoryRequest.create("card", "connection", listOf("a"), HistoryRange.DAY, today)
-        assertEquals(today, day.startDate)
+        assertEquals(LocalDate.parse("2026-01-30"), day.startDate)
         assertEquals(today, day.endDate)
         val week = HistoryRequest.create("card", "connection", listOf("a"), HistoryRange.WEEK, today)
         assertEquals(LocalDate.parse("2026-01-25"), week.startDate)

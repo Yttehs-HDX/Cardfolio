@@ -15,8 +15,12 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Locale
 
-enum class HistoryRange(val days: Long, @StringRes val labelRes: Int) {
-    DAY(1, R.string.history_range_day),
+/**
+ * Windows are inclusive calendar-day counts. [DAY] requests yesterday and today so the back can
+ * show a one-day change from a real baseline, while the chip keeps the shorter "1天" label.
+ */
+enum class HistoryRange(val windowDays: Long, @StringRes val labelRes: Int) {
+    DAY(2, R.string.history_range_day),
     WEEK(7, R.string.history_range_week),
     MONTH(30, R.string.history_range_month),
     QUARTER(90, R.string.history_range_quarter),
@@ -45,7 +49,14 @@ data class HistoryRequest(
         ): HistoryRequest {
             val ids = accountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
             require(ids.isNotEmpty()) { "No remote account bound" }
-            return HistoryRequest(entryId, connectionId, ids, range, today.minusDays(range.days - 1), today)
+            return HistoryRequest(
+                entryId,
+                connectionId,
+                ids,
+                range,
+                today.minusDays(range.windowDays - 1),
+                today,
+            )
         }
     }
 }
@@ -261,7 +272,7 @@ internal class CardHistoryController(
         val request = active ?: return
         if (request.range == range) return
         val date = today()
-        show(request.copy(range = range, startDate = date.minusDays(range.days - 1), endDate = date))
+        show(request.copy(range = range, startDate = date.minusDays(range.windowDays - 1), endDate = date))
     }
 
     /** Drops the visible state after the connection or bindings change. Cached history is kept. */

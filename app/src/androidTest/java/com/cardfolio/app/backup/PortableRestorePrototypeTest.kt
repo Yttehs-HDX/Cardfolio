@@ -136,16 +136,17 @@ class PortableRestorePrototypeTest {
         assertEquals(1, preview.counts["balance_snapshots"])
     }
 
-    @Test fun localLedgerOnARemotelyBoundCardIsRejected() = runBlocking {
+    @Test fun localLedgerCoexistsWithARemoteBindingInABackup() = runBlocking {
         val db = source.openHelper.writableDatabase
         db.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('local','p2','Local','BANK','ASSET','USD','MANUAL',0,1,2,'')")
         db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p2','card1','local',1)")
+        db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
 
-        try {
-            PortableRestorePrototype.preview(isolatedContext, archive())
-            fail("Local ledger on a remotely bound card was accepted")
-        } catch (_: Exception) {
-        }
+        // The app keeps local history when a card gets a remote binding, so the backup must too.
+        val preview = PortableRestorePrototype.preview(isolatedContext, archive())
+        assertEquals(2, preview.counts["financial_accounts"])
+        assertEquals(1, preview.counts["balance_snapshots"])
+        assertEquals(1, preview.counts["remote_bindings"])
     }
 
     @Test fun cardWithoutImageExportsAnEmptyReferenceAndRestores() = runBlocking {

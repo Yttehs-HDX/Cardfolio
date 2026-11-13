@@ -734,18 +734,6 @@ internal object PortableRestorePrototype {
             require((profile to row.string("entryId")) in memberships)
             require(connections[connection]?.string("profileId") == profile)
         }
-        val selectedConnection = rows.getValue("remote_selection")
-            .associate { it.string("profileId") to it.string("connectionId") }
-        rows.getValue("account_bindings").forEach { row ->
-            val profile = row.string("profileId")
-            if (profiles.getValue(profile).string("sourceType") == ProfileSource.WEALTHFOLIO.name) {
-                require(rows.getValue("remote_bindings").none { remote ->
-                    remote.string("profileId") == profile &&
-                        remote.string("entryId") == row.string("entryId") &&
-                        remote.string("connectionId") == selectedConnection[profile]
-                }) { "Local ledger cannot share a card with the selected remote binding" }
-            }
-        }
     }
 
     private fun Map<String, Any?>.string(name: String) = getValue(name) as String

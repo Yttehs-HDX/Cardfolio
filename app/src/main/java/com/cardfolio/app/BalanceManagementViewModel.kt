@@ -306,7 +306,11 @@ class BalanceManagementViewModel(
         val remoteBound: Boolean,
         val accounts: List<BalanceManagedAccount>,
         val bindableAccounts: List<FinancialAccount>,
-    )
+    ) {
+        val localLedgerAllowed: Boolean
+            get() = profileSource == ProfileSource.MANUAL ||
+                (profileSource == ProfileSource.WEALTHFOLIO && !remoteBound)
+    }
 
     private val remoteBound: kotlinx.coroutines.flow.Flow<Boolean> = entryId
         .filterNotNull()
@@ -391,8 +395,7 @@ class BalanceManagementViewModel(
                             accounts = rows.accounts,
                             bindableAccounts = rows.bindableAccounts,
                             manualProfile = rows.profileSource == ProfileSource.MANUAL,
-                            localLedgerAllowed = rows.profileSource == ProfileSource.MANUAL ||
-                                (rows.profileSource == ProfileSource.WEALTHFOLIO && !rows.remoteBound),
+                            localLedgerAllowed = rows.localLedgerAllowed,
                             remoteBound = rows.remoteBound,
                             selectedKey = selected,
                             remoteSource = remote,

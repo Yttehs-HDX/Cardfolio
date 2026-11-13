@@ -1,4 +1,9 @@
 <p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/banner.svg" alt="Cardfolio — 离线优先的私人卡包" width="100%">
 </p>
 

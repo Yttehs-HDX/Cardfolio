@@ -102,6 +102,44 @@ class CardBalanceAggregationTest {
         assertTrue(result.missingRate)
     }
 
+    @Test fun pendingRatesShowALoadingNoteInsteadOfAnError() {
+        val result = aggregateCardBalance(
+            listOf(
+                part(id = "a", amount = Money.parse("10.00", "USD")),
+                part(id = "b", amount = Money.parse("8.40", "CNY")),
+            ),
+            "CNY",
+            null,
+            ratesPending = true,
+        )!!
+        assertEquals(listOf(TextRef.Resource(R.string.balance_rate_loading)), result.note)
+        assertEquals(2, result.subtotals.size)
+    }
+
+    @Test fun pendingRatesKeepTheOriginalAmountOnASingleCurrencyCard() {
+        val result = aggregateCardBalance(
+            listOf(part(amount = Money.parse("10.00", "USD"))),
+            "CNY",
+            null,
+            ratesPending = true,
+        )!!
+        assertEquals(Money.parse("10.00", "USD"), result.amount)
+        assertEquals(listOf(TextRef.Resource(R.string.balance_rate_loading)), result.note)
+        assertTrue(result.missingRate)
+    }
+
+    @Test fun pendingRatesDoNotChangeCardsThatNeedNoConversion() {
+        val result = aggregateCardBalance(
+            listOf(part(amount = Money.parse("10.00", "CNY"))),
+            "CNY",
+            null,
+            ratesPending = true,
+        )!!
+        assertEquals(Money.parse("10.00", "CNY"), result.amount)
+        assertTrue(result.note.isEmpty())
+        assertFalse(result.missingRate)
+    }
+
     @Test fun singlePartConvertsToPrimaryCurrency() {
         val result = aggregateCardBalance(listOf(part(amount = Money.parse("10.00", "USD"))), "CNY", rates)!!
         assertEquals(Money.parse("70.00", "CNY"), result.amount)
@@ -343,6 +381,31 @@ class CardBalanceAggregationTest {
             "first" to listOf(part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD"))),
         )
         assertEquals(TextRef.Resource(R.string.balance_missing_rate), totalAccountBalance(cards, parts, false, "CNY", null))
+    }
+
+    @Test fun totalShowsLoadingWhileTheFirstRateSnapshotIsPending() {
+        val cards = listOf(card("first"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD"))),
+        )
+        assertEquals(
+            TextRef.Resource(R.string.balance_rate_loading),
+            totalAccountBalance(cards, parts, false, "CNY", null, ratesPending = true),
+        )
+    }
+
+    @Test fun totalShowsLoadingForMixedCurrenciesWhileRatesArePending() {
+        val cards = listOf(card("first"))
+        val parts = mapOf(
+            "first" to listOf(
+                part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD")),
+                part(id = "hkd", identity = manual("hkd"), amount = Money.parse("20.00", "HKD")),
+            ),
+        )
+        assertEquals(
+            TextRef.Resource(R.string.balance_rate_loading),
+            totalAccountBalance(cards, parts, false, "CNY", null, ratesPending = true),
+        )
     }
 
     @Test fun totalIsEmptyWhenEveryAccountIsArchivedOrNoCardShowsBalance() {

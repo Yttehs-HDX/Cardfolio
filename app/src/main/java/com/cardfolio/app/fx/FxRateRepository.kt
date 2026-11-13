@@ -34,29 +34,51 @@ class FxRateRepository internal constructor(
     private val mutex = Mutex()
     private var cacheLoaded = false
 
-    suspend fun refreshIfNeeded(force: Boolean = false) {
-        mutex.withLock {
-            if (!cacheLoaded) {
-                loadCache()
-                cacheLoaded = true
-            }
-            val current = mutableRates.value
-            val now = clock()
-            if (!force && current != null && !current.stale && now >= current.fetchedAt && now - current.fetchedAt < FRESH_MILLIS) return
-            try {
-                val fresh = source.fetch(now)
-                mutableRates.value = fresh
-                saveCache(fresh)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                if (current != null) mutableRates.value = current.copy(stale = true)
-            }
-        }
+    /** Loads the persisted snapshot once. Local only; never touches the network. */
+    suspend fun loadCached() {
+        mutex.withLock { loadCacheLocked() }
     }
 
-    private suspend fun loadCache() {
-        val values = settings.data.first()
+    /**
+     * Refreshes rates when the cache is stale or missing and returns the snapshot in use, or null
+     * when no rates are usable. Network and storage failures leave the previous snapshot in place
+     * so callers can keep converting with stale data; cancellation still propagates.
+     */
+    suspend fun refreshIfNeeded(force: Boolean = false): FxRates? = mutex.withLock {
+        loadCacheLocked()
+        val current = mutableRates.value
+        val now = clock()
+        if (!force && current != null && !current.stale && now >= current.fetchedAt && now - current.fetchedAt < FRESH_MILLIS) {
+            return@withLock current
+        }
+        val fresh = try {
+            source.fetch(now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (fresh != null) {
+            mutableRates.value = fresh
+            // A failed cache write must not discard rates that are already usable in memory.
+            runCatching { saveCache(fresh) }
+            return@withLock fresh
+        }
+        val stale = current?.copy(stale = true)
+        if (stale != null) mutableRates.value = stale
+        stale
+    }
+
+    private suspend fun loadCacheLocked() {
+        if (cacheLoaded) return
+        cacheLoaded = true
+        val values = try {
+            settings.data.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
         val raw = values[FX_RATES] ?: return
         val fetchedAt = values[FX_FETCHED_AT] ?: return
         val parsed = runCatching {

@@ -34,6 +34,7 @@ internal fun aggregateCardBalance(
     parts: List<CardBalancePart>,
     targetCurrency: String?,
     rates: FxRates?,
+    ratesPending: Boolean = false,
 ): CardBalance? {
     if (parts.isEmpty()) return null
     val single = parts.size == 1
@@ -145,7 +146,13 @@ internal fun aggregateCardBalance(
             archived = archived,
             label = label(),
             syncedAt = syncedAt,
-            note = noteText(if (missingRate) TextRef.Resource(R.string.balance_missing_rate_original) else null),
+            note = noteText(
+                if (missingRate) {
+                    TextRef.Resource(if (ratesPending) R.string.balance_rate_loading else R.string.balance_missing_rate_original)
+                } else {
+                    null
+                }
+            ),
             unavailable = unavailable,
             dataTime = dataTime,
             subtotals = if (total == null) perCurrency else emptyList(),
@@ -161,7 +168,13 @@ internal fun aggregateCardBalance(
         label = label(),
         syncedAt = syncedAt,
         note = noteText(
-            TextRef.Resource(if (target == null) R.string.balance_per_currency else R.string.balance_missing_rate_per_currency)
+            TextRef.Resource(
+                when {
+                    target == null -> R.string.balance_per_currency
+                    ratesPending -> R.string.balance_rate_loading
+                    else -> R.string.balance_missing_rate_per_currency
+                }
+            )
         ),
         unavailable = unavailable,
         dataTime = dataTime,
@@ -195,6 +208,7 @@ internal fun totalAccountBalance(
     hidden: Boolean,
     primaryCurrency: String? = null,
     rates: FxRates? = null,
+    ratesPending: Boolean = false,
 ): TextRef {
     if (hidden) return TextRef.Resource(R.string.state_balance_hidden)
     val visibleEntries = cards.asSequence()
@@ -235,10 +249,16 @@ internal fun totalAccountBalance(
     }
     if (sums.size > 1) {
         return TextRef.Resource(
-            if (target != null && rates == null) R.string.balance_multi_currency_missing_rate else R.string.balance_multi_currency
+            when {
+                target != null && rates == null && ratesPending -> R.string.balance_rate_loading
+                target != null && rates == null -> R.string.balance_multi_currency_missing_rate
+                else -> R.string.balance_multi_currency
+            }
         )
     }
     val (currency, total) = sums.entries.single()
-    if (target != null && rates == null && target != currency) return TextRef.Resource(R.string.balance_missing_rate)
+    if (target != null && rates == null && target != currency) {
+        return TextRef.Resource(if (ratesPending) R.string.balance_rate_loading else R.string.balance_missing_rate)
+    }
     return TextRef.Amount(total)
 }

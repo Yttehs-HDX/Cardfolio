@@ -85,8 +85,56 @@ class FxRateRepositoryTest {
         val settings = PreferenceDataStoreFactory.create(scope = scope) { file }
         try {
             val repository = FxRateRepository(settings, Source(failure = true)) { 1 }
-            repository.refreshIfNeeded()
+            assertNull(repository.refreshIfNeeded())
             assertNull(repository.rates.value)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test fun loadCachedReadsTheSnapshotWithoutNetworkAndRefreshReportsStale() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "fx-${UUID.randomUUID()}.preferences_pb")
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { file }
+        var now = 1_000L
+        try {
+            val writer = Source()
+            FxRateRepository(settings, writer) { now }.refreshIfNeeded()
+            assertEquals(1, writer.calls)
+
+            now += 25L * 60 * 60 * 1000
+            val offline = Source(failure = true)
+            val reader = FxRateRepository(settings, offline) { now }
+            reader.loadCached()
+            assertEquals(BigDecimal("7.5"), reader.rates.value?.perEur?.get("CNY"))
+            assertEquals(0, offline.calls)
+
+            val snapshot = reader.refreshIfNeeded()
+            assertNotNull(snapshot)
+            assertTrue(snapshot!!.stale)
+            assertEquals(1, offline.calls)
+            assertEquals(BigDecimal("7.5"), reader.rates.value?.perEur?.get("CNY"))
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test fun freshCacheSkipsTheNetworkAndReturnsTheSnapshot() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "fx-${UUID.randomUUID()}.preferences_pb")
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { file }
+        try {
+            val writer = Source()
+            FxRateRepository(settings, writer) { 1_000L }.refreshIfNeeded()
+            assertEquals(1, writer.calls)
+
+            val offline = Source(failure = true)
+            val snapshot = FxRateRepository(settings, offline) { 2_000L }.refreshIfNeeded()
+            assertNotNull(snapshot)
+            assertFalse(snapshot!!.stale)
+            assertEquals(0, offline.calls)
         } finally {
             scope.cancel()
             file.delete()

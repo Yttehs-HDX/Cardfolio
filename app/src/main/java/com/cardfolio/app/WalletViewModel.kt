@@ -30,6 +30,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: List<TextRef> = emptyList(), val syncedAt: Long? = null, val note: List<TextRef> = emptyList(), val unavailable: List<TextRef> = emptyList(), val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false, val missingRate: Boolean = false, val perCurrency: List<Money> = emptyList())
+/** Rates shown to the balance UI; [pending] is true while the first snapshot is still loading. */
+data class FxUiState(val rates: FxRates?, val pending: Boolean)
 sealed interface WalletBalanceState {
     data object Loading : WalletBalanceState
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
@@ -52,7 +54,11 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     val primaryCurrency: StateFlow<String?> = settings.data
         .map { it[PRIMARY_CURRENCY] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val fxRatesState: StateFlow<FxRates?> = fxRates.rates
+    private val fxNeeded = MutableStateFlow(false)
+    private val fxFailed = MutableStateFlow(false)
+    private val fxUi: StateFlow<FxUiState> = combine(fxRates.rates, fxFailed) { rates, failed ->
+        FxUiState(rates, pending = rates == null && !failed)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FxUiState(null, pending = true))
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
@@ -364,17 +370,17 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             )
         }
     }
-    val balanceState = combine(rawBalances, repo.cards, primaryCurrency, fxRatesState) { raw, cards, primary, rates ->
+    val balanceState = combine(rawBalances, repo.cards, primaryCurrency, fxUi) { raw, cards, primary, fx ->
         val fallback = primary ?: defaultCurrencyCode()
         val currencyByEntry = cards.associate { it.entry.id to (it.displayCurrency ?: fallback) }
         WalletBalanceState.Ready(raw.mapNotNull { (entryId, parts) ->
-            aggregateCardBalance(parts, currencyByEntry[entryId], rates)?.let { entryId to it }
+            aggregateCardBalance(parts, currencyByEntry[entryId], fx.rates, fx.pending)?.let { entryId to it }
         }.toMap()) as WalletBalanceState
     }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WalletBalanceState.Loading)
     /** Top-bar total computed from raw accounts, so duplicate card bindings never double-count. */
-    val totalBalance = combine(rawBalances, repo.cards, primaryCurrency, fxRatesState, hideBalances) { raw, cards, primary, rates, hidden ->
-        totalAccountBalance(cards, raw, hidden, primary ?: defaultCurrencyCode(), rates)
+    val totalBalance = combine(rawBalances, repo.cards, primaryCurrency, fxUi, hideBalances) { raw, cards, primary, fx, hidden ->
+        totalAccountBalance(cards, raw, hidden, primary ?: defaultCurrencyCode(), fx.rates, fx.pending)
     }.catch {
         emit(if (hideBalances.value) TextRef.Resource(R.string.state_balance_hidden) else TextRef.Resource(R.string.state_balance_unavailable))
     }
@@ -390,8 +396,9 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     data class SaveResult(val sessionId: String, val success: Boolean)
     private var activeOperations = 0
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
-    private val fxNeeded = MutableStateFlow(false)
     init {
+        // Local-only cache read so the first balance emission already sees stored rates.
+        viewModelScope.launch { fxRates.loadCached() }
         if (isRemote) autoRefreshOnOpen()
         if (isRemote) {
             viewModelScope.launch {
@@ -432,17 +439,45 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                 // balanceState owns the user-visible error; this auxiliary FX collector must
                 // not crash the process when an account or profile disappears mid-emission.
                 .catch { }
-                .collect { needed ->
-                    fxNeeded.value = needed
-                    if (needed) fxRates.refreshIfNeeded()
-                }
+                .collect { needed -> fxNeeded.value = needed }
         }
         // Frankfurter/ECB is free; refresh every six hours while FX conversion is in use so a
-        // long-lived session does not keep yesterday's reference rates forever.
+        // long-lived session does not keep yesterday's reference rates forever. Failed fetches
+        // retry with exponential backoff instead of waiting for the next six-hour tick.
         viewModelScope.launch {
+            var backoff = FX_RETRY_INITIAL_MILLIS
+            var force = false
             while (isActive) {
-                delay(FX_REFRESH_CHECK_MILLIS)
-                if (fxNeeded.value) fxRates.refreshIfNeeded(force = true)
+                if (!fxNeeded.value) {
+                    fxNeeded.first { it }
+                    backoff = FX_RETRY_INITIAL_MILLIS
+                    force = false
+                }
+                val snapshot = try {
+                    fxRates.refreshIfNeeded(force)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (snapshot == null) {
+                    // No cache yet: retry sooner than the regular refresh cadence.
+                    fxFailed.value = true
+                    delay(backoff)
+                    backoff = (backoff * 2).coerceAtMost(FX_RETRY_MAX_MILLIS)
+                    force = false
+                } else {
+                    fxFailed.value = false
+                    if (snapshot.stale) {
+                        // Keep showing the cached rates, but retry until the service answers.
+                        delay(backoff)
+                        backoff = (backoff * 2).coerceAtMost(FX_RETRY_MAX_MILLIS)
+                    } else {
+                        backoff = FX_RETRY_INITIAL_MILLIS
+                        delay(FX_REFRESH_CHECK_MILLIS)
+                    }
+                    force = true
+                }
             }
         }
     }
@@ -494,6 +529,8 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     override fun onCleared() { db.close() }
     private companion object {
         const val FX_REFRESH_CHECK_MILLIS = 6L * 60 * 60 * 1000
+        const val FX_RETRY_INITIAL_MILLIS = 30L * 1000
+        const val FX_RETRY_MAX_MILLIS = 30L * 60 * 1000
     }
 }
 

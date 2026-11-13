@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="history_range_day">1天</string>
+    <string name="history_range_week">1周</string>
     <string name="history_range_month">1月</string>
     <string name="history_range_quarter">3月</string>
     <string name="history_range_year">1年</string>
     <string name="history_balance">历史余额</string>
     <string name="history_hidden_detail">关闭「隐藏余额」后可查看历史曲线。</string>
     <string name="history_idle_detail">轻点读取 Wealthfolio 历史估值。</string>
-    <string name="history_read_at"> · 读取于 %1$s</string>
+    <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">点击翻回</string>
     <string name="history_daily_valuation">每日总估值 · %1$s</string>
     <string name="history_unavailable">不可用</string>
@@ -17,10 +19,10 @@
     <string name="history_read_failed_title">历史余额读取失败</string>
     <string name="history_no_data">暂无历史余额</string>
     <string name="history_no_data_detail">该日期范围内没有完整的每日总估值。</string>
-    <string name="history_daily_total">账户每日总估值（含现金）</string>
     <string name="history_latest">最新估值</string>
     <string name="history_selected">所选日期</string>
-    <string name="history_upstream_calculated">上游计算 %1$s</string>
+    <string name="history_single_point">该区间仅 1 个完整估值日</string>
+    <string name="history_change_since_start">较区间起点 %1$s</string>
     <string name="history_chart_description">历史余额曲线，最新 %1$s，%2$s 至 %3$s</string>
     <string name="history_manual_unsupported_title">Manual 账户暂不支持</string>
     <string name="history_no_connection_title">尚未连接 Wealthfolio</string>

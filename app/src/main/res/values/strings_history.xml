@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="history_range_day">1D</string>
+    <string name="history_range_week">1W</string>
     <string name="history_range_month">1M</string>
     <string name="history_range_quarter">3M</string>
     <string name="history_range_year">1Y</string>
     <string name="history_balance">Balance history</string>
     <string name="history_hidden_detail">Turn off Hide balances to view the history chart.</string>
     <string name="history_idle_detail">Tap to read Wealthfolio valuation history.</string>
-    <string name="history_read_at"> · read %1$s</string>
+    <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">Tap to flip back</string>
     <string name="history_daily_valuation">Daily total valuation · %1$s</string>
     <string name="history_unavailable">Unavailable</string>
@@ -17,10 +19,10 @@
     <string name="history_read_failed_title">Could not read balance history</string>
     <string name="history_no_data">No balance history</string>
     <string name="history_no_data_detail">There is no complete daily total valuation in this date range.</string>
-    <string name="history_daily_total">Total daily account valuation (including cash)</string>
     <string name="history_latest">Latest valuation</string>
     <string name="history_selected">Selected date</string>
-    <string name="history_upstream_calculated">Calculated upstream %1$s</string>
+    <string name="history_single_point">Only one complete valuation day</string>
+    <string name="history_change_since_start">Change since range start: %1$s</string>
     <string name="history_chart_description">Balance history curve, latest %1$s, %2$s to %3$s</string>
     <string name="history_manual_unsupported_title">Manual accounts are not supported</string>
     <string name="history_no_connection_title">Wealthfolio not connected</string>

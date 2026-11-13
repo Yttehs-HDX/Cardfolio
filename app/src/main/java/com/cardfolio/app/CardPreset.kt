@@ -31,17 +31,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class PresetFaceColors(val container: Color, val onContainer: Color)
+internal data class PresetFaceColors(
+    val container: Color,
+    val onContainer: Color,
+    /** Strong accent from the same tonal family, used for charts, selection and emphasis. */
+    val accent: Color,
+    val onAccent: Color,
+)
 
 /** Stable tonal role for a card name, following the active (dynamic) color scheme. */
 @Composable
 internal fun presetFaceColors(seed: String): PresetFaceColors {
     val scheme = MaterialTheme.colorScheme
     return when ((seed.hashCode() and Int.MAX_VALUE) % 4) {
-        0 -> PresetFaceColors(scheme.primaryContainer, scheme.onPrimaryContainer)
-        1 -> PresetFaceColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
-        2 -> PresetFaceColors(scheme.tertiaryContainer, scheme.onTertiaryContainer)
-        else -> PresetFaceColors(scheme.surfaceContainerHighest, scheme.onSurface)
+        0 -> PresetFaceColors(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary, scheme.onPrimary)
+        1 -> PresetFaceColors(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary)
+        2 -> PresetFaceColors(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary, scheme.onTertiary)
+        else -> PresetFaceColors(scheme.surfaceContainerHighest, scheme.onSurface, scheme.primary, scheme.onPrimary)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.cardfolio.app
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,12 +43,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,9 @@ import kotlin.math.max
  * The reverse of a card. Keeps the card face footprint and shows one real upstream series at a
  * time. Mixed currencies are separate chips; multiple accounts in one currency are labelled as a
  * common-date sum. Unsupported sources explain why instead of drawing a placeholder curve.
+ *
+ * The chart, selection chips and range-start change use the strong accent from the card's own
+ * Material tonal family, so the back follows dynamic color instead of hard-coded hues.
  */
 @Composable
 internal fun CardHistoryBack(
@@ -82,23 +86,39 @@ internal fun CardHistoryBack(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = presetFaceColors(entry.name)
-    val onColor = colors.onContainer
-    val muted = onColor.copy(alpha = 0.66f)
+    val palette = presetFaceColors(entry.name)
+    val onColor = palette.onContainer
+    val muted = onColor.copy(alpha = 0.62f)
+    val accent = palette.accent
+    val locale = AppLocale.currentLocale(LocalContext.current)
     BoxWithConstraints(
-        modifier.background(Brush.linearGradient(listOf(colors.container, androidx.compose.ui.graphics.lerp(colors.container, onColor, 0.10f))))
+        modifier.background(
+            Brush.linearGradient(
+                listOf(palette.container, lerp(palette.container, accent, 0.10f))
+            )
+        )
     ) {
         val compact = maxHeight < 185.dp
-        // A card-like magnetic stripe also keeps the header clear of the rounded edge.
-        Box(
-            Modifier.fillMaxWidth().height(if (compact) 12.dp else 16.dp)
-                .background(Color.Black.copy(alpha = 0.18f))
-        )
+        val narrow = maxWidth < 260.dp
         Column(
-            Modifier.fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = if (compact) 18.dp else 24.dp, bottom = 8.dp)
+            Modifier.fillMaxSize().padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (compact) 10.dp else 14.dp,
+                bottom = 6.dp,
+            )
         ) {
-            HistoryHeader(state, onColor, muted, compact, showRanges = !hidden, onRangeChange = onRangeChange)
+            HistoryHeader(
+                state = state,
+                color = onColor,
+                muted = muted,
+                accent = accent,
+                onAccent = palette.onAccent,
+                compact = compact,
+                showTitle = !narrow,
+                showRanges = !hidden,
+                onRangeChange = onRangeChange,
+            )
             Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (hidden) {
@@ -115,20 +135,29 @@ internal fun CardHistoryBack(
                         color = onColor,
                         muted = muted,
                     )
-                    is CardHistoryUiState.Loading -> HistoryLoading(onColor, muted)
-                    is CardHistoryUiState.Unsupported -> HistoryUnsupported(state, onColor, muted)
-                    is CardHistoryUiState.Error -> HistoryError(state.message, onColor, muted, onRetry)
-                    is CardHistoryUiState.Ready -> HistoryReady(state, preferredCurrency, onColor, muted, compact)
+                    is CardHistoryUiState.Loading -> HistoryLoading(onColor, muted, accent)
+                    is CardHistoryUiState.Unsupported -> HistoryUnsupported(state, onColor, muted, accent)
+                    is CardHistoryUiState.Error -> HistoryError(state.message, onColor, muted, accent, onRetry)
+                    is CardHistoryUiState.Ready -> HistoryReady(
+                        state = state,
+                        preferredCurrency = preferredCurrency,
+                        color = onColor,
+                        muted = muted,
+                        container = palette.container,
+                        accent = accent,
+                        onAccent = palette.onAccent,
+                        compact = compact,
+                        locale = locale,
+                    )
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (compact) {
-                    Spacer(Modifier.weight(1f))
-                } else {
+                if (!compact) {
                     Text(
-                        "Wealthfolio" + when (state) {
-                            is CardHistoryUiState.Ready -> stringResource(R.string.history_read_at, formatReadTime(state.history.fetchedAt))
-                            else -> ""
+                        if (state is CardHistoryUiState.Ready) {
+                            stringResource(R.string.history_read_at, formatReadTime(state.history.fetchedAt, locale))
+                        } else {
+                            "Wealthfolio"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = muted,
@@ -136,8 +165,15 @@ internal fun CardHistoryBack(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
-                Text(stringResource(R.string.history_flip_back), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
+                Text(
+                    stringResource(R.string.history_flip_back),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -148,58 +184,90 @@ private fun HistoryHeader(
     state: CardHistoryUiState,
     color: Color,
     muted: Color,
+    accent: Color,
+    onAccent: Color,
     compact: Boolean,
+    showTitle: Boolean,
     showRanges: Boolean,
     onRangeChange: (HistoryRange) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.history_balance),
-                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                color = color,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
-            )
-            if (!compact) {
+        if (showTitle) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    when (state) {
-                        is CardHistoryUiState.Ready -> stringResource(R.string.history_daily_valuation, stringResource(state.history.request.range.labelRes))
-                        is CardHistoryUiState.Unsupported -> stringResource(R.string.history_unavailable)
-                        is CardHistoryUiState.Error -> stringResource(R.string.history_read_failed)
-                        is CardHistoryUiState.Loading -> stringResource(R.string.history_loading)
-                        CardHistoryUiState.Idle -> "Wealthfolio"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = muted,
-                    maxLines = 1,
+                    stringResource(R.string.history_balance),
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    color = color,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
                 )
-            }
-        }
-        if (showRanges && state is CardHistoryUiState.Ready) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                HistoryRange.values().forEach { range ->
-                    HistoryChip(
-                        text = stringResource(range.labelRes),
-                        selected = state.history.request.range == range,
-                        color = color,
-                        onClick = { onRangeChange(range) },
+                if (!compact) {
+                    Text(
+                        when (state) {
+                            is CardHistoryUiState.Ready -> stringResource(
+                                R.string.history_daily_valuation,
+                                stringResource(state.history.request.range.labelRes),
+                            )
+                            is CardHistoryUiState.Loading -> stringResource(R.string.history_loading)
+                            is CardHistoryUiState.Error -> stringResource(R.string.history_read_failed)
+                            is CardHistoryUiState.Unsupported -> stringResource(R.string.history_unavailable)
+                            CardHistoryUiState.Idle -> "Wealthfolio"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        val range = state.range
+        if (showRanges && range != null) {
+            Spacer(Modifier.width(8.dp))
+            HistoryRangeSelector(range, accent, onAccent, color, onRangeChange)
         }
     }
 }
 
 @Composable
-private fun HistoryLoading(color: Color, muted: Color) {
+private fun HistoryRangeSelector(
+    selected: HistoryRange,
+    accent: Color,
+    onAccent: Color,
+    color: Color,
+    onSelect: (HistoryRange) -> Unit,
+) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.08f))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HistoryRange.values().forEach { range ->
+            HistoryChip(
+                text = stringResource(range.labelRes),
+                selected = range == selected,
+                accent = accent,
+                onAccent = onAccent,
+                color = color,
+                onClick = { onSelect(range) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryLoading(color: Color, muted: Color, accent: Color) {
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = color, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.history_loading_detail), style = MaterialTheme.typography.bodySmall, color = color)
         }
@@ -213,13 +281,13 @@ private fun HistoryLoading(color: Color, muted: Color) {
 }
 
 @Composable
-private fun HistoryUnsupported(state: CardHistoryUiState.Unsupported, color: Color, muted: Color) {
+private fun HistoryUnsupported(state: CardHistoryUiState.Unsupported, color: Color, muted: Color, accent: Color) {
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(Icons.Outlined.Info, contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.Info, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(unsupportedTitleRes(state.support)),
@@ -240,7 +308,7 @@ private fun HistoryUnsupported(state: CardHistoryUiState.Unsupported, color: Col
 }
 
 @Composable
-private fun HistoryError(message: TextRef, color: Color, muted: Color, onRetry: () -> Unit) {
+private fun HistoryError(message: TextRef, color: Color, muted: Color, accent: Color, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
@@ -258,7 +326,7 @@ private fun HistoryError(message: TextRef, color: Color, muted: Color, onRetry: 
         )
         TextButton(
             onClick = onRetry,
-            colors = ButtonDefaults.textButtonColors(contentColor = color),
+            colors = ButtonDefaults.textButtonColors(contentColor = accent),
         ) { Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelMedium) }
     }
 }
@@ -269,7 +337,11 @@ private fun HistoryReady(
     preferredCurrency: String?,
     color: Color,
     muted: Color,
+    container: Color,
+    accent: Color,
+    onAccent: Color,
     compact: Boolean,
+    locale: Locale,
 ) {
     val history = state.history
     val currencies = history.series.map { it.currency }
@@ -290,7 +362,7 @@ private fun HistoryReady(
             muted = muted,
         )
         if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, color, muted) { selectedCurrency = it }
+            CurrencyChips(currencies, activeCurrency, accent, onAccent, color) { selectedCurrency = it }
         }
         return
     }
@@ -299,54 +371,111 @@ private fun HistoryReady(
     }
     val index = selectedIndex.coerceIn(0, series.points.lastIndex)
     val point = series.points[index]
-    val aggregatedText = if (series.aggregated) {
-        pluralStringResource(R.plurals.history_common_accounts, series.accountCount, series.accountCount)
-    } else {
-        stringResource(R.string.history_daily_total)
-    }
-    val skippedText = if (series.skippedDates > 0) {
-        pluralStringResource(R.plurals.history_skipped_suffix_plural, series.skippedDates, series.skippedDates)
-    } else ""
-    val meta = aggregatedText + skippedText
-    val locale = AppLocale.currentLocale(LocalContext.current)
+    val first = series.points.first()
+    val last = series.points.last()
     val monthDay = remember(locale) {
         DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
     }
+    val dateLabel = point.date.format(monthDay) + " · " + stringResource(
+        if (index == series.points.lastIndex) R.string.history_latest else R.string.history_selected
+    )
+    val change = historyChangeFraction(first.total, point.total)
+    val changeText = change
+        ?.takeIf { it.setScale(3, RoundingMode.HALF_EVEN).signum() != 0 }
+        ?.let { fraction ->
+            val percent = NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 }
+            (if (fraction.signum() > 0) "+" else "") + percent.format(fraction)
+        }
+    val changeColor = when {
+        change == null || change.signum() == 0 -> muted
+        change.signum() > 0 -> accent
+        else -> MaterialTheme.colorScheme.error
+    }
+    val changeDescription = changeText?.let { stringResource(R.string.history_change_since_start, it) }
+    val accountText = if (series.aggregated) {
+        pluralStringResource(R.plurals.accounts_count, series.accountCount, series.accountCount)
+    } else {
+        ""
+    }
+    val skippedText = if (series.skippedDates > 0) {
+        pluralStringResource(R.plurals.history_skipped_short_plural, series.skippedDates, series.skippedDates)
+    } else {
+        ""
+    }
+    val meta = when {
+        series.points.size == 1 -> stringResource(R.string.history_single_point)
+        accountText.isNotEmpty() && skippedText.isNotEmpty() -> "$accountText · $skippedText"
+        accountText.isNotEmpty() -> accountText
+        else -> skippedText
+    }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            formatHistoryAmount(point.total, series.currency),
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-            color = color,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            point.date.format(monthDay) + if (index == series.points.lastIndex) " · " + stringResource(R.string.history_latest) else " · " + stringResource(R.string.history_selected),
-            style = MaterialTheme.typography.labelSmall,
-            color = muted,
-            maxLines = 1,
-        )
-        if (!compact) {
-            Text(meta, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                formatHistoryAmount(point.total, series.currency, locale),
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                color = color,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (changeText != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    changeText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = changeColor,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = changeDescription.orEmpty() },
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dateLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (meta.isEmpty()) Modifier else Modifier.weight(1f),
+            )
+            if (meta.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Spacer(Modifier.height(2.dp))
         HistoryChart(
             points = series.points,
-            lineColor = color,
+            currency = series.currency,
+            lineColor = accent,
+            surfaceColor = container,
             selectedIndex = index,
             onSelect = { selectedIndex = it },
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(series.points.first().date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
-            if (!compact && series.calculatedAt != null) {
-                Text(stringResource(R.string.history_upstream_calculated, series.calculatedAt.take(10)), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (first.date == last.date) {
+                Spacer(Modifier.weight(1f))
+                Text(first.date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(first.date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
+                Spacer(Modifier.weight(1f))
+                Text(last.date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
             }
-            Text(series.points.last().date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
         }
         if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, color, muted) { selectedCurrency = it }
+            CurrencyChips(currencies, activeCurrency, accent, onAccent, color) { selectedCurrency = it }
         }
     }
 }
@@ -355,13 +484,14 @@ private fun HistoryReady(
 private fun CurrencyChips(
     currencies: List<String>,
     selected: String?,
+    accent: Color,
+    onAccent: Color,
     color: Color,
-    muted: Color,
     onSelect: (String) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         currencies.forEach { currency ->
-            HistoryChip(currency, currency == selected, color, onClick = { onSelect(currency) })
+            HistoryChip(currency, currency == selected, accent, onAccent, color, onClick = { onSelect(currency) })
         }
     }
 }
@@ -387,15 +517,15 @@ private fun HistoryMessage(title: String, detail: String, color: Color, muted: C
 }
 
 @Composable
-private fun HistoryChip(text: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+private fun HistoryChip(text: String, selected: Boolean, accent: Color, onAccent: Color, color: Color, onClick: () -> Unit) {
     Text(
         text,
         Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) color.copy(alpha = 0.18f) else Color.Transparent)
+            .background(if (selected) accent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 5.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall,
-        color = if (selected) color else color.copy(alpha = 0.62f),
+        color = if (selected) onAccent else color.copy(alpha = 0.68f),
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         maxLines = 1,
     )
@@ -404,7 +534,9 @@ private fun HistoryChip(text: String, selected: Boolean, color: Color, onClick: 
 @Composable
 private fun HistoryChart(
     points: List<HistoryPoint>,
+    currency: String,
     lineColor: Color,
+    surfaceColor: Color,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier,
@@ -417,10 +549,13 @@ private fun HistoryChart(
     }
     val description = stringResource(
         R.string.history_chart_description,
-        formatHistoryAmount(points.last().total, "", locale),
+        formatHistoryAmount(points.last().total, currency, locale),
         points.first().date.format(datePattern),
         points.last().date.format(datePattern),
     )
+    val fillBrush = remember(lineColor) {
+        Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), Color.Transparent))
+    }
     Canvas(
         modifier
             .semantics { contentDescription = description }
@@ -446,11 +581,15 @@ private fun HistoryChart(
                 }
             }
     ) {
-        val values = points.map { it.total.toFloat() }
-        if (values.any { !it.isFinite() }) return@Canvas
-        val rawMin = values.min()
-        val rawMax = values.max()
-        val valuePad = if (rawMax > rawMin) (rawMax - rawMin) * 0.14f else max(1f, abs(rawMax) * 0.1f)
+        var rawMin = Float.POSITIVE_INFINITY
+        var rawMax = Float.NEGATIVE_INFINITY
+        for (point in points) {
+            val value = point.total.toFloat()
+            if (!value.isFinite()) return@Canvas
+            if (value < rawMin) rawMin = value
+            if (value > rawMax) rawMax = value
+        }
+        val valuePad = if (rawMax > rawMin) (rawMax - rawMin) * 0.18f else max(1f, abs(rawMax) * 0.12f)
         val low = rawMin - valuePad
         val high = rawMax + valuePad
         val valueSpan = (high - low).takeIf { it > 0f } ?: 1f
@@ -462,28 +601,59 @@ private fun HistoryChart(
         fun y(value: BigDecimal): Float =
             3.dp.toPx() + (1f - ((value.toFloat() - low) / valueSpan)) * vertical
 
-        drawLine(lineColor.copy(alpha = 0.12f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-        if (points.size > 1) {
-            val path = Path()
-            points.forEachIndexed { i, point ->
-                val px = x(point.date)
-                val py = y(point.total)
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            val fill = Path().apply {
-                addPath(path)
-                lineTo(x(points.last().date), size.height)
-                lineTo(x(points.first().date), size.height)
-                close()
-            }
-            drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), Color.Transparent)))
-            drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(
+            lineColor.copy(alpha = 0.09f),
+            Offset(0f, 3.dp.toPx() + vertical / 3f),
+            Offset(size.width, 3.dp.toPx() + vertical / 3f),
+            1.dp.toPx(),
+        )
+        drawLine(
+            lineColor.copy(alpha = 0.09f),
+            Offset(0f, 3.dp.toPx() + vertical * 2f / 3f),
+            Offset(size.width, 3.dp.toPx() + vertical * 2f / 3f),
+            1.dp.toPx(),
+        )
+        drawLine(lineColor.copy(alpha = 0.14f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+
+        if (points.size == 1) {
+            val center = Offset(size.width / 2f, y(points.single().total))
+            val inset = 8.dp.toPx()
+            drawLine(
+                lineColor.copy(alpha = 0.30f),
+                Offset(inset, center.y),
+                Offset(size.width - inset, center.y),
+                1.5.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(lineColor.copy(alpha = 0.16f), 10.dp.toPx(), center)
+            drawCircle(surfaceColor.copy(alpha = 0.92f), 6.dp.toPx(), center)
+            drawCircle(lineColor, 4.dp.toPx(), center)
+            drawCircle(surfaceColor, 1.6.dp.toPx(), center)
+            return@Canvas
         }
+
+        val path = Path()
+        points.forEachIndexed { i, point ->
+            val px = x(point.date)
+            val py = y(point.total)
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        val fill = Path().apply {
+            addPath(path)
+            lineTo(x(points.last().date), size.height)
+            lineTo(x(points.first().date), size.height)
+            close()
+        }
+        drawPath(fill, fillBrush)
+        drawPath(path, lineColor, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+
         val selected = points[selectedIndex.coerceIn(0, points.lastIndex)]
         val sx = x(selected.date)
-        drawLine(lineColor.copy(alpha = 0.45f), Offset(sx, 0f), Offset(sx, size.height), 1.dp.toPx())
-        drawCircle(lineColor, 3.5.dp.toPx(), Offset(sx, y(selected.total)))
-        drawCircle(Color.White.copy(alpha = 0.85f), 1.4.dp.toPx(), Offset(sx, y(selected.total)))
+        val sy = y(selected.total)
+        drawLine(lineColor.copy(alpha = 0.35f), Offset(sx, 0f), Offset(sx, size.height), 1.dp.toPx())
+        drawCircle(surfaceColor.copy(alpha = 0.95f), 5.5.dp.toPx(), Offset(sx, sy))
+        drawCircle(lineColor, 3.5.dp.toPx(), Offset(sx, sy))
+        drawCircle(surfaceColor, 1.3.dp.toPx(), Offset(sx, sy))
     }
 }
 
@@ -509,8 +679,7 @@ internal fun formatHistoryAmount(value: BigDecimal, currency: String, locale: Lo
     return if (currency.isBlank()) amount else "$amount $currency"
 }
 
-private fun formatReadTime(epochMillis: Long): String {
-    val locale = Locale.getDefault()
+private fun formatReadTime(epochMillis: Long, locale: Locale): String {
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMdHm")
     return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern(pattern, locale))

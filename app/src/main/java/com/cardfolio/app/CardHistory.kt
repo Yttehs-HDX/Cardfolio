@@ -16,6 +16,8 @@ import java.time.LocalDate
 import java.util.Locale
 
 enum class HistoryRange(val days: Long, @StringRes val labelRes: Int) {
+    DAY(1, R.string.history_range_day),
+    WEEK(7, R.string.history_range_week),
     MONTH(30, R.string.history_range_month),
     QUARTER(90, R.string.history_range_quarter),
     YEAR(365, R.string.history_range_year),
@@ -176,25 +178,40 @@ private fun mergedSeries(currency: String, histories: List<RemoteAccountHistory>
 sealed interface CardHistoryUiState {
     val entryId: String?
 
+    /** The range currently shown or being loaded, so the selector does not blink on refresh. */
+    val range: HistoryRange?
+
     data object Idle : CardHistoryUiState {
         override val entryId: String? = null
+        override val range: HistoryRange? = null
     }
 
-    data class Loading(override val entryId: String) : CardHistoryUiState
+    data class Loading(
+        override val entryId: String,
+        override val range: HistoryRange,
+    ) : CardHistoryUiState
 
     data class Unsupported(
         override val entryId: String,
         val support: HistorySupport,
         val message: TextRef,
-    ) : CardHistoryUiState
+    ) : CardHistoryUiState {
+        override val range: HistoryRange? = null
+    }
 
     data class Ready(
         override val entryId: String,
         val history: CardHistory,
         val fromCache: Boolean,
-    ) : CardHistoryUiState
+    ) : CardHistoryUiState {
+        override val range: HistoryRange get() = history.request.range
+    }
 
-    data class Error(override val entryId: String, val message: TextRef) : CardHistoryUiState
+    data class Error(
+        override val entryId: String,
+        val message: TextRef,
+        override val range: HistoryRange? = null,
+    ) : CardHistoryUiState
 }
 
 /**
@@ -263,7 +280,7 @@ internal class CardHistoryController(
         job?.cancel()
         val current = ++generation
         active = request
-        _state.value = CardHistoryUiState.Loading(request.entryId)
+        _state.value = CardHistoryUiState.Loading(request.entryId, request.range)
         job = scope.launch {
             try {
                 val histories = loader(request)
@@ -282,11 +299,19 @@ internal class CardHistoryController(
                 throw e
             } catch (e: Exception) {
                 if (current != generation || active?.cacheKey != request.cacheKey) return@launch
-                _state.value = CardHistoryUiState.Error(request.entryId, historyErrorMessage(e))
+                _state.value = CardHistoryUiState.Error(request.entryId, historyErrorMessage(e), request.range)
             }
         }
     }
 }
+
+/**
+ * Fractional change from [from] to [to], used for the range-start comparison on the card back.
+ * Returns null when there is no meaningful denominator; the caller hides the indicator.
+ */
+internal fun historyChangeFraction(from: BigDecimal, to: BigDecimal): BigDecimal? =
+    if (from.signum() == 0) null
+    else (to - from).divide(from.abs(), 6, java.math.RoundingMode.HALF_EVEN)
 
 internal fun historyErrorMessage(error: Throwable): TextRef = when (error) {
     is WealthfolioException -> when (error.reason) {

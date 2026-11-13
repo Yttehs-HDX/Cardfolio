@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -107,6 +108,39 @@ class CardHistoryTest {
         val otherRange = HistoryRequest.create("card", "connection", listOf("a", "b"), HistoryRange.YEAR, today)
         assertTrue(request.cacheKey != otherConnection.cacheKey)
         assertTrue(request.cacheKey != otherRange.cacheKey)
+    }
+
+    @Test fun dayAndWeekRangesUseInclusiveWindows() {
+        val day = HistoryRequest.create("card", "connection", listOf("a"), HistoryRange.DAY, today)
+        assertEquals(today, day.startDate)
+        assertEquals(today, day.endDate)
+        val week = HistoryRequest.create("card", "connection", listOf("a"), HistoryRange.WEEK, today)
+        assertEquals(LocalDate.parse("2026-01-25"), week.startDate)
+        assertEquals(today, week.endDate)
+    }
+
+    @Test fun changeFractionIsRelativeToAbsoluteStartAndHandlesZero() {
+        assertEquals(0, BigDecimal("0.25").compareTo(historyChangeFraction(BigDecimal("100"), BigDecimal("125"))))
+        assertEquals(0, BigDecimal("-0.25").compareTo(historyChangeFraction(BigDecimal("100"), BigDecimal("75"))))
+        assertEquals(0, BigDecimal("0.5").compareTo(historyChangeFraction(BigDecimal("-100"), BigDecimal("-50"))))
+        assertNull(historyChangeFraction(BigDecimal.ZERO, BigDecimal("10")))
+    }
+
+    @Test fun requestedRangeSurvivesLoadingAndError() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val gate = CompletableDeferred<List<RemoteAccountHistory>>()
+            val controller = CardHistoryController(scope, loader = { gate.await() }, clock = { 1L }, today = { today })
+            controller.show(HistoryRequest.create("card", "connection", listOf("a"), HistoryRange.WEEK, today))
+            assertEquals(HistoryRange.WEEK, controller.state.value.range)
+            controller.changeRange(HistoryRange.DAY)
+            assertEquals(HistoryRange.DAY, controller.state.value.range)
+            gate.completeExceptionally(IOException("offline"))
+            val error = controller.state.value as CardHistoryUiState.Error
+            assertEquals(HistoryRange.DAY, error.range)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun eligibilityMarksManualMcpCardAndUnsupportedAccounts() {

@@ -3,7 +3,6 @@ package com.cardfolio.app
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +90,7 @@ internal fun CardHistoryBack(
 ) {
     val palette = presetFaceColors(entry.name)
     val onColor = palette.onContainer
-    val muted = onColor.copy(alpha = 0.62f)
+    val muted = onColor.copy(alpha = 0.66f)
     val accent = palette.accent
     val locale = AppLocale.currentLocale(LocalContext.current)
     BoxWithConstraints(
@@ -242,6 +244,7 @@ private fun HistoryRangeSelector(
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.08f))
+            .selectableGroup()
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -386,11 +389,13 @@ private fun HistoryReady(
             val percent = NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 }
             (if (fraction.signum() > 0) "+" else "") + percent.format(fraction)
         }
-    val changeColor = when {
-        change == null || change.signum() == 0 -> muted
-        change.signum() > 0 -> accent
-        else -> MaterialTheme.colorScheme.error
-    }
+    val changeColor = change?.let { value ->
+        when {
+            value.signum() == 0 -> muted
+            value.signum() > 0 -> accent
+            else -> MaterialTheme.colorScheme.error
+        }
+    } ?: muted
     val changeDescription = changeText?.let { stringResource(R.string.history_change_since_start, it) }
     val accountText = if (series.aggregated) {
         pluralStringResource(R.plurals.accounts_count, series.accountCount, series.accountCount)
@@ -489,7 +494,10 @@ private fun CurrencyChips(
     color: Color,
     onSelect: (String) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        Modifier.fillMaxWidth().selectableGroup().padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         currencies.forEach { currency ->
             HistoryChip(currency, currency == selected, accent, onAccent, color, onClick = { onSelect(currency) })
         }
@@ -522,7 +530,7 @@ private fun HistoryChip(text: String, selected: Boolean, accent: Color, onAccent
         text,
         Modifier.clip(RoundedCornerShape(50))
             .background(if (selected) accent else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 5.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall,
         color = if (selected) onAccent else color.copy(alpha = 0.68f),
@@ -581,23 +589,19 @@ private fun HistoryChart(
                 }
             }
     ) {
-        var rawMin = Float.POSITIVE_INFINITY
-        var rawMax = Float.NEGATIVE_INFINITY
-        for (point in points) {
-            val value = point.total.toFloat()
-            if (!value.isFinite()) return@Canvas
-            if (value < rawMin) rawMin = value
-            if (value > rawMax) rawMax = value
-        }
+        val values = points.map { it.total.toFloat() }
+        if (values.any { !it.isFinite() }) return@Canvas
+        val rawMin = values.min()
+        val rawMax = values.max()
         val valuePad = if (rawMax > rawMin) (rawMax - rawMin) * 0.18f else max(1f, abs(rawMax) * 0.12f)
         val low = rawMin - valuePad
         val high = rawMax + valuePad
         val valueSpan = (high - low).takeIf { it > 0f } ?: 1f
-        val horizontal = size.width - 8.dp.toPx()
+        val horizontal = size.width - 12.dp.toPx()
         val vertical = size.height - 6.dp.toPx()
         fun x(date: LocalDate): Float =
             if (points.size == 1) size.width / 2f
-            else 4.dp.toPx() + ((date.toEpochDay() - firstDay).toFloat() / (lastDay - firstDay).coerceAtLeast(1)) * horizontal
+            else 6.dp.toPx() + ((date.toEpochDay() - firstDay).toFloat() / (lastDay - firstDay).coerceAtLeast(1)) * horizontal
         fun y(value: BigDecimal): Float =
             3.dp.toPx() + (1f - ((value.toFloat() - low) / valueSpan)) * vertical
 

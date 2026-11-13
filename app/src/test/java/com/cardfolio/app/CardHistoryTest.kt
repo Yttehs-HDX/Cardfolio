@@ -120,9 +120,9 @@ class CardHistoryTest {
     }
 
     @Test fun changeFractionIsRelativeToAbsoluteStartAndHandlesZero() {
-        assertEquals(0, BigDecimal("0.25").compareTo(historyChangeFraction(BigDecimal("100"), BigDecimal("125"))))
-        assertEquals(0, BigDecimal("-0.25").compareTo(historyChangeFraction(BigDecimal("100"), BigDecimal("75"))))
-        assertEquals(0, BigDecimal("0.5").compareTo(historyChangeFraction(BigDecimal("-100"), BigDecimal("-50"))))
+        assertEquals(0, BigDecimal("0.25").compareTo(requireNotNull(historyChangeFraction(BigDecimal("100"), BigDecimal("125")))))
+        assertEquals(0, BigDecimal("-0.25").compareTo(requireNotNull(historyChangeFraction(BigDecimal("100"), BigDecimal("75")))))
+        assertEquals(0, BigDecimal("0.5").compareTo(requireNotNull(historyChangeFraction(BigDecimal("-100"), BigDecimal("-50")))))
         assertNull(historyChangeFraction(BigDecimal.ZERO, BigDecimal("10")))
     }
 

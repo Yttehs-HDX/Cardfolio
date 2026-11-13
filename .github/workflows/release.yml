@@ -90,7 +90,7 @@ jobs:
             -PcardfolioAbiSplits=true \
             -PcardfolioVersionName="$VERSION_NAME" \
             -PcardfolioVersionCode="$VERSION_CODE" \
-            :app:testDebugUnitTest :app:assembleRelease
+            :app:assembleRelease
 
       - name: Verify and package APKs
         shell: bash

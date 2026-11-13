@@ -53,6 +53,8 @@ data class DisplayCard(
     val includeInTotal: Boolean = true,
     val displayCurrency: String? = null,
     val supportedCurrencies: Set<String> = emptySet(),
+    /** Spend currencies follow [displayCurrency] unless the user picked an explicit list. */
+    val spendCurrencyAuto: Boolean = true,
 )
 
 /** Decorative spend currencies, stored as a sorted comma-separated list; blank means unset. */

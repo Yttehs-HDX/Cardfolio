@@ -22,7 +22,7 @@ class CardEditorSaveTest {
     @Test fun cardWithoutImageCanBeSaved() {
         var saves = 0
         var image: android.net.Uri? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, selected, _, _, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, selected, _, _, _, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
         compose.onNodeWithText("未选择图片，将使用预设卡面").assertIsDisplayed()
         compose.onNodeWithText("名称").performTextInput("预设卡")
         compose.onNodeWithText("保存").assertIsEnabled().performClick()
@@ -34,7 +34,7 @@ class CardEditorSaveTest {
         var saves = 0
         compose.mainClock.autoAdvance = false
         try {
-            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
+            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
             compose.mainClock.advanceTimeBy(1000)
             compose.onNodeWithText("保存").performClick()
             compose.onNodeWithText("保存").performClick()
@@ -45,7 +45,7 @@ class CardEditorSaveTest {
 
     @Test fun overlayTogglesAreCapturedOnSave() {
         var captured: CardOverlaySettings? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, done -> captured = overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, _, done -> captured = overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithText("显示名称").performScrollTo().performClick()
         compose.onNodeWithText("显示金额").performScrollTo().performClick()
@@ -57,7 +57,7 @@ class CardEditorSaveTest {
 
     @Test fun draggingLabelsAndResetUpdatesOverlayPositions() {
         val saves = mutableListOf<CardOverlaySettings>()
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, done -> saves += overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, _, done -> saves += overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
             down(center)
@@ -91,7 +91,7 @@ class CardEditorSaveTest {
                     null,
                     {},
                     providerSuggestions = listOf("招商银行", "中国银行"),
-                    save = { _, _, provider, category, _, _, _, _, _, _, _, _, _, _, _, _, done ->
+                    save = { _, _, provider, category, _, _, _, _, _, _, _, _, _, _, _, _, _, done ->
                         capturedProvider = provider
                         capturedCategory = category
                         done(true)
@@ -114,7 +114,7 @@ class CardEditorSaveTest {
     @Test fun spendAndDisplayCurrencyPickersOpenFromEditor() {
         compose.setContent {
             MaterialTheme {
-                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
             }
         }
         compose.onNodeWithTag("editor-spend-currencies").performScrollTo().performClick()
@@ -128,7 +128,7 @@ class CardEditorSaveTest {
     @Test fun spendCurrencyStaysAvailableOnAccountOnlyCards() {
         compose.setContent {
             MaterialTheme {
-                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
             }
         }
         // PAYMENT -> BOTH -> ACCOUNT, so the card is no longer a pure payment card.
@@ -144,7 +144,7 @@ class CardEditorSaveTest {
         var capturedOverlay: CardOverlaySettings? = null
         compose.setContent {
             MaterialTheme {
-                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, kind, network, tiers, _, _, done ->
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, kind, network, tiers, _, _, _, done ->
                     capturedOverlay = overlay
                     capturedKind = kind
                     capturedNetwork = network

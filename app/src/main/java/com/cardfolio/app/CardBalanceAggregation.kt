@@ -3,8 +3,34 @@ package com.cardfolio.app
 import com.cardfolio.app.finance.AccountIdentity
 import com.cardfolio.app.finance.AccountSource
 import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.currency
 import com.cardfolio.app.fx.FxRates
 import com.cardfolio.app.fx.convertMoney
+import java.math.BigDecimal
+
+/**
+ * The currency holding the largest summed balance among a card's accounts. Used as the card's
+ * own currency when it has not been chosen explicitly; ties fall back to the alphabetical code.
+ * Amounts are compared in major units so currencies with different minor-unit scales stay
+ * comparable without inventing an exchange rate.
+ */
+internal fun dominantCurrency(parts: List<CardBalancePart>): String? =
+    parts.mapNotNull { it.amount }
+        .groupBy { it.currencyCode }
+        .mapNotNull { (code, amounts) -> sumMoney(amounts)?.let { code to it } }
+        .sortedWith(
+            compareByDescending<Pair<String, Money>> { money -> majorUnits(money.second) }
+                .thenBy { it.first }
+        )
+        .firstOrNull()
+        ?.first
+
+private fun majorUnits(money: Money): BigDecimal =
+    BigDecimal.valueOf(money.minorUnits).movePointLeft(currency(money.currencyCode).defaultFractionDigits)
+
+/** The card's own currency, never the global primary currency. */
+internal fun cardCurrency(card: DisplayCard, parts: List<CardBalancePart>?, fallback: String): String =
+    card.displayCurrency?.takeIf { it.isNotBlank() } ?: dominantCurrency(parts.orEmpty()) ?: fallback
 
 /** One account's contribution to a card face. */
 internal data class CardBalancePart(

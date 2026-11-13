@@ -17,6 +17,7 @@
     <string name="detail_type">Typ</string>
     <string name="detail_provider">Herausgeber</string>
     <string name="detail_spend_currencies">Ausgabewährungen</string>
+    <string name="detail_spend_currency_auto">Automatisch · %1$s · %2$s</string>
     <string name="detail_card_type">Kartentyp</string>
     <string name="detail_network">Kartennetzwerk</string>
     <string name="detail_tier">Kartenstufe</string>

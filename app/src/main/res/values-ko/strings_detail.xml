@@ -17,6 +17,7 @@
     <string name="detail_type">유형</string>
     <string name="detail_provider">발급사</string>
     <string name="detail_spend_currencies">사용 통화</string>
+    <string name="detail_spend_currency_auto">자동 · %1$s · %2$s</string>
     <string name="detail_card_type">카드 유형</string>
     <string name="detail_network">카드 브랜드</string>
     <string name="detail_tier">카드 등급</string>

@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">Affiché uniquement à titre d\'information ; n\'affecte ni la devise du compte ni son association.</string>
     <string name="editor_spend_dialog_hint">Affiché uniquement à titre d\'information ; n\'affecte ni la devise du compte ni l\'association du compte.</string>
+    <string name="spend_currency_auto">Automatique · suit %1$s</string>
+    <string name="editor_card_currency_hint">Le solde principal de la carte est converti dans cette devise ; il ne suit plus la devise principale des réglages.</string>
 </resources>

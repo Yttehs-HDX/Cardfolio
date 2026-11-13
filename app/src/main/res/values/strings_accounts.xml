@@ -66,7 +66,6 @@
     <string name="binding_account_unavailable">Account unavailable · %1$s</string>
     <string name="binding_no_accounts">No accounts available. Create an account first.</string>
     <string name="binding_display_currency">Balance display currency: %1$s</string>
-    <string name="binding_follow_primary">Follow primary currency</string>
     <string name="binding_fx_hint">Rates come from Frankfurter/ECB and are for reference only.</string>
     <string name="binding_choose_currency">Balance display currency</string>
 </resources>

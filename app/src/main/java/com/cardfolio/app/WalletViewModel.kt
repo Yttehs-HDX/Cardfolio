@@ -370,9 +370,21 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             )
         }
     }
-    val balanceState = combine(rawBalances, repo.cards, primaryCurrency, fxUi) { raw, cards, primary, fx ->
-        val fallback = primary ?: defaultCurrencyCode()
-        val currencyByEntry = cards.associate { it.entry.id to (it.displayCurrency ?: fallback) }
+    /**
+     * The currency each card uses for its large balance and face overlay. An explicit card
+     * currency wins; otherwise the currency holding the largest bound balance is used, and only
+     * an unbound card falls back to the system locale. The global primary currency never leaks
+     * into a card.
+     */
+    val cardCurrencies: StateFlow<Map<String, String>> = combine(repo.cards, rawBalances) { cards, raw ->
+        val fallback = defaultCurrencyCode()
+        cards.associate { card -> card.entry.id to cardCurrency(card, raw[card.entry.id], fallback) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val balanceState = combine(rawBalances, repo.cards, fxUi) { raw, cards, fx ->
+        val fallback = defaultCurrencyCode()
+        val currencyByEntry = cards.associate { card ->
+            card.entry.id to cardCurrency(card, raw[card.entry.id], fallback)
+        }
         WalletBalanceState.Ready(raw.mapNotNull { (entryId, parts) ->
             aggregateCardBalance(parts, currencyByEntry[entryId], fx.rates, fx.pending)?.let { entryId to it }
         }.toMap()) as WalletBalanceState
@@ -429,7 +441,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                     part.amount?.currencyCode?.let { it != primaryTarget } == true
                 }
                 val needsCardTarget = cards.any { card ->
-                    val target = card.displayCurrency ?: primaryTarget
+                    val target = cardCurrency(card, raw[card.entry.id], primaryTarget)
                     raw[card.entry.id].orEmpty().any { part ->
                         part.amount?.currencyCode?.let { it != target } == true
                     }
@@ -505,7 +517,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             finally { activeOperations-- }
         }
     }
-    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, provider: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, networkTiers: Map<String, String>, supportedCurrencies: Set<String>, displayCurrency: String?, clearImage: Boolean, done: (Boolean) -> Unit) {
+    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, provider: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, networkTiers: Map<String, String>, supportedCurrencies: Set<String>, spendCurrencyAuto: Boolean, displayCurrency: String?, clearImage: Boolean, done: (Boolean) -> Unit) {
         if (saveJob?.isActive == true) {
             _error.value = AppLocale.text(getApplication(), R.string.error_save_in_progress)
             done(false)
@@ -515,7 +527,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         saveJob = viewModelScope.launch {
             var success = false
             try {
-                repo.save(existing, name, description, provider, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, networkTiers, supportedCurrencies, displayCurrency, clearImage)
+                repo.save(existing, name, description, provider, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency, clearImage)
                 success = true
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_generic) }

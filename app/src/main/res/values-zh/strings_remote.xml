@@ -66,7 +66,6 @@
     <string name="remote_binding_currency">余额显示币种：%1$s</string>
     <string name="remote_binding_fx">汇率来自免费的 Frankfurter/ECB，仅供参考。</string>
     <string name="remote_binding_choose_currency">余额显示币种</string>
-    <string name="remote_binding_follow_primary">跟随主要币种</string>
     <string name="remote_identity_id_matched_unverified">ID 已匹配，服务器身份未验证</string>
     <string name="remote_identity_unverified_short">身份未验证</string>
     <string name="remote_status_unsupported">暂不支持</string>

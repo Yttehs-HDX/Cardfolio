@@ -55,7 +55,7 @@ internal object PortableSnapshotExporter {
         )),
         Section("profiles", listOf(
             Table("profiles", "profiles", listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
-            Table("profile_entries", "memberships", listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), b("includeInTotal"), s("displayCurrency", true), s("supportedCurrencies", true)))
+            Table("profile_entries", "memberships", listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), b("includeInTotal"), s("displayCurrency", true), s("supportedCurrencies", true), b("spendCurrencyAuto")))
         )),
         Section("accounts", listOf(Table("financial_accounts", "accounts", listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))))),
         Section("ledger", listOf(

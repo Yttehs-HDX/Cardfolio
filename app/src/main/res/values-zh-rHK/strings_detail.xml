@@ -17,6 +17,7 @@
     <string name="detail_type">類型</string>
     <string name="detail_provider">提供方</string>
     <string name="detail_spend_currencies">消費貨幣</string>
+    <string name="detail_spend_currency_auto">自動 · %1$s · %2$s</string>
     <string name="detail_card_type">卡片類型</string>
     <string name="detail_network">卡組織</string>
     <string name="detail_tier">卡片等級</string>

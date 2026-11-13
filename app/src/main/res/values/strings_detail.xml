@@ -17,6 +17,7 @@
     <string name="detail_type">Type</string>
     <string name="detail_provider">Provider</string>
     <string name="detail_spend_currencies">Spend currencies</string>
+    <string name="detail_spend_currency_auto">Auto · %1$s · %2$s</string>
     <string name="detail_card_type">Card type</string>
     <string name="detail_network">Network</string>
     <string name="detail_tier">Card tier</string>

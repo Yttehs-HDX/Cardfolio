@@ -172,7 +172,29 @@ class WalletPersistenceTest {
         )
         val cleared = dao.cards("p").first().single()
         org.junit.Assert.assertTrue(cleared.supportedCurrencies.orEmpty().isEmpty())
-        org.junit.Assert.assertNull(cleared.displayCurrency)
+        assertEquals("USD", cleared.displayCurrency)
+        org.junit.Assert.assertTrue(cleared.spendCurrencyAuto)
+    }
+
+    @Test fun spendCurrencyAutoPersistsWithTheMembership() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(
+            null, "Auto card", "", "", "", null, "Crop", 1.586f, 20,
+            supportedCurrencies = emptySet(), spendCurrencyAuto = true,
+        )
+        val card = dao.cards("p").first().single()
+        assertTrue(card.spendCurrencyAuto)
+        assertTrue(card.supportedCurrencies.isEmpty())
+        repository.save(
+            card.toDisplayCard(), "Auto card", "", "", "", null, "Crop", 1.586f, 20,
+            supportedCurrencies = setOf("CNY"), spendCurrencyAuto = false,
+        )
+        val cleared = dao.cards("p").first().single()
+        assertFalse(cleared.spendCurrencyAuto)
+        assertEquals(setOf("CNY"), cleared.supportedCurrencies)
     }
 
     @Test fun totalInclusionDefaultsToIncludedAndPersistsPerProfile() = runBlocking {

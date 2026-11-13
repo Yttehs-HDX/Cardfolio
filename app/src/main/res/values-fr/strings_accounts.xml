@@ -66,7 +66,6 @@
     <string name="binding_account_unavailable">Compte indisponible · %1$s</string>
     <string name="binding_no_accounts">Aucun compte disponible. Créez d\'abord un compte.</string>
     <string name="binding_display_currency">Devise d\'affichage du solde : %1$s</string>
-    <string name="binding_follow_primary">Suivre la devise principale</string>
     <string name="binding_fx_hint">Les taux proviennent de Frankfurter/ECB et sont fournis à titre indicatif.</string>
     <string name="binding_choose_currency">Devise d\'affichage du solde</string>
 </resources>

@@ -144,7 +144,7 @@
     <string name="settings_title">Einstellungen</string>
     <string name="settings_section_accounts">Konten</string>
     <string name="settings_primary_currency">Hauptwährung</string>
-    <string name="settings_primary_currency_subtitle">%1$s · %2$s · Wird für Kartenmotive und Gesamtumrechnung verwendet</string>
+    <string name="settings_primary_currency_subtitle">%1$s · %2$s · Wird für die Gesamtsumme der Konten verwendet</string>
     <string name="settings_accounts">Konten verwalten</string>
     <string name="settings_accounts_subtitle">Konten erstellen, bearbeiten und verknüpfen</string>
     <string name="settings_library">Kartenbibliothek</string>

@@ -110,7 +110,7 @@ class BalanceManagementUiTest {
                         onToggleTotalInclusion = {},
                         onEdit = {},
                         onRemove = {},
-                        primaryCurrency = "USD",
+                        cardCurrency = "USD",
                     )
                 }
             }

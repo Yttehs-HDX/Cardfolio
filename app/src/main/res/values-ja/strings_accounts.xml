@@ -66,7 +66,6 @@
     <string name="binding_account_unavailable">アカウントを利用できません · %1$s</string>
     <string name="binding_no_accounts">利用できるアカウントがありません。先にアカウントを作成してください。</string>
     <string name="binding_display_currency">残高の表示通貨：%1$s</string>
-    <string name="binding_follow_primary">主要通貨に従う</string>
     <string name="binding_fx_hint">為替レートは Frankfurter/ECB による参考値です。</string>
     <string name="binding_choose_currency">残高の表示通貨</string>
 </resources>

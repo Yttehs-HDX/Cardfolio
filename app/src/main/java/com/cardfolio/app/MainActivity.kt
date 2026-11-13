@@ -157,6 +157,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     val cardHistory by vm.cardHistory.collectAsStateWithLifecycle()
     val savedPrimaryCurrency by vm.primaryCurrency.collectAsStateWithLifecycle()
     val primaryCurrency = savedPrimaryCurrency ?: defaultCurrencyCode()
+    val cardCurrencies by vm.cardCurrencies.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
     val libraryReferences by vm.libraryReferences.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -278,7 +279,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                             onToggleTotalInclusion = { if (card != null) vm.setCardIncludedInTotal(card.entry.id, !card.includeInTotal) },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card },
-                            primaryCurrency = primaryCurrency,
+                            cardCurrency = card?.let { cardCurrencies[it.entry.id] } ?: primaryCurrency,
                             history = cardHistory.takeIf { it.entryId == card?.entry?.id } ?: CardHistoryUiState.Idle,
                             historyHidden = hideBalances,
                             onHistoryVisible = vm::requestCardHistory,
@@ -475,10 +476,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
                         previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
                         providerSuggestions = providerSuggestions,
-                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, provider, category, uri, clearImage, fit, ratio, corner, crop, overlay, kind, network, networkTiers, supportedCurrencies, displayCurrency, done ->
+                        suggestedCurrency = editorCard?.let { cardCurrencies[it.entry.id] } ?: defaultCurrencyCode(),
+                        saving = editorSessionId != null && savingSession == editorSessionId) { name, description, provider, category, uri, clearImage, fit, ratio, corner, crop, overlay, kind, network, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency, done ->
                         if (draftOnly) { done(false); return@CardEditor }
                         val savingSessionId = editorSessionId ?: return@CardEditor
-                        vm.save(savingSessionId, editorCard, name, description, provider, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay, kind, network, networkTiers, supportedCurrencies, displayCurrency, clearImage) { success ->
+                        vm.save(savingSessionId, editorCard, name, description, provider, category, uri, fit, ratio, corner, crop.zoom, crop.x, crop.y, overlay, kind, network, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency, clearImage) { success ->
                             if (success) closeEditor()
                             done(success)
                         }
@@ -490,8 +492,9 @@ internal fun editFingerprint(card: DisplayCard): String {
     }
     bindingEntry?.let { id ->
         val card = cards.firstOrNull { it.entry.id == id }
-        if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency) { bindingEntry = null }
-        else AccountBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency) { bindingEntry = null }
+        val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
+        if (vm.isRemote) com.cardfolio.app.wealthfolio.RemoteBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency, suggested) { bindingEntry = null }
+        else AccountBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency, suggested) { bindingEntry = null }
     }
     BindingConflictDialog(vm)
     if (showLibrary) CardLibraryDialog(
@@ -557,7 +560,7 @@ private val NetworkTiersSaver = mapSaver(
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, providerSuggestions: List<String> = emptyList(), saving: Boolean = false, save: (String, String, String, String, Uri?, Boolean, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, Map<String, String>, Set<String>, String?, (Boolean) -> Unit) -> Unit) {
+@Composable fun CardEditor(existing: DisplayCard?, cancel: () -> Unit, canSave: Boolean = true, draftOnly: Boolean = false, previewBalance: CardBalance? = null, balanceGloballyHidden: Boolean = false, providerSuggestions: List<String> = emptyList(), suggestedCurrency: String = defaultCurrencyCode(), saving: Boolean = false, save: (String, String, String, String, Uri?, Boolean, String, Float, Int, CropTransform, CardOverlaySettings, CardKind, String?, Map<String, String>, Set<String>, Boolean, String?, (Boolean) -> Unit) -> Unit) {
     var name by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.name.orEmpty()) }
     var description by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.description.orEmpty()) }
     var provider by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.entry?.provider.orEmpty()) }
@@ -571,8 +574,12 @@ private val NetworkTiersSaver = mapSaver(
         mutableStateOf(encodeCurrencyCodes(existing?.supportedCurrencies.orEmpty()).orEmpty())
     }
     val supportedCurrencies = remember(spendCurrencyCodes) { decodeCurrencyCodes(spendCurrencyCodes) }
+    var spendCurrencyAuto by rememberSaveable(existing?.entry?.id) {
+        mutableStateOf(existing?.spendCurrencyAuto ?: true)
+    }
+    val initialDisplayCurrency = existing?.displayCurrency ?: suggestedCurrency
     var displayCurrency by rememberSaveable(existing?.entry?.id) {
-        mutableStateOf(existing?.displayCurrency.orEmpty())
+        mutableStateOf(initialDisplayCurrency)
     }
     var spendCurrencyDialog by remember { mutableStateOf(false) }
     var displayCurrencyDialog by remember { mutableStateOf(false) }
@@ -620,7 +627,8 @@ private val NetworkTiersSaver = mapSaver(
         category != normalizeCardCategory(existing?.entry?.category) || cardKind != (existing?.entry?.cardKind ?: CardKind.PAYMENT) ||
         network != existing?.entry?.network.orEmpty() || networkTiers != existing?.entry?.networkTiers.orEmpty() ||
         spendCurrencyCodes != encodeCurrencyCodes(existing?.supportedCurrencies.orEmpty()).orEmpty() ||
-        displayCurrency != existing?.displayCurrency.orEmpty() ||
+        spendCurrencyAuto != (existing?.spendCurrencyAuto ?: true) ||
+        displayCurrency != initialDisplayCurrency ||
         image != null || (clearImage && existing?.face?.imagePath?.isNotEmpty() == true) || fit != (existing?.face?.fit ?: "Crop") ||
         ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
         zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f) ||
@@ -645,11 +653,11 @@ private val NetworkTiersSaver = mapSaver(
                 },
                 actions = {
                     FilledTonalButton(
-                        enabled = canSave && name.isNotBlank() && !isSaving,
+                        enabled = canSave && name.isNotBlank() && displayCurrency.isNotBlank() && !isSaving,
                         onClick = {
                             if (isSaving) return@FilledTonalButton
                             localSaving = true
-                            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
+                            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
@@ -881,27 +889,34 @@ private val NetworkTiersSaver = mapSaver(
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column {
                         EditorValueRow(
-                            label = stringResource(R.string.detail_spend_currencies),
-                            value = if (supportedCurrencies.isEmpty()) stringResource(R.string.state_not_filled)
-                            else supportedCurrencies.sorted().joinToString(" · "),
+                            label = stringResource(R.string.binding_choose_currency),
+                            value = displayCurrency.ifBlank { stringResource(R.string.state_not_filled) },
                             actionLabel = stringResource(R.string.action_choose),
-                            onClick = { spendCurrencyDialog = true },
-                            modifier = Modifier.testTag("editor-spend-currencies"),
+                            onClick = { displayCurrencyDialog = true },
+                            modifier = Modifier.testTag("editor-display-currency"),
                         )
                         HorizontalDivider(
                             Modifier.padding(horizontal = 14.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                         )
                         EditorValueRow(
-                            label = stringResource(R.string.binding_choose_currency),
-                            value = displayCurrency.ifBlank { stringResource(R.string.binding_follow_primary) },
+                            label = stringResource(R.string.detail_spend_currencies),
+                            value = when {
+                                spendCurrencyAuto -> stringResource(R.string.spend_currency_auto, displayCurrency.ifBlank { suggestedCurrency })
+                                supportedCurrencies.isEmpty() -> stringResource(R.string.state_not_filled)
+                                else -> supportedCurrencies.sorted().joinToString(" · ")
+                            },
                             actionLabel = stringResource(R.string.action_choose),
-                            onClick = { displayCurrencyDialog = true },
-                            modifier = Modifier.testTag("editor-display-currency"),
-                            onAuto = if (displayCurrency.isNotBlank()) ({ displayCurrency = "" }) else null,
+                            onClick = { spendCurrencyDialog = true },
+                            modifier = Modifier.testTag("editor-spend-currencies"),
                         )
                     }
                 }
+                Text(
+                    stringResource(R.string.editor_card_currency_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     stringResource(R.string.editor_spend_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1110,11 +1125,14 @@ private val NetworkTiersSaver = mapSaver(
     )
     if (spendCurrencyDialog) CurrencyMultiPickerDialog(
         selected = supportedCurrencies,
+        auto = spendCurrencyAuto,
+        autoTarget = displayCurrency.ifBlank { suggestedCurrency },
         options = (COMMON_CURRENCY_CODES + supportedCurrencies).distinct(),
         titleRes = R.string.detail_spend_currencies,
         subtitleRes = R.string.editor_spend_dialog_hint,
         onDismiss = { spendCurrencyDialog = false },
-    ) { codes ->
+    ) { auto, codes ->
+        spendCurrencyAuto = auto
         spendCurrencyCodes = encodeCurrencyCodes(codes).orEmpty()
         spendCurrencyDialog = false
     }
@@ -1163,7 +1181,6 @@ private fun EditorValueRow(
     actionLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onAuto: (() -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
@@ -1179,11 +1196,6 @@ private fun EditorValueRow(
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
-        }
-        if (onAuto != null) {
-            TextButton(onClick = onAuto, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(stringResource(R.string.action_auto))
-            }
         }
         Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(4.dp))

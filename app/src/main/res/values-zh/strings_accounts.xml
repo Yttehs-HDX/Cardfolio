@@ -66,7 +66,6 @@
     <string name="binding_account_unavailable">账户不可用 · %1$s</string>
     <string name="binding_no_accounts">没有可绑定的账户，请先创建账户。</string>
     <string name="binding_display_currency">余额显示币种：%1$s</string>
-    <string name="binding_follow_primary">跟随主要币种</string>
     <string name="binding_fx_hint">汇率来自 Frankfurter/ECB，仅供参考。</string>
     <string name="binding_choose_currency">余额显示币种</string>
 </resources>

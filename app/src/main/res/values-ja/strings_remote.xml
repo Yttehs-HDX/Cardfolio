@@ -66,7 +66,6 @@
     <string name="remote_binding_currency">残高の表示通貨: %1$s</string>
     <string name="remote_binding_fx">為替レートは無料の Frankfurter/ECB サービスによるもので、参考値です。</string>
     <string name="remote_binding_choose_currency">残高の表示通貨</string>
-    <string name="remote_binding_follow_primary">メイン通貨に合わせる</string>
     <string name="remote_identity_id_matched_unverified">ID は一致しましたが、サーバーの身元は未確認です</string>
     <string name="remote_identity_unverified_short">身元が未確認</string>
     <string name="remote_status_unsupported">非対応</string>

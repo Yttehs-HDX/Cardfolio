@@ -143,7 +143,7 @@
     <string name="settings_title">設定</string>
     <string name="settings_section_accounts">戶口</string>
     <string name="settings_primary_currency">主要貨幣</string>
-    <string name="settings_primary_currency_subtitle">%1$s · %2$s · 用於卡面與總額換算</string>
+    <string name="settings_primary_currency_subtitle">%1$s · %2$s · 用於帳戶總額換算</string>
     <string name="settings_accounts">管理戶口</string>
     <string name="settings_accounts_subtitle">建立、編輯與綁定戶口</string>
     <string name="settings_library">卡片庫</string>

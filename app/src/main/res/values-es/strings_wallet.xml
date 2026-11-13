@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">Solo se muestra como información de la tarjeta; no afecta a la moneda de la cuenta ni a su vinculación.</string>
     <string name="editor_spend_dialog_hint">Solo se muestra como información de la tarjeta; no afecta a la moneda de la cuenta ni a la vinculación de esta.</string>
+    <string name="spend_currency_auto">Automático · sigue %1$s</string>
+    <string name="editor_card_currency_hint">El saldo grande de la tarjeta se convierte a esta moneda; ya no sigue la moneda principal de los ajustes.</string>
 </resources>

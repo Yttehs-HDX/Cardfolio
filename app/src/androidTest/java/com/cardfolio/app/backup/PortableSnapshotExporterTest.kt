@@ -122,6 +122,7 @@ class PortableSnapshotExporterTest {
             assertEquals(3, json(zip, "profiles").getAsJsonArray("memberships").size())
             assertTrue(json(zip, "profiles").getAsJsonArray("memberships").all { it.asJsonObject.has("displayCurrency") && it.asJsonObject["displayCurrency"].isJsonNull })
             assertTrue(json(zip, "profiles").getAsJsonArray("memberships").all { it.asJsonObject.has("supportedCurrencies") && it.asJsonObject["supportedCurrencies"].isJsonNull })
+            assertTrue(json(zip, "profiles").getAsJsonArray("memberships").all { it.asJsonObject.has("spendCurrencyAuto") && !it.asJsonObject["spendCurrencyAuto"].asBoolean })
             assertTrue(json(zip, "accounts").getAsJsonArray("accounts")[0].asJsonObject["archived"].asBoolean)
             assertEquals(-250, json(zip, "ledger").getAsJsonArray("transactions")[0].asJsonObject["signedAmountMinor"].asInt)
             assertEquals(2, json(zip, "bindings").getAsJsonArray("bindings").size())

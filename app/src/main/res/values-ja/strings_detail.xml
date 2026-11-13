@@ -17,6 +17,7 @@
     <string name="detail_type">種類</string>
     <string name="detail_provider">発行会社</string>
     <string name="detail_spend_currencies">利用通貨</string>
+    <string name="detail_spend_currency_auto">自動 · %1$s · %2$s</string>
     <string name="detail_card_type">カード種別</string>
     <string name="detail_network">カードブランド</string>
     <string name="detail_tier">カードグレード</string>

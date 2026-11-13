@@ -56,19 +56,20 @@ fun BindingConflictDialog(vm: WalletViewModel) {
 }
 
 @Composable
-fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, dismiss: () -> Unit) {
+fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.allAccounts.collectAsState()
     val initial by remember(entryId) { vm.bindingIds(entryId) }.collectAsState(initial = null)
     var selected by remember(entryId) { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(initial) { if (selected == null && initial != null) selected = initial }
     val checked = selected ?: initial.orEmpty()
     var query by rememberSaveable(entryId) { mutableStateOf("") }
-    var currency by remember(entryId, displayCurrency) { mutableStateOf(displayCurrency) }
+    var currency by remember(entryId, displayCurrency) { mutableStateOf(displayCurrency ?: suggestedCurrency) }
+    var explicitCurrency by remember(entryId, displayCurrency) { mutableStateOf(displayCurrency != null) }
     var choosingCurrency by remember { mutableStateOf(false) }
     val byId = accounts.associateBy { it.id }
     val missing = checked.filter { it !in byId }
     val filtered = accounts.filter { it.name.contains(query.trim(), ignoreCase = true) }
-    val currencies = (checked.mapNotNull { byId[it]?.currencyCode } + COMMON_CURRENCIES + listOfNotNull(currency))
+    val currencies = (checked.mapNotNull { byId[it]?.currencyCode } + COMMON_CURRENCIES + listOf(currency))
         .distinct()
         .sorted()
 
@@ -83,6 +84,7 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(enabled = enabled) {
+                            if (!explicitCurrency && checked.isEmpty() && !isChecked) currency = account.currencyCode
                             selected = if (isChecked) checked - account.id else checked + account.id
                         }
                         .padding(vertical = 4.dp),
@@ -103,7 +105,7 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
             }
             if (accounts.isEmpty()) Text(stringResource(R.string.binding_no_accounts))
             if (checked.isNotEmpty()) {
-                TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.binding_display_currency, currency ?: stringResource(R.string.binding_follow_primary))) }
+                TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.binding_display_currency, currency)) }
                 Text(stringResource(R.string.binding_fx_hint), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
         }
@@ -111,9 +113,8 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
     if (choosingCurrency) {
         AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(R.string.binding_choose_currency)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text(stringResource(R.string.binding_follow_primary)) }
                 currencies.forEach { code ->
-                    TextButton(onClick = { currency = code; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
+                    TextButton(onClick = { currency = code; explicitCurrency = true; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
                 }
             }
         }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(R.string.action_close)) } })

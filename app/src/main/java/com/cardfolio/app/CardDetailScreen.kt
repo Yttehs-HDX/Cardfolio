@@ -47,7 +47,7 @@ fun CardDetailScreen(
     onToggleTotalInclusion: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
-    primaryCurrency: String,
+    cardCurrency: String,
     history: CardHistoryUiState = CardHistoryUiState.Idle,
     historyHidden: Boolean = false,
     onHistoryVisible: (String) -> Unit = {},
@@ -141,15 +141,16 @@ fun CardDetailScreen(
                         onFlipChange = { flipped = it },
                         history = history,
                         historyHidden = historyHidden,
-                        preferredCurrency = card.displayCurrency ?: primaryCurrency,
+                        preferredCurrency = cardCurrency,
                         onHistoryRange = onHistoryRange,
                         onHistoryRetry = onHistoryRetry,
                     )
                     CardInfoSection(
                         entry = card.entry,
                         supportedCurrencies = card.supportedCurrencies,
+                        spendCurrencyAuto = card.spendCurrencyAuto,
                         balance = balance,
-                        effectiveCurrency = card.displayCurrency ?: primaryCurrency,
+                        effectiveCurrency = cardCurrency,
                     )
                 }
             }
@@ -161,6 +162,7 @@ fun CardDetailScreen(
 private fun CardInfoSection(
     entry: WalletEntry,
     supportedCurrencies: Set<String>,
+    spendCurrencyAuto: Boolean,
     balance: CardBalance?,
     effectiveCurrency: String,
 ) {
@@ -292,9 +294,16 @@ private fun CardInfoSection(
                 SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_none) }, muted = provider.isBlank())
                 SpecRow(
                     stringResource(R.string.detail_spend_currencies),
-                    if (supportedCurrencies.isEmpty()) stringResource(R.string.state_none)
-                    else supportedCurrencies.sorted().joinToString(" · "),
-                    muted = supportedCurrencies.isEmpty(),
+                    when {
+                        spendCurrencyAuto -> stringResource(
+                            R.string.detail_spend_currency_auto,
+                            effectiveCurrency,
+                            currencyName(effectiveCurrency),
+                        )
+                        supportedCurrencies.isEmpty() -> stringResource(R.string.state_none)
+                        else -> supportedCurrencies.sorted().joinToString(" · ")
+                    },
+                    muted = !spendCurrencyAuto && supportedCurrencies.isEmpty(),
                 )
                 SpecRow(stringResource(R.string.detail_card_type), entry.cardKind.displayLabel())
                 if (showsNetwork) SpecRow(stringResource(R.string.detail_network), network?.let { cardNetworkLabel(it) } ?: stringResource(R.string.state_none), muted = network == null)

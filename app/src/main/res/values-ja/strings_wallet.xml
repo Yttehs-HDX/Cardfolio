@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">カード情報としてのみ表示され、アカウントの通貨や紐付けには影響しません。</string>
     <string name="editor_spend_dialog_hint">カード情報としてのみ表示され、アカウントの通貨やアカウントの紐付けには影響しません。</string>
+    <string name="spend_currency_auto">自動 · %1$s に連動</string>
+    <string name="editor_card_currency_hint">カードの大きな残高はこの通貨で換算されます。設定の主要通貨には従いません。</string>
 </resources>

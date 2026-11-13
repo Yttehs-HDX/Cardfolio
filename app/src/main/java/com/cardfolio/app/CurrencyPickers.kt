@@ -17,6 +17,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,13 +103,16 @@ internal fun CurrencyPickerDialog(
 @Composable
 internal fun CurrencyMultiPickerDialog(
     selected: Set<String>,
+    auto: Boolean,
+    autoTarget: String,
     options: List<String>,
     @StringRes titleRes: Int,
     @StringRes subtitleRes: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Set<String>) -> Unit,
+    onConfirm: (Boolean, Set<String>) -> Unit,
 ) {
-    var chosen by remember(selected) { mutableStateOf(selected) }
+    var autoChosen by remember(selected, auto) { mutableStateOf(auto) }
+    var chosen by remember(selected, auto) { mutableStateOf(if (auto) emptySet() else selected) }
     var customCodes by remember(selected) { mutableStateOf(emptySet<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
     val normalized = query.trim().uppercase(Locale.ROOT)
@@ -121,6 +125,15 @@ internal fun CurrencyMultiPickerDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(subtitleRes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable { autoChosen = true; chosen = emptySet() }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = autoChosen, onClick = { autoChosen = true; chosen = emptySet() })
+                    Text(stringResource(R.string.spend_currency_auto, autoTarget), Modifier.padding(start = 8.dp))
+                }
                 OutlinedTextField(
                     query,
                     { query = it.uppercase(Locale.ROOT).take(12) },
@@ -132,13 +145,17 @@ internal fun CurrencyMultiPickerDialog(
                     TextButton(onClick = {
                         customCodes = customCodes + normalized
                         chosen = chosen + normalized
+                        autoChosen = false
                         query = ""
                     }) { Text(stringResource(R.string.currency_add, normalized, currencyName(normalized))) }
                 }
                 all.forEach { code ->
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { chosen = if (code in chosen) chosen - code else chosen + code }
+                            .clickable {
+                                autoChosen = false
+                                chosen = if (code in chosen) chosen - code else chosen + code
+                            }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -157,7 +174,9 @@ internal fun CurrencyMultiPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(chosen) }) { Text(stringResource(R.string.action_save)) }
+            TextButton(onClick = { onConfirm(autoChosen, if (autoChosen) emptySet() else chosen) }) {
+                Text(stringResource(R.string.action_save))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

@@ -143,7 +143,7 @@
     <string name="settings_title">설정</string>
     <string name="settings_section_accounts">계정</string>
     <string name="settings_primary_currency">기본 통화</string>
-    <string name="settings_primary_currency_subtitle">%1$s · %2$s · 카드 앞면과 합계 환산에 사용</string>
+    <string name="settings_primary_currency_subtitle">%1$s · %2$s · 계정 합계 환산에 사용</string>
     <string name="settings_accounts">계정 관리</string>
     <string name="settings_accounts_subtitle">계정 만들기, 편집 및 연결</string>
     <string name="settings_library">카드 라이브러리</string>

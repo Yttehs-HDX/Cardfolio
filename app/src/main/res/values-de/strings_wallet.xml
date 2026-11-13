@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">Wird nur als Karteninfo angezeigt; wirkt sich nicht auf die Kontowährung oder deren Verknüpfung aus.</string>
     <string name="editor_spend_dialog_hint">Wird nur als Karteninfo angezeigt; wirkt sich nicht auf die Kontowährung oder die Kontoverknüpfung aus.</string>
+    <string name="spend_currency_auto">Automatisch · folgt %1$s</string>
+    <string name="editor_card_currency_hint">Die große Kartensumme wird in dieser Währung umgerechnet; sie folgt nicht mehr der Hauptwährung in den Einstellungen.</string>
 </resources>

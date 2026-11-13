@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">카드 정보로만 표시되며 계정 통화나 연결에는 영향을 주지 않습니다.</string>
     <string name="editor_spend_dialog_hint">카드 정보로만 표시되며 계정 통화나 계정 연결에는 영향을 주지 않습니다.</string>
+    <string name="spend_currency_auto">자동 · %1$s 따름</string>
+    <string name="editor_card_currency_hint">카드의 큰 잔액은 이 통화로 환산되며 설정의 주요 통화를 따르지 않습니다.</string>
 </resources>

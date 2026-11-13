@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">Shown as card information only; it does not affect the account currency or binding.</string>
     <string name="editor_spend_dialog_hint">Shown as card information only; it does not affect the account currency or account binding.</string>
+    <string name="spend_currency_auto">Auto · follows %1$s</string>
+    <string name="editor_card_currency_hint">The card currency converts the large balance; it no longer follows the primary currency in settings.</string>
 </resources>

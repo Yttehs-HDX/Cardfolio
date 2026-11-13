@@ -416,4 +416,42 @@ class CardBalanceAggregationTest {
         )
         assertEquals(TextRef.Resource(R.string.balance_no_balance), totalAccountBalance(cards, parts, false))
     }
+
+    @Test fun dominantCurrencyComparesMajorUnitsAcrossScales() {
+        val jpy = part(id = "jpy", amount = Money.parse("9500", "JPY"))
+        val cny = part(id = "cny", amount = Money.parse("100.00", "CNY"))
+        assertEquals("JPY", dominantCurrency(listOf(jpy, cny)))
+        assertEquals(
+            "CNY",
+            dominantCurrency(
+                listOf(
+                    part(id = "a", amount = Money.parse("100.00", "CNY")),
+                    part(id = "b", amount = Money.parse("99.00", "CNY")),
+                    part(id = "jpy", amount = Money.parse("150", "JPY")),
+                )
+            ),
+        )
+    }
+
+    @Test fun dominantCurrencyBreaksTiesAlphabeticallyAndIgnoresMissingAmounts() {
+        assertEquals(
+            "EUR",
+            dominantCurrency(
+                listOf(
+                    part(id = "usd", amount = Money.parse("1.00", "USD")),
+                    part(id = "eur", amount = Money.parse("1.00", "EUR")),
+                    part(id = "missing", amount = null),
+                )
+            ),
+        )
+        assertNull(dominantCurrency(listOf(part(id = "missing", amount = null))))
+    }
+
+    @Test fun cardCurrencyUsesExplicitCurrencyThenDominantThenCallerFallback() {
+        val card = card("c")
+        val parts = listOf(part(amount = Money.parse("10.00", "EUR")))
+        assertEquals("EUR", cardCurrency(card, parts, "JPY"))
+        assertEquals("JPY", cardCurrency(card, emptyList(), "JPY"))
+        assertEquals("USD", cardCurrency(card.copy(displayCurrency = "USD"), parts, "JPY"))
+    }
 }

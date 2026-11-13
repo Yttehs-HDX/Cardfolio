@@ -66,7 +66,6 @@
     <string name="remote_binding_currency">Anzeigewährung des Saldos: %1$s</string>
     <string name="remote_binding_fx">Die Kurse stammen vom kostenlosen Frankfurter/ECB-Dienst und dienen nur als Referenz.</string>
     <string name="remote_binding_choose_currency">Anzeigewährung des Saldos</string>
-    <string name="remote_binding_follow_primary">Hauptwährung folgen</string>
     <string name="remote_identity_id_matched_unverified">ID stimmt überein; Serveridentität nicht bestätigt</string>
     <string name="remote_identity_unverified_short">Identität nicht bestätigt</string>
     <string name="remote_status_unsupported">Nicht unterstützt</string>

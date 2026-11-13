@@ -83,4 +83,6 @@
     <string name="editor_percent">%1$s%%</string>
     <string name="editor_spend_hint">仅作为卡片信息展示，不影响账户币种或绑定。</string>
     <string name="editor_spend_dialog_hint">仅作为卡片信息展示，不影响账户币种或账户绑定。</string>
+    <string name="spend_currency_auto">自动 · 跟随 %1$s</string>
+    <string name="editor_card_currency_hint">卡面大号余额按此币种折算，不再跟随设置中的主要币种。</string>
 </resources>

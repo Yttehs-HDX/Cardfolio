@@ -66,7 +66,6 @@
     <string name="binding_account_unavailable">Konto nicht verfügbar · %1$s</string>
     <string name="binding_no_accounts">Keine Konten verfügbar. Erstellen Sie zuerst ein Konto.</string>
     <string name="binding_display_currency">Anzeigewährung für Saldo: %1$s</string>
-    <string name="binding_follow_primary">Primärwährung folgen</string>
     <string name="binding_fx_hint">Wechselkurse stammen von Frankfurter/ECB und dienen nur zur Orientierung.</string>
     <string name="binding_choose_currency">Anzeigewährung für Saldo</string>
 </resources>

@@ -17,6 +17,7 @@
     <string name="detail_type">Type</string>
     <string name="detail_provider">Émetteur</string>
     <string name="detail_spend_currencies">Devises de dépense</string>
+    <string name="detail_spend_currency_auto">Automatique · %1$s · %2$s</string>
     <string name="detail_card_type">Type de carte</string>
     <string name="detail_network">Réseau de la carte</string>
     <string name="detail_tier">Niveau de la carte</string>

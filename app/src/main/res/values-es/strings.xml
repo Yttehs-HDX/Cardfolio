@@ -144,7 +144,7 @@
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_accounts">Cuentas</string>
     <string name="settings_primary_currency">Moneda principal</string>
-    <string name="settings_primary_currency_subtitle">%1$s · %2$s · Se usa en las caras de tarjeta y en la conversión del total</string>
+    <string name="settings_primary_currency_subtitle">%1$s · %2$s · Se usa en el total de las cuentas</string>
     <string name="settings_accounts">Gestionar cuentas</string>
     <string name="settings_accounts_subtitle">Crea, edita y vincula cuentas</string>
     <string name="settings_library">Biblioteca de tarjetas</string>

@@ -321,7 +321,7 @@ import com.cardfolio.app.WalletViewModel
 
 private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
-@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, dismiss: () -> Unit) {
+@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.remoteAccounts.collectAsStateWithLifecycle()
     val connection by vm.remoteConnection.collectAsStateWithLifecycle()
     val initial by remember(entryId, connection?.id) { vm.remoteBindingIds(entryId) }.collectAsState(initial = null)
@@ -329,13 +329,14 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     LaunchedEffect(initial) { if (selected == null && initial != null) selected = initial }
     val checked = selected ?: initial.orEmpty()
     var query by rememberSaveable(entryId, connection?.id) { mutableStateOf("") }
-    var currency by remember(entryId, connection?.id, displayCurrency) { mutableStateOf(displayCurrency) }
+    var currency by remember(entryId, connection?.id, displayCurrency) { mutableStateOf(displayCurrency ?: suggestedCurrency) }
+    var explicitCurrency by remember(entryId, connection?.id, displayCurrency) { mutableStateOf(displayCurrency != null) }
     var choosingCurrency by remember { mutableStateOf(false) }
     val available = accounts.filter { it.connectionId == connection?.id }
     val byId = available.associateBy { it.accountId }
     val missing = checked.filter { it !in byId }
     val filtered = available.filter { it.name.contains(query.trim(), ignoreCase = true) }
-    val currencies = (checked.mapNotNull { byId[it]?.currency } + COMMON_CURRENCIES + listOfNotNull(currency))
+    val currencies = (checked.mapNotNull { byId[it]?.currency } + COMMON_CURRENCIES + listOf(currency))
         .distinct()
         .sorted()
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.remote_binding_title)) }, text = {
@@ -357,6 +358,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                 filtered.forEach { account ->
                     val isChecked = account.accountId in checked
                     Row(Modifier.fillMaxWidth().clickable {
+                        if (!explicitCurrency && checked.isEmpty() && account.accountId !in checked) currency = account.currency
                         selected = if (isChecked) checked - account.accountId else checked + account.accountId
                     }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isChecked, onCheckedChange = null)
@@ -374,7 +376,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                 }
                 if (available.isEmpty()) Text(stringResource(R.string.remote_binding_no_cache)) else if (filtered.isEmpty()) Text(stringResource(R.string.remote_binding_no_match))
                 if (checked.isNotEmpty()) {
-                    TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.remote_binding_currency, currency ?: stringResource(R.string.remote_binding_follow_primary))) }
+                    TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.remote_binding_currency, currency)) }
                     Text(stringResource(R.string.remote_binding_fx), style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -388,9 +390,8 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     if (choosingCurrency) {
         AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(R.string.remote_binding_choose_currency)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text(stringResource(R.string.remote_binding_follow_primary)) }
                 currencies.forEach { code ->
-                    TextButton(onClick = { currency = code; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
+                    TextButton(onClick = { currency = code; explicitCurrency = true; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
                 }
             }
         }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(R.string.action_close)) } })

@@ -66,7 +66,6 @@
     <string name="remote_binding_currency">餘額顯示貨幣：%1$s</string>
     <string name="remote_binding_fx">匯率來自免費的 Frankfurter/ECB 服務，僅供參考。</string>
     <string name="remote_binding_choose_currency">餘額顯示貨幣</string>
-    <string name="remote_binding_follow_primary">跟隨主要貨幣</string>
     <string name="remote_identity_id_matched_unverified">ID 相符；伺服器身份未驗證</string>
     <string name="remote_identity_unverified_short">身份未驗證</string>
     <string name="remote_status_unsupported">不支援</string>

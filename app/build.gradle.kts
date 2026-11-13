@@ -18,16 +18,16 @@ val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").o
 require(!deviceCheck || !restoreCheck) { "Choose exactly one isolated device variant" }
 require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
 android {
-    namespace = "com.cardfolio.app"
+    namespace = "com.shettydev.cardfolio"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.cardfolio.app"
-        testApplicationId = when { restoreCheck -> "com.cardfolio.app.restorecheck.test"; deviceCheck -> "com.cardfolio.app.safetycheck.test"; else -> "com.cardfolio.app.sandbox.test" }
+        applicationId = "com.shettydev.cardfolio"
+        testApplicationId = when { restoreCheck -> "com.shettydev.cardfolio.restorecheck.test"; deviceCheck -> "com.shettydev.cardfolio.safetycheck.test"; else -> "com.shettydev.cardfolio.sandbox.test" }
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = when { restoreCheck -> "com.cardfolio.app.FreshRestoreTestRunner"; scopedRestoreTest -> "com.cardfolio.app.ScopedRestoreTestRunner"; else -> "com.cardfolio.app.SandboxTestRunner" }
+        testInstrumentationRunner = when { restoreCheck -> "com.shettydev.cardfolio.FreshRestoreTestRunner"; scopedRestoreTest -> "com.shettydev.cardfolio.ScopedRestoreTestRunner"; else -> "com.shettydev.cardfolio.SandboxTestRunner" }
     }
     buildFeatures { compose = true }
     signingConfigs {

@@ -29,13 +29,13 @@ ANDROID_HOME=/path/to/android-sdk \
 ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
 ```
 
-测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.cardfolio.app.WalletDatabase/21.json`。
+测试覆盖金融领域、Room 迁移和 Compose 界面。Room schema JSON 位于 `app/schemas/com.shettydev.cardfolio.WalletDatabase/21.json`。
 
 Gradle connected 仪器测试入口已禁用。`tools/testing/install-sandbox.sh` 只接受显式指定的模拟器，且只安装独立的 sandbox 包。现有仪器测试会修改 sandbox 数据，只能在专用空白模拟器上运行。
 
 构建隔离测试 APK 后，使用 `tools/testing/install-sandbox.sh <emulator-serial>` 安装，再使用 `tools/testing/run-sandbox-tests.sh <emulator-serial>` 运行。测试运行器要求目标为 sandbox 模拟器，且数据库、偏好和卡面目录为空。签名不匹配时安装脚本会停止。测试不会自动卸载或清除应用。
 
-PJF110 真机验收使用独立的 `com.cardfolio.app.safetycheck`，通过 `-PcardfolioDeviceCheck=true` 构建 `assembleDevicecheck` 和 `assembleDevicecheckAndroidTest`。`tools/testing/install-devicecheck.sh` 仅接受已指定的设备，要求测试包不存在，安装后核对 APK 并运行测试。安装超时后应先核查包状态；脚本不会卸载或清除数据。
+PJF110 真机验收使用独立的 `com.shettydev.cardfolio.safetycheck`，通过 `-PcardfolioDeviceCheck=true` 构建 `assembleDevicecheck` 和 `assembleDevicecheckAndroidTest`。`tools/testing/install-devicecheck.sh` 仅接受已指定的设备，要求测试包不存在，安装后核对 APK 并运行测试。安装超时后应先核查包状态；脚本不会卸载或清除数据。
 
 实验格式、限制及隐私说明见 [portable backup v1](docs/architecture/portable-backup-v1.md)。系统备份的限制和凭据排除规则见 [Android backup audit](docs/architecture/android-backup-audit.md)。
 
@@ -82,7 +82,7 @@ keyPassword=...
 
 Compose 界面通过 ViewModel 操作 Repository。Room v22 存储卡面、钱包条目、Profile、Profile 与条目的关联，以及 `financial_accounts`、`account_bindings`、`balance_snapshots`、`transactions`。卡面与账户无关，排序、可见性、消费币种（含自动标记）和余额显示币种保存在关联表；账户信息的显隐、归一化位置、文字大小和文字颜色保存在 `faces` 表。DataStore 保存全局余额隐藏状态、当前 Profile、主要币种和汇率缓存。图片文件保存在应用私有目录，Coil 按显示尺寸加载。
 
-金融领域位于 `com.cardfolio.app.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary`、`BalanceProvider` 和 Repository 接口；Manual 与 Wealthfolio 余额分别由 `ManualBalanceProvider` 和 `WealthfolioBalanceProvider` 提供。Room 实体、DAO 和 Repository 实现位于 `com.cardfolio.app.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
+金融领域位于 `com.shettydev.cardfolio.finance`，包含 `Money`、`BalanceCalculator`、`ProfileBalanceSummary`、`BalanceProvider` 和 Repository 接口；Manual 与 Wealthfolio 余额分别由 `ManualBalanceProvider` 和 `WealthfolioBalanceProvider` 提供。Room 实体、DAO 和 Repository 实现位于 `com.shettydev.cardfolio.finance.data`。金额使用 Long 最小单位和 ISO 4217 币种，不使用浮点。余额由最近快照加之后的交易重新计算，不存权威余额字段。账户汇总按账户去重、按币种分组并排除归档账户。
 
 Manual 账本 Repository 接受 Manual Profile；Wealthfolio Profile 中也允许本地账户，但仅限没有远程绑定的卡片，绑定远程账户后本地账本只读。Wealthfolio 缓存独立保存。账户管理界面支持创建、编辑、归档、恢复和删除账户，以及账户与卡片的绑定。Manual Profile 的卡面可以选择显示绑定账户余额，并可全局隐藏。Wealthfolio Profile 支持 REST 密码会话或 MCP 只读令牌，绑定本地卡面，并保留上次成功缓存。REST 会话具有服务器账户的普通权限，应用只调用读取和必要认证接口。连接与协议限制见 [集成文档](docs/integrations/wealthfolio.md)，本地账本见 [架构文档](docs/architecture/phase2.md)。
 

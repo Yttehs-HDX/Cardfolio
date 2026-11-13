@@ -1,0 +1,82 @@
+package com.shettydev.cardfolio
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class CardAccessibilityTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun announcesStateAndOpensDetail() {
+        val card = DisplayCard(WalletEntry("id", "face", "交通卡", "", "交通"), CardFace("face", "/missing"), showBalance = true)
+        var opened = false
+        compose.setContent {
+            val toggle = { opened = true }
+            Box(Modifier.size(100.dp).testTag("card").clickable(onClick = toggle)
+                .cardAccessibility(card, "工作", 1, true, toggle))
+        }
+        val node = compose.onNodeWithTag("card")
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("交通卡，交通，卡包 工作，关联账户 1 个")))
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "余额已隐藏"))
+        assertEquals("查看卡片详情", node.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        node.performClick()
+        compose.runOnIdle { org.junit.Assert.assertTrue(opened) }
+    }
+
+    @Test fun boundariesAndUnknownBindingsAreRepresentedHonestly() {
+        val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
+        compose.setContent {
+            Box(Modifier.size(100.dp).testTag("card").cardAccessibility(card, "个人", null, false, {}))
+        }
+        compose.onNodeWithTag("card")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未设置类型，卡包 个人，关联账户数量暂不可用")))
+    }
+    @Test fun tappingDetailCardFlipsBetweenSides() {
+        val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
+        compose.setContent {
+            MaterialTheme {
+                CardDetailScreen(card, null, onBack = {}, onBind = {}, onToggleTotalInclusion = {}, onEdit = {}, onRemove = {}, cardCurrency = "CNY")
+            }
+        }
+        compose.onNodeWithTag("detail-card-face").performClick()
+        compose.onNodeWithText("点击翻回").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("点击翻回").performClick()
+        compose.onNodeWithText("点击翻回").assertDoesNotExist()
+    }
+
+    @Test fun movingToEitherEdgeLeavesOtherProfileUnchanged() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, WalletDatabase::class.java).build()
+        try {
+            val dao = db.walletDao()
+            dao.insertProfile(Profile("one", "One").toEntity())
+            dao.insertProfile(Profile("two", "Two").toEntity())
+            listOf("a", "b", "c").forEach { id ->
+                dao.save(CardFace(id, "/missing").toEntity(), WalletEntry(id, id, id, "", "").toEntity(), true, "one")
+                dao.putMembership(ProfileEntry("two", id, listOf("a", "b", "c").indexOf(id)))
+            }
+            dao.moveToEdge("one", "c", true)
+            assertEquals(listOf("c", "a", "b"), dao.orderedIds("one"))
+            dao.moveToEdge("one", "c", false)
+            assertEquals(listOf("a", "b", "c"), dao.orderedIds("one"))
+            assertEquals(listOf("a", "b", "c"), dao.orderedIds("two"))
+        } finally { db.close() }
+    }
+
+}

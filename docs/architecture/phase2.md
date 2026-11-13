@@ -8,8 +8,8 @@ Phase 2 增加本地账户、余额快照、交易和余额展示。同一张卡
 
 Phase 2.1 已实现：
 
-- `com.cardfolio.app.finance` 领域包，包含 `Money`、账户与事件模型、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。
-- `com.cardfolio.app.finance.data` 数据包，包含 Room 实体、DAO 和 Repository 实现。
+- `com.shettydev.cardfolio.finance` 领域包，包含 `Money`、账户与事件模型、`BalanceCalculator`、`ProfileBalanceSummary` 和 Repository 接口。
+- `com.shettydev.cardfolio.finance.data` 数据包，包含 Room 实体、DAO 和 Repository 实现。
 - Room v3 schema、`MIGRATION_2_3`、schema JSON 导出。
 - 单元测试和仪器测试，覆盖金额、余额、汇总、迁移、持久化和约束。
 
@@ -210,7 +210,7 @@ Repository 的 `summary(profileId, at)` 先校验 Profile 为 `MANUAL`，再读�
 
 ## 8. Repository 与 Provider 边界
 
-`com.cardfolio.app.finance` 只暴露领域类型、`suspend` 和 `Flow`，不暴露 Room 实体、DAO、Cursor 或 Context。
+`com.shettydev.cardfolio.finance` 只暴露领域类型、`suspend` 和 `Flow`，不暴露 Room 实体、DAO、Cursor 或 Context。
 
 ```kotlin
 interface FinancialAccountRepository {
@@ -263,7 +263,7 @@ interface BalanceProvider {
 
 ## 9. Room Schema 与迁移
 
-当前版本是 v3。`exportSchema = true`，schema JSON 提交在 `app/schemas/com.cardfolio.app.WalletDatabase/3.json`。
+当前版本是 v3。`exportSchema = true`，schema JSON 提交在 `app/schemas/com.shettydev.cardfolio.WalletDatabase/3.json`。
 
 ### v2 → v3
 

@@ -1,4 +1,4 @@
-package com.cardfolio.app
+package com.shettydev.cardfolio
 
 import android.net.Uri
 import androidx.room.Room

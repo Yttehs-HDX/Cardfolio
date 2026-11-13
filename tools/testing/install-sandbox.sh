@@ -15,11 +15,11 @@ adb_cmd=(adb -s "$serial")
 [[ $("${adb_cmd[@]}" get-state) == device ]]
 [[ $("${adb_cmd[@]}" shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]] || { echo 'Target is not an emulator.' >&2; exit 1; }
 package_of() { "$aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
-[[ $(package_of "$app") == com.cardfolio.app.sandbox ]]
-[[ $(package_of "$test") == com.cardfolio.app.sandbox.test ]]
+[[ $(package_of "$app") == com.shettydev.cardfolio.sandbox ]]
+[[ $(package_of "$test") == com.shettydev.cardfolio.sandbox.test ]]
 manifest=$("$aapt" dump xmltree "$test" AndroidManifest.xml)
-grep -F 'android:targetPackage(0x01010021)="com.cardfolio.app.sandbox"' <<<"$manifest" >/dev/null
-grep -F 'android:name(0x01010003)="com.cardfolio.app.SandboxTestRunner"' <<<"$manifest" >/dev/null
+grep -F 'android:targetPackage(0x01010021)="com.shettydev.cardfolio.sandbox"' <<<"$manifest" >/dev/null
+grep -F 'android:name(0x01010003)="com.shettydev.cardfolio.SandboxTestRunner"' <<<"$manifest" >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cert() { bash "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort; }
@@ -27,7 +27,7 @@ app_cert=$(cert "$app")
 test_cert=$(cert "$test")
 [[ -n "$app_cert" && "$app_cert" == "$test_cert" ]] || { echo 'App and test APK signatures differ; stopped.' >&2; exit 1; }
 packages=$("${adb_cmd[@]}" shell pm list packages | tr -d '\r')
-for item in "$app:com.cardfolio.app.sandbox" "$test:com.cardfolio.app.sandbox.test"; do
+for item in "$app:com.shettydev.cardfolio.sandbox" "$test:com.shettydev.cardfolio.sandbox.test"; do
   apk=${item%%:*}
   package=${item#*:}
   expected=$(cert "$apk")
@@ -41,4 +41,4 @@ for item in "$app:com.cardfolio.app.sandbox" "$test:com.cardfolio.app.sandbox.te
 done
 "${adb_cmd[@]}" install -r "$app"
 "${adb_cmd[@]}" install -r -t "$test"
-"${adb_cmd[@]}" shell pm list instrumentation | tr -d '\r' | grep -F 'instrumentation:com.cardfolio.app.sandbox.test/com.cardfolio.app.SandboxTestRunner (target=com.cardfolio.app.sandbox)'
+"${adb_cmd[@]}" shell pm list instrumentation | tr -d '\r' | grep -F 'instrumentation:com.shettydev.cardfolio.sandbox.test/com.shettydev.cardfolio.SandboxTestRunner (target=com.shettydev.cardfolio.sandbox)'

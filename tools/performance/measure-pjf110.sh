@@ -2,7 +2,7 @@
 echo 'Disabled: this legacy harness targets the production application and can modify user data.' >&2
 exit 1
 # Measures Stack scroll and single-card drag frames on a connected debug build.
-# Prerequisites: PJF110 connected, com.cardfolio.app installed, and 20 cards
+# Prerequisites: PJF110 connected, com.shettydev.cardfolio installed, and 20 cards
 # seeded by tools/performance/PerfFixture.kt. Each sample starts from a fresh
 # process and the top of the Stack, so the scroll and drag inputs repeat.
 set -euo pipefail
@@ -57,13 +57,13 @@ record_device() {
     $ADB shell wm size
     $ADB shell wm density
     $ADB shell dumpsys display | grep -m1 DisplayDeviceInfo
-    $ADB shell dumpsys package com.cardfolio.app | grep -E 'versionName|lastUpdateTime' | head -2
+    $ADB shell dumpsys package com.shettydev.cardfolio | grep -E 'versionName|lastUpdateTime' | head -2
   } | tr -d '\r' >"$OUT/device.txt"
 }
 
 reset_app() {
-  $ADB shell am force-stop com.cardfolio.app
-  $ADB shell am start -n com.cardfolio.app/.MainActivity >/dev/null
+  $ADB shell am force-stop com.shettydev.cardfolio
+  $ADB shell am start -n com.shettydev.cardfolio/.MainActivity >/dev/null
   sleep 3
   tap_center text Stack
   sleep 2
@@ -92,9 +92,9 @@ print(cards[0][0], *cards[0][1:], cards[1][0], *cards[1][1:])
 }
 
 reset_order() {
-  $ADB shell am force-stop com.cardfolio.app
+  $ADB shell am force-stop com.shettydev.cardfolio
   local result
-  result=$($ADB shell am instrument -w -e class com.cardfolio.app.PerfFixture#prepare com.cardfolio.app.test/androidx.test.runner.AndroidJUnitRunner)
+  result=$($ADB shell am instrument -w -e class com.shettydev.cardfolio.PerfFixture#prepare com.shettydev.cardfolio.test/androidx.test.runner.AndroidJUnitRunner)
   if [[ $result != *"OK (1 test)"* ]]; then
     echo "$result" >&2
     echo "fixture reset failed; install the androidTest APK with PerfFixture" >&2
@@ -103,12 +103,12 @@ reset_order() {
 }
 
 db_order() {
-  $ADB shell am force-stop com.cardfolio.app
+  $ADB shell am force-stop com.shettydev.cardfolio
   local tmp
   tmp=$(mktemp -d)
-  $ADB exec-out run-as com.cardfolio.app cat databases/wallet.db >"$tmp/wallet.db"
-  $ADB exec-out run-as com.cardfolio.app cat databases/wallet.db-wal >"$tmp/wallet.db-wal" 2>/dev/null || true
-  $ADB exec-out run-as com.cardfolio.app cat databases/wallet.db-shm >"$tmp/wallet.db-shm" 2>/dev/null || true
+  $ADB exec-out run-as com.shettydev.cardfolio cat databases/wallet.db >"$tmp/wallet.db"
+  $ADB exec-out run-as com.shettydev.cardfolio cat databases/wallet.db-wal >"$tmp/wallet.db-wal" 2>/dev/null || true
+  $ADB exec-out run-as com.shettydev.cardfolio cat databases/wallet.db-shm >"$tmp/wallet.db-shm" 2>/dev/null || true
   python3 -I -c '
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
@@ -131,7 +131,7 @@ SY2=$(( H * 33 / 100 ))
 
 for run in $(seq 1 "$RUNS"); do
   reset_app
-  $ADB shell dumpsys gfxinfo com.cardfolio.app reset >/dev/null
+  $ADB shell dumpsys gfxinfo com.shettydev.cardfolio reset >/dev/null
   sleep 1
   for _ in 1 2 3; do
     $ADB shell input swipe "$SX" "$SY1" "$SX" "$SY2" 500
@@ -142,8 +142,8 @@ for run in $(seq 1 "$RUNS"); do
     sleep 0.7
   done
   sleep 1
-  $ADB exec-out dumpsys gfxinfo com.cardfolio.app >"$OUT/stack-scroll-$run.txt"
-  $ADB exec-out dumpsys meminfo com.cardfolio.app >"$OUT/meminfo-scroll-$run.txt"
+  $ADB exec-out dumpsys gfxinfo com.shettydev.cardfolio >"$OUT/stack-scroll-$run.txt"
+  $ADB exec-out dumpsys meminfo com.shettydev.cardfolio >"$OUT/meminfo-scroll-$run.txt"
 done
 
 for run in $(seq 1 "$RUNS"); do
@@ -157,12 +157,12 @@ for run in $(seq 1 "$RUNS"); do
   X=$(( (x1 + x2) / 2 ))
   CY1=$(( (y1 + y2) / 2 ))
   CY2=$(( (v1 + v2) / 2 ))
-  $ADB shell dumpsys gfxinfo com.cardfolio.app reset >/dev/null
+  $ADB shell dumpsys gfxinfo com.shettydev.cardfolio reset >/dev/null
   sleep 1
   $ADB shell "input motionevent DOWN $X $CY1; sleep 1; input motionevent MOVE $X $CY2; sleep 0.4; input motionevent UP $X $CY2"
   sleep 1.5
-  $ADB exec-out dumpsys gfxinfo com.cardfolio.app >"$OUT/stack-drag-$run.txt"
-  $ADB exec-out dumpsys meminfo com.cardfolio.app >"$OUT/meminfo-drag-$run.txt"
+  $ADB exec-out dumpsys gfxinfo com.shettydev.cardfolio >"$OUT/stack-drag-$run.txt"
+  $ADB exec-out dumpsys meminfo com.shettydev.cardfolio >"$OUT/meminfo-drag-$run.txt"
   order=$(db_order)
   printf '%s\n' "$order" >"$OUT/order-$run.txt"
   if [[ $order != "2,1,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20" ]]; then

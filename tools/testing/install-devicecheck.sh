@@ -11,17 +11,17 @@ adb_cmd=(adb -s "$1")
 [[ $("${adb_cmd[@]}" shell getprop ro.product.model | tr -d '\r') == PJF110 ]]
 [[ $("${adb_cmd[@]}" shell getprop ro.kernel.qemu | tr -d '\r') != 1 ]]
 package_of() { "$aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
-[[ $(package_of "$app") == com.cardfolio.app.safetycheck ]]
-[[ $(package_of "$test") == com.cardfolio.app.safetycheck.test ]]
+[[ $(package_of "$app") == com.shettydev.cardfolio.safetycheck ]]
+[[ $(package_of "$test") == com.shettydev.cardfolio.safetycheck.test ]]
 manifest=$("$aapt" dump xmltree "$test" AndroidManifest.xml)
-grep -F 'android:targetPackage(0x01010021)="com.cardfolio.app.safetycheck"' <<<"$manifest" >/dev/null
-grep -F 'android:name(0x01010003)="com.cardfolio.app.SandboxTestRunner"' <<<"$manifest" >/dev/null
+grep -F 'android:targetPackage(0x01010021)="com.shettydev.cardfolio.safetycheck"' <<<"$manifest" >/dev/null
+grep -F 'android:name(0x01010003)="com.shettydev.cardfolio.SandboxTestRunner"' <<<"$manifest" >/dev/null
 cert() { bash "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort; }
 app_cert=$(cert "$app")
 test_cert=$(cert "$test")
 [[ -n "$app_cert" && "$app_cert" == "$test_cert" ]] || { echo 'APK signatures differ; stopped.' >&2; exit 1; }
 packages=$("${adb_cmd[@]}" shell pm list packages | tr -d '\r')
-for package in com.cardfolio.app.safetycheck com.cardfolio.app.safetycheck.test; do
+for package in com.shettydev.cardfolio.safetycheck com.shettydev.cardfolio.safetycheck.test; do
   if grep -Fx "package:$package" <<<"$packages" >/dev/null; then
     echo "$package already exists; no installation was attempted." >&2
     exit 1
@@ -35,7 +35,7 @@ for apk in "$app" "$test"; do
 done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for item in "$app:com.cardfolio.app.safetycheck" "$test:com.cardfolio.app.safetycheck.test"; do
+for item in "$app:com.shettydev.cardfolio.safetycheck" "$test:com.shettydev.cardfolio.safetycheck.test"; do
   apk=${item%%:*}
   package=${item#*:}
   remote=$("${adb_cmd[@]}" shell pm path "$package" | tr -d '\r' | sed -n 's/^package://p')
@@ -43,8 +43,8 @@ for item in "$app:com.cardfolio.app.safetycheck" "$test:com.cardfolio.app.safety
   "${adb_cmd[@]}" pull "$remote" "$work/installed.apk" >/dev/null
   cmp -s "$apk" "$work/installed.apk" || { echo "Installed APK differs for $package; stopped." >&2; exit 1; }
 done
-"${adb_cmd[@]}" shell pm list instrumentation | tr -d '\r' | grep -Fx 'instrumentation:com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner (target=com.cardfolio.app.safetycheck)'
+"${adb_cmd[@]}" shell pm list instrumentation | tr -d '\r' | grep -Fx 'instrumentation:com.shettydev.cardfolio.safetycheck.test/com.shettydev.cardfolio.SandboxTestRunner (target=com.shettydev.cardfolio.safetycheck)'
 output="$work/instrumentation.txt"
-"${adb_cmd[@]}" shell am instrument -w com.cardfolio.app.safetycheck.test/com.cardfolio.app.SandboxTestRunner >"$output" 2>&1 || { cat "$output"; exit 1; }
+"${adb_cmd[@]}" shell am instrument -w com.shettydev.cardfolio.safetycheck.test/com.shettydev.cardfolio.SandboxTestRunner >"$output" 2>&1 || { cat "$output"; exit 1; }
 cat "$output"
 grep -Eq '^OK \([0-9]+ tests?\)' "$output" || exit 1

@@ -107,6 +107,7 @@ class BalanceManagementUiTest {
                         onBind = {},
                         onManageBalance = { page = true },
                         onEdit = {},
+                        onToggleTotalInclusion = {},
                         onRemove = {},
                         primaryCurrency = "USD",
                     )

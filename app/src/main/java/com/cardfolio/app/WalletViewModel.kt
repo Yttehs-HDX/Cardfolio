@@ -141,6 +141,9 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         }
     }
     fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance(profileId, entryId, shown) }
+    fun setCardIncludedInTotal(entryId: String, included: Boolean) = launch {
+        db.walletDao().setIncludeInTotal(profileId, entryId, included)
+    }
     private val remoteRepo = com.cardfolio.app.wealthfolio.RemoteRepository(remoteContext ?: app, db)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteConnection = db.remoteDao().observeConnection(profileId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

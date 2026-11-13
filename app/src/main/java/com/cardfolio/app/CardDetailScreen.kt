@@ -44,6 +44,7 @@ fun CardDetailScreen(
     onBack: () -> Unit,
     onBind: () -> Unit,
     onManageBalance: () -> Unit = {},
+    onToggleTotalInclusion: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     primaryCurrency: String,
@@ -89,6 +90,21 @@ fun CardDetailScreen(
                             modifier = Modifier.testTag("detail-menu-balance"),
                             onClick = { menuOpen = false; onManageBalance() },
                         )
+                        if (card.showBalance) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.detail_include_in_total)) },
+                                leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
+                                trailingIcon = {
+                                    Switch(
+                                        checked = card.includeInTotal,
+                                        onCheckedChange = null,
+                                        modifier = Modifier.testTag("detail-total-switch"),
+                                    )
+                                },
+                                modifier = Modifier.testTag("detail-menu-total"),
+                                onClick = { menuOpen = false; onToggleTotalInclusion() },
+                            )
+                        }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.detail_remove_from_profile)) },

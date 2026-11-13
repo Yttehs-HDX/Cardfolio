@@ -88,7 +88,7 @@ internal object PortableRestorePrototype {
         Table("profiles", "profiles", "profiles", listOf("id"), listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
         Table("cards", "faces", "faces", listOf("id"), listOf(s("id"), Field("image", Type.IMAGE, column = "imagePath"), s("fit"), f("ratio"), n("corner"), f("zoom"), f("offsetX"), f("offsetY"), b("showAccountName"), b("showAmount"), f("accountNameX"), f("accountNameY"), f("amountX"), f("amountY"), f("overlayTextScale"), n("overlayTextColor", true), f("accountNameScale"))),
         Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("provider"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
-        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), s("displayCurrency", true), s("supportedCurrencies", true))),
+        Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), b("includeInTotal"), s("displayCurrency", true), s("supportedCurrencies", true))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
         Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
         Table("ledger", "snapshots", "balance_snapshots", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
@@ -445,7 +445,9 @@ internal object PortableRestorePrototype {
                 schemaVersion <= 15 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(1))
                 schemaVersion <= 11 && table.sqlName == "profile_entries" -> table.copy(fields = table.fields.take(5))
                 schemaVersion <= 19 && table.sqlName == "profile_entries" ->
-                    table.copy(fields = table.fields.filterNot { it.name == "supportedCurrencies" })
+                    table.copy(fields = table.fields.filterNot { it.name in setOf("supportedCurrencies", "includeInTotal") })
+                schemaVersion == 20 && table.sqlName == "profile_entries" ->
+                    table.copy(fields = table.fields.filterNot { it.name == "includeInTotal" })
                 schemaVersion <= 12 && table.sqlName == "entries" -> table.copy(fields = table.fields.take(5))
                 schemaVersion <= 16 && table.sqlName == "entries" ->
                     table.copy(fields = table.fields.filterNot { it.name in setOf("provider", "tier", "tiers") })
@@ -489,6 +491,9 @@ internal object PortableRestorePrototype {
         }
         if (schemaVersion <= 19) {
             rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("supportedCurrencies" to null) }
+        }
+        if (schemaVersion <= 20) {
+            rows["profile_entries"] = rows.getValue("profile_entries").map { it + ("includeInTotal" to true) }
         }
         if (schemaVersion <= 12) {
             rows["entries"] = rows.getValue("entries").map { row ->

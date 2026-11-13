@@ -50,6 +50,7 @@ data class DisplayCard(
     val entry: WalletEntry,
     val face: CardFace,
     val showBalance: Boolean = false,
+    val includeInTotal: Boolean = true,
     val displayCurrency: String? = null,
     val supportedCurrencies: Set<String> = emptySet(),
 )

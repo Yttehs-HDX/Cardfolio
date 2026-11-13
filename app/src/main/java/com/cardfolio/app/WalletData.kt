@@ -42,13 +42,13 @@ data class EntryEntity(
 @Entity(tableName = "profiles")
 data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
-data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
-data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
+data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false, @ColumnInfo(defaultValue = "1") val includeInTotal: Boolean = true, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
+data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val includeInTotal: Boolean = true, val displayCurrency: String? = null, val supportedCurrencies: String? = null)
 data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     overlay.showAccountName, overlay.showAmount, overlay.accountNameX, overlay.accountNameY, overlay.amountX, overlay.amountY, overlay.textScale, overlay.textColor, overlay.accountNameScale)
 internal fun WalletEntry.toEntity() = EntryEntity(id, faceId, name, description, category, cardKind.name, network, null, encodeNetworkTiers(networkTiers), provider)
-internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, displayCurrency, decodeCurrencyCodes(supportedCurrencies))
+internal fun DisplayCardRow.toDisplayCard() = DisplayCard(entry.toModel(), face.toModel(), showBalance, includeInTotal, displayCurrency, decodeCurrencyCodes(supportedCurrencies))
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     CardOverlaySettings(showAccountName, showAmount, accountNameX, accountNameY, amountX, amountY, overlayTextScale, overlayTextColor, accountNameScale))
@@ -63,8 +63,8 @@ abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
     @Query("SELECT * FROM profiles ORDER BY name, id") abstract fun profiles(): Flow<List<ProfileEntity>>
     @Query("DELETE FROM profiles WHERE id = :id") abstract suspend fun deleteProfile(id: String): Int
-    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.displayCurrency AS displayCurrency, profile_entries.supportedCurrencies AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
-    @Query("SELECT entries.*, 0 AS showBalance, NULL AS displayCurrency, NULL AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
+    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.includeInTotal AS includeInTotal, profile_entries.displayCurrency AS displayCurrency, profile_entries.supportedCurrencies AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, 0 AS showBalance, 1 AS includeInTotal, NULL AS displayCurrency, NULL AS supportedCurrencies, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
     abstract fun library(): Flow<List<DisplayCardRow>>
     @Query("SELECT entryId, COUNT(*) AS count FROM profile_entries GROUP BY entryId") abstract fun libraryReferences(): Flow<List<LibraryReference>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
@@ -76,6 +76,7 @@ abstract class WalletDao {
         insertMembership(ProfileEntry(profileId, entryId, nextPosition(profileId)))
     }
     @Query("UPDATE profile_entries SET showBalance = :shown WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setShowBalance(profileId: String, entryId: String, shown: Boolean)
+    @Query("UPDATE profile_entries SET includeInTotal = :included WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setIncludeInTotal(profileId: String, entryId: String, included: Boolean)
     @Query("UPDATE profile_entries SET displayCurrency = :currency WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setDisplayCurrency(profileId: String, entryId: String, currency: String?)
     @Query("SELECT displayCurrency FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun displayCurrency(profileId: String, entryId: String): String?
     @Query("UPDATE profile_entries SET supportedCurrencies = :currencies WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setSupportedCurrencies(profileId: String, entryId: String, currencies: String?)
@@ -126,7 +127,7 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-internal const val WALLET_SCHEMA_VERSION = 20
+internal const val WALLET_SCHEMA_VERSION = 21
 @Database(
     entities = [
         FaceEntity::class,
@@ -355,18 +356,23 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN supportedCurrencies TEXT")
             }
         }
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE profile_entries ADD COLUMN includeInTotal INTEGER NOT NULL DEFAULT 1")
+            }
+        }
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
+            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21
         )
     }
 }
 
 class WalletRepository(private val context: Context, private val dao: WalletDao, val profileId: String = "default") {
     val profile = dao.profile(profileId).map { it?.toModel() }
-    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance, it.displayCurrency, decodeCurrencyCodes(it.supportedCurrencies)) } }
+    val cards = dao.cards(profileId).map { rows -> rows.map { DisplayCard(it.entry.toModel(), it.face.toModel(), it.showBalance, it.includeInTotal, it.displayCurrency, decodeCurrencyCodes(it.supportedCurrencies)) } }
     suspend fun layout(value: String) = dao.setLayout(profileId, value)
     suspend fun rename(value: String) = dao.renameProfile(profileId, value)
     suspend fun reorder(ids: List<String>) = dao.reorder(profileId, ids)

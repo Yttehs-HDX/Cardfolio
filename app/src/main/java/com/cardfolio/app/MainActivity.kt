@@ -271,6 +271,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                         CardDetailScreen(card, balance, sharedFace = sharedFace, onBack = { selected = null },
                             onBind = { if (card != null) bindingEntry = card.entry.id },
                             onManageBalance = { if (card != null) balanceEntry = card.entry.id },
+                            onToggleTotalInclusion = { if (card != null) vm.setCardIncludedInTotal(card.entry.id, !card.includeInTotal) },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = UUID.randomUUID().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card },
                             primaryCurrency = primaryCurrency,

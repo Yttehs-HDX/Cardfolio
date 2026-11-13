@@ -175,6 +175,23 @@ class WalletPersistenceTest {
         org.junit.Assert.assertNull(cleared.displayCurrency)
     }
 
+    @Test fun totalInclusionDefaultsToIncludedAndPersistsPerProfile() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal").toEntity())
+        val repository = WalletRepository(context, dao, "p")
+        repository.save(null, "Everyday", "", "", "", null, "Crop", 1.586f, 20)
+        val card = dao.cards("p").first().single()
+        assertTrue(card.includeInTotal)
+        dao.setIncludeInTotal("p", card.entry.id, false)
+        assertFalse(dao.cards("p").first().single().includeInTotal)
+        db.close()
+        db = Room.databaseBuilder(context, WalletDatabase::class.java, "test-wallet.db")
+            .addMigrations(*WalletDatabase.MIGRATIONS)
+            .build()
+        assertFalse(db.walletDao().cards("p").first().single().includeInTotal)
+    }
+
     @Test fun cardMetadataSurvivesArtEdit() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()

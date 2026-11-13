@@ -168,11 +168,12 @@ class CardBalanceAggregationTest {
         assertTrue(all.archived)
     }
 
-    private fun card(id: String, showBalance: Boolean = true, displayCurrency: String? = null) =
+    private fun card(id: String, showBalance: Boolean = true, includeInTotal: Boolean = true, displayCurrency: String? = null) =
         DisplayCard(
             WalletEntry(id, id, id, "", ""),
             CardFace(id, ""),
             showBalance = showBalance,
+            includeInTotal = includeInTotal,
             displayCurrency = displayCurrency,
         )
 
@@ -295,6 +296,36 @@ class CardBalanceAggregationTest {
             TextRef.Amount(Money.parse("100.00", "CNY")),
             totalAccountBalance(cards, parts, false, "CNY", rates),
         )
+    }
+
+    @Test fun totalSkipsCardsOptedOutOfTheTotal() {
+        val cards = listOf(card("included"), card("excluded", includeInTotal = false))
+        val parts = mapOf(
+            "included" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "excluded" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("99.00", "CNY"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun excludedCardDoesNotRemoveAnAccountCountedByAnIncludedCard() {
+        val cards = listOf(card("included"), card("excluded", includeInTotal = false))
+        val parts = mapOf(
+            "included" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"))),
+            "excluded" to listOf(
+                part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY")),
+                part(id = "other", identity = manual("other"), amount = Money.parse("99.00", "CNY")),
+            ),
+        )
+        assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalIsEmptyWhenEveryCardOptsOut() {
+        val cards = listOf(card("a", includeInTotal = false), card("b"))
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = null, archived = true)),
+        )
+        assertEquals(TextRef.Resource(R.string.balance_no_balance), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun totalMarksUnavailableAccountsInsteadOfShowingAPartialSum() {

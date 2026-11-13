@@ -4,6 +4,7 @@
     <string name="detail_back">返回卡包</string>
     <string name="detail_bind_account">绑定账户</string>
     <string name="detail_manage_balance">余额管理</string>
+    <string name="detail_include_in_total">计入总额统计</string>
     <string name="detail_remove_from_profile">从卡包移除</string>
     <string name="detail_unavailable">卡片暂不可用或已从卡包移除。</string>
     <string name="detail_flip">翻转卡片</string>

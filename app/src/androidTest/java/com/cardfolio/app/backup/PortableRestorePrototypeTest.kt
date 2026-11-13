@@ -88,7 +88,7 @@ class PortableRestorePrototypeTest {
         db.execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('p1','First','Grid','MANUAL'),('p2','Second','Stack','WEALTHFOLIO')")
         db.execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES(?,?,?,?,?,?,?,?)", arrayOf("face", image.absolutePath, "Crop", 1.5, 8, 1.0, 0.0, 0.0))
         db.execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('card1','face','Card One','',''),('card2','face','Card Two','','Account')")
-        db.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','card1',1,1,1),('p1','card2',0,1,1),('p2','card1',0,1,0)")
+        db.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance,includeInTotal) VALUES('p1','card1',1,1,1,1),('p1','card2',0,1,1,0),('p2','card1',0,1,0,1)")
         db.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('a','p1','Bank','BANK','ASSET','USD','MANUAL',1,1,2,'note')")
         db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p1','card1','a',1),('p1','card2','a',1)")
         db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('s','a',1,1,10000,'USD','','',1,1,NULL)")
@@ -233,7 +233,7 @@ class PortableRestorePrototypeTest {
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes
@@ -260,7 +260,7 @@ class PortableRestorePrototypeTest {
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes
@@ -295,7 +295,7 @@ class PortableRestorePrototypeTest {
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes
@@ -336,7 +336,7 @@ class PortableRestorePrototypeTest {
                 }
                 name.endsWith("profiles.json") -> {
                     val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies") }
+                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal") }
                     profiles.toString().toByteArray()
                 }
                 else -> bytes
@@ -651,9 +651,9 @@ class PortableRestorePrototypeTest {
                 assertNotEquals(image.canonicalPath, restoredImage.canonicalPath)
                 assertArrayEquals(image.readBytes(), restoredImage.readBytes())
             }
-            sql.query("SELECT entryId,position,showBalance FROM profile_entries WHERE profileId='p1' ORDER BY position").use {
-                assertTrue(it.moveToFirst()); assertEquals("card2", it.getString(0)); assertEquals(0, it.getInt(1))
-                assertTrue(it.moveToNext()); assertEquals("card1", it.getString(0)); assertEquals(1, it.getInt(1)); assertEquals(1, it.getInt(2))
+            sql.query("SELECT entryId,position,showBalance,includeInTotal FROM profile_entries WHERE profileId='p1' ORDER BY position").use {
+                assertTrue(it.moveToFirst()); assertEquals("card2", it.getString(0)); assertEquals(0, it.getInt(1)); assertEquals(0, it.getInt(3))
+                assertTrue(it.moveToNext()); assertEquals("card1", it.getString(0)); assertEquals(1, it.getInt(1)); assertEquals(1, it.getInt(2)); assertEquals(1, it.getInt(3))
             }
             sql.query("SELECT COUNT(*) FROM account_bindings WHERE accountId='a'").use { assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0)) }
             sql.query("SELECT signedAmountMinor FROM balance_snapshots WHERE id='s'").use { assertTrue(it.moveToFirst()); assertEquals(10000L, it.getLong(0)) }

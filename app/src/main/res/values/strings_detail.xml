@@ -4,6 +4,7 @@
     <string name="detail_back">Back to wallet</string>
     <string name="detail_bind_account">Bind account</string>
     <string name="detail_manage_balance">Balance management</string>
+    <string name="detail_include_in_total">Include in total</string>
     <string name="detail_remove_from_profile">Remove from profile</string>
     <string name="detail_unavailable">This card is unavailable or was removed from the profile.</string>
     <string name="detail_flip">Flip card</string>

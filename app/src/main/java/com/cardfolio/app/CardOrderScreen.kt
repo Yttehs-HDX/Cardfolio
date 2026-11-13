@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import sh.calvin.reorderable.ReorderableItem
@@ -149,7 +150,13 @@ fun CardOrderScreen(
                         ReorderableItem(reorderableState, key = id) { isDragging ->
                             ListItem(
                                 leadingContent = { CardFaceThumbnail(card, Modifier.testTag("order-thumbnail-${card.entry.id}")) },
-                                headlineContent = { Text(card.entry.name) },
+                                headlineContent = {
+                                    Text(
+                                        card.entry.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 supportingContent = {
                                     Text(
                                         listOfNotNull(
@@ -157,6 +164,7 @@ fun CardOrderScreen(
                                             card.entry.category.trim().takeIf { it.isNotEmpty() }?.let { cardCategoryLabel(it) } ?: card.entry.cardKind.displayLabel(),
                                         ).joinToString(" · "),
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 trailingContent = {

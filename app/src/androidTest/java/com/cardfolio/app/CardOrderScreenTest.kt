@@ -2,13 +2,18 @@ package com.cardfolio.app
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,5 +43,21 @@ class CardOrderScreenTest {
         }
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(listOf("b", "a", "c"), committed) }
+    }
+
+    @Test fun longCardNameIsEllipsizedOnOneLine() {
+        val longName = "A very long card name that would otherwise wrap across several lines of the ordering row"
+        val longCards = listOf(DisplayCard(WalletEntry("a", "face-a", longName, "", ""), CardFace("face-a", "")))
+        compose.setContent {
+            MaterialTheme {
+                CardOrderScreen(longCards, onBack = {}, onReorder = { _, done -> done(true) })
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(longName, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        compose.waitForIdle()
+        assertEquals(1, layouts.single().lineCount)
+        assertTrue(layouts.single().isLineEllipsized(0))
     }
 }

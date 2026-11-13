@@ -16,6 +16,8 @@ val releaseVersionName = providers.gradleProperty("cardfolioVersionName").orNull
 val releaseVersionCode = providers.gradleProperty("cardfolioVersionCode").orNull?.let {
     requireNotNull(it.toIntOrNull()) { "cardfolioVersionCode must be an integer, got '$it'" }
 } ?: 1
+// CI passes -PcardfolioAbiSplits=true; local debug and test builds keep single APKs.
+val abiSplits = providers.gradleProperty("cardfolioAbiSplits").orNull == "true"
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
 val restoreCheck = providers.gradleProperty("cardfolioRestoreCheck").orNull == "true"
 val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
@@ -34,6 +36,16 @@ android {
         testInstrumentationRunner = when { restoreCheck -> "com.shettydev.cardfolio.FreshRestoreTestRunner"; scopedRestoreTest -> "com.shettydev.cardfolio.ScopedRestoreTestRunner"; else -> "com.shettydev.cardfolio.SandboxTestRunner" }
     }
     buildFeatures { compose = true }
+    if (abiSplits) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                isUniversalApk = true
+            }
+        }
+    }
     signingConfigs {
         if (releaseSigning) {
             create("release") {

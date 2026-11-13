@@ -54,7 +54,7 @@ keyPassword=...
 
 ### CI 发布构建
 
-`.github/workflows/release.yml` 在推送 `v*` 标签时运行单元测试、构建签名的 release APK，并把 APK 与 SHA-256 校验文件附加到同名 GitHub Release。标签必须是 `v1.2.3` 或 `v1.2.3-rc1` 形式：CI 去掉前缀 `v` 作为 `versionName`，并按 `major * 1_000_000 + minor * 1_000 + patch` 生成 `versionCode`（`v0.2.0` → `2000`）。
+`.github/workflows/release.yml` 在推送 `v*` 标签时运行单元测试、构建签名的 release APK，并把 APK 与 SHA-256 校验文件附加到同名 GitHub Release。每次发布包含 4 个按 ABI 拆分的 APK（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`）和一个 `universal` APK，文件名形如 `Cardfolio-v0.1.1-arm64-v8a.apk`。标签必须是 `v1.2.3` 或 `v1.2.3-rc1` 形式：CI 去掉前缀 `v` 作为 `versionName`，并按 `major * 1_000_000 + minor * 1_000 + patch` 生成 `versionCode`（`v0.2.0` → `2000`）。
 
 在仓库 Settings → Secrets and variables → Actions 中添加：
 
@@ -72,7 +72,7 @@ git tag -a v0.2.0 -m "Cardfolio v0.2.0"
 git push origin v0.2.0
 ```
 
-四个 secret 缺任意一个时工作流会在构建前失败，不会发布未签名 APK。CI 生成的 `keystore.properties` 与 `release.jks` 只存在于 runner 上。本地 `keystore.properties` 以及 `-PcardfolioVersionName` / `-PcardfolioVersionCode` 覆盖仍然可用。
+四个 secret 缺任意一个时工作流会在构建前失败，不会发布未签名 APK。CI 生成的 `keystore.properties` 与 `release.jks` 只存在于 runner 上。本地 `keystore.properties` 以及 `-PcardfolioVersionName` / `-PcardfolioVersionCode` 覆盖仍然可用；默认本地构建只产出单一 universal APK，传入 `-PcardfolioAbiSplits=true` 可生成与 CI 相同的 ABI 拆分产物。
 
 仓库的 Nix flake 提供最小空开发环境，运行 `nix develop` 进入。它不安装 JDK 或 Android SDK，构建前仍需自行提供这些工具。
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.cardfolio.app.finance.*
+import com.cardfolio.app.finance.defaultCurrencyCode
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
@@ -73,6 +74,7 @@ internal fun decodeAccountPage(value: String?): AccountPage = when {
 }
 
 data class AccountItem(val account: FinancialAccount, val balance: Money?, val balanceError: String? = null)
+data class PendingAccountCard(val accountId: String, val conflicts: List<BindingConflict>)
 data class AccountUiState(
     val loading: Boolean = true,
     val items: List<AccountItem> = emptyList(),
@@ -82,7 +84,8 @@ data class AccountUiState(
     val initialDraft: AccountDraft = draft,
     val showArchived: Boolean = false,
     val saving: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val pendingCardConflict: PendingAccountCard? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -100,8 +103,14 @@ class AccountViewModel(
     private val _state = MutableStateFlow(restoreState())
     val state = _state.asStateFlow()
     private val reloads = MutableStateFlow(0)
+    private var defaultCurrency = defaultCurrencyCode()
 
     init {
+        viewModelScope.launch {
+            getApplication<Application>().settings.data
+                .map { it[PRIMARY_CURRENCY] ?: defaultCurrencyCode() }
+                .collect { defaultCurrency = it }
+        }
         viewModelScope.launch { _state.collect(::persistState) }
         viewModelScope.launch {
             reloads.flatMapLatest {
@@ -124,7 +133,7 @@ class AccountViewModel(
     fun clearError() { _state.update { it.copy(error = null) } }
     fun toggleArchived(value: Boolean) { _state.update { it.copy(showArchived = value) } }
     fun detail(id: String) { _state.update { it.copy(page = AccountPage.Detail(id)) } }
-    fun create() { val draft = AccountDraft(); _state.update { it.copy(page = AccountPage.Edit(null), draft = draft, initialDraft = draft, error = null) } }
+    fun create() { val draft = AccountDraft(currency = defaultCurrency); _state.update { it.copy(page = AccountPage.Edit(null), draft = draft, initialDraft = draft, error = null) } }
     fun edit(id: String) {
         val account = _state.value.items.firstOrNull { it.account.id == id }?.account ?: return
         val draft = AccountDraft(account.name, account.category, account.kind, account.currencyCode, account.note)
@@ -147,7 +156,7 @@ class AccountViewModel(
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
-                require(draft.name.isNotBlank()) { "请输入账户名称" }
+                require(draft.name.isNotBlank()) { AppLocale.text(getApplication(), R.string.account_error_name_required) }
                 val currency = draft.currency.trim().uppercase(Locale.ROOT)
                 Money.zero(currency)
                 val previousName = page.id?.let { id ->
@@ -169,10 +178,31 @@ class AccountViewModel(
             }
         }
     }
-    fun createAccountCard(id: String) = action {
-        val account = accounts.account(profileId, id) ?: throw AccountNotFoundException(profileId, id)
-        AccountCardCreator(getApplication(), db).create(profileId, id, account.name)
+    fun createAccountCard(id: String) = createAccountCard(id, emptySet())
+    private fun createAccountCard(id: String, confirmedConflicts: Set<AccountIdentity>) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true, error = null, pendingCardConflict = null) }
+        viewModelScope.launch {
+            try {
+                val account = accounts.account(profileId, id) ?: throw AccountNotFoundException(profileId, id)
+                AccountCardCreator(getApplication(), db).create(profileId, id, account.name, confirmedConflicts)
+                _state.update { it.copy(saving = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DuplicateBindingException) {
+                _state.update {
+                    it.copy(saving = false, pendingCardConflict = PendingAccountCard(id, e.conflicts))
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(saving = false, error = readable(e)) }
+            }
+        }
     }
+    fun confirmCreateAccountCard() {
+        val pending = _state.value.pendingCardConflict ?: return
+        createAccountCard(pending.accountId, pending.conflicts.map { it.identity }.toSet())
+    }
+    fun cancelCreateAccountCard() { _state.update { it.copy(pendingCardConflict = null) } }
     fun archive(id: String, restore: Boolean) = action {
         if (restore) accounts.restoreAccount(profileId, id) else accounts.archiveAccount(profileId, id)
     }
@@ -190,12 +220,12 @@ class AccountViewModel(
         }
     }
     private fun readable(e: Throwable): String = when (e) {
-        is InvalidCurrencyException -> "请输入有效的 ISO 4217 货币代码"
-        is MoneyOverflowException -> "金额超出支持范围"
-        is ManualProfileRequiredException -> "当前卡包不支持本地账户"
-        is AccountNotFoundException -> "账户不存在或已删除"
-        is AccountCurrencyLockedException -> "账户已有账本记录，不能更改币种"
-        else -> e.message ?: "操作失败，请重试"
+        is InvalidCurrencyException -> AppLocale.text(getApplication(), R.string.error_iso_currency)
+        is MoneyOverflowException -> AppLocale.text(getApplication(), R.string.error_amount_out_of_range)
+        is ManualProfileRequiredException -> AppLocale.text(getApplication(), R.string.account_error_profile_unsupported)
+        is AccountNotFoundException -> AppLocale.text(getApplication(), R.string.account_missing)
+        is AccountCurrencyLockedException -> AppLocale.text(getApplication(), R.string.account_error_currency_locked)
+        else -> e.message ?: AppLocale.text(getApplication(), R.string.error_generic)
     }
 
     private fun restoreState(): AccountUiState {

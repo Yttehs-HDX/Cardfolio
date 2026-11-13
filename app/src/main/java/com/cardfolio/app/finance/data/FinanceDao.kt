@@ -9,6 +9,13 @@ import kotlinx.coroutines.flow.Flow
 
 data class BoundCardName(val accountId: String, val name: String)
 
+data class BoundCardWarning(
+    val accountId: String,
+    val accountName: String?,
+    val entryId: String,
+    val cardName: String,
+)
+
 @Dao
 abstract class FinanceDao {
     @Query("SELECT * FROM account_bindings WHERE profileId = :profileId")
@@ -95,6 +102,16 @@ abstract class FinanceDao {
 
     @Query("SELECT b.accountId AS accountId, e.name AS name FROM account_bindings b JOIN entries e ON e.id = b.entryId WHERE b.profileId = :profileId ORDER BY e.name, e.id")
     abstract fun observeBoundCardNames(profileId: String): Flow<List<BoundCardName>>
+
+    @Query(
+        "SELECT b.accountId AS accountId, a.name AS accountName, b.entryId AS entryId, e.name AS cardName " +
+            "FROM account_bindings b " +
+            "LEFT JOIN financial_accounts a ON a.profileId = b.profileId AND a.id = b.accountId " +
+            "JOIN entries e ON e.id = b.entryId " +
+            "WHERE b.profileId = :profileId AND b.entryId != :entryId " +
+            "ORDER BY b.accountId, e.name, e.id"
+    )
+    abstract suspend fun conflictingBindings(profileId: String, entryId: String): List<BoundCardWarning>
 
     @Query("SELECT * FROM account_bindings WHERE profileId = :profileId AND accountId = :accountId ORDER BY entryId")
     abstract suspend fun bindings(profileId: String, accountId: String): List<AccountBindingEntity>

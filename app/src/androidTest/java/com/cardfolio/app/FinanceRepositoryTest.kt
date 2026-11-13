@@ -5,8 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.cardfolio.app.finance.AccountCategory
+import com.cardfolio.app.finance.AccountIdentity
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.AccountNotFoundException
+import com.cardfolio.app.finance.AccountSource
+import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.CurrencyMismatchException
 import com.cardfolio.app.finance.InvalidCurrencyException
 import com.cardfolio.app.finance.ManualBalanceProvider
@@ -133,7 +136,7 @@ class FinanceRepositoryTest {
         assertNull(bindings.binding("b", "entry-b"))
     }
 
-    @Test fun sameAccountCanBindMultipleEntriesAndSummaryCountsItOnce() = runBlocking {
+    @Test fun sameAccountCanBindMultipleEntriesOnlyAfterConfirmationAndSummaryCountsItOnce() = runBlocking {
         createProfile("p")
         createEntry("p", "entry-1")
         createEntry("p", "entry-2")
@@ -141,7 +144,16 @@ class FinanceRepositoryTest {
         postTransaction("p", account.id, day(1), Money.parse("100.00", "USD"))
 
         bindings.bind("p", "entry-1", account.id)
-        bindings.bind("p", "entry-2", account.id)
+        val conflict = assertThrows<DuplicateBindingException> { bindings.bind("p", "entry-2", account.id) }
+        assertEquals(
+            AccountIdentity(AccountSource.MANUAL, "p", null, account.id),
+            conflict.conflicts.single().identity,
+        )
+        assertEquals(listOf("entry-1"), conflict.conflicts.single().cardNames)
+        assertNull(bindings.binding("p", "entry-2"))
+        assertEquals(listOf("entry-1"), bindings.bindings("p", account.id).map { it.entryId })
+
+        bindings.bind("p", "entry-2", account.id, conflict.conflicts.map { it.identity }.toSet())
 
         assertEquals(listOf(account.id), bindings.boundAccounts("p").map { it.id })
         assertEquals(2, bindings.bindings("p", account.id).size)
@@ -149,6 +161,20 @@ class FinanceRepositoryTest {
             mapOf("USD" to Money.parse("100.00", "USD")),
             bindings.summary("p", day(31))
         )
+    }
+
+    @Test fun editingAnExistingDuplicateDoesNotWarnAgain() = runBlocking {
+        createProfile("p")
+        createEntry("p", "entry-1")
+        createEntry("p", "entry-2")
+        val account = createAccount("p", "Checking")
+
+        bindings.bind("p", "entry-1", account.id)
+        val conflict = assertThrows<DuplicateBindingException> { bindings.bind("p", "entry-2", account.id) }
+        bindings.bind("p", "entry-2", account.id, conflict.conflicts.map { it.identity }.toSet())
+
+        bindings.setBindings("p", "entry-1", setOf(account.id), null)
+        assertEquals(setOf("entry-1", "entry-2"), bindings.bindings("p", account.id).map { it.entryId }.toSet())
     }
 
     @Test fun rebindingEntryReplacesPreviousAccount() = runBlocking {
@@ -196,7 +222,10 @@ class FinanceRepositoryTest {
         events.addSnapshot("p", account.id, day(1), Money.parse("50.00", "USD"))
         postTransaction("p", account.id, day(2), Money.parse("5.00", "USD"))
         bindings.bind("p", "entry-1", account.id)
-        bindings.bind("p", "entry-2", account.id)
+        bindings.bind(
+            "p", "entry-2", account.id,
+            setOf(AccountIdentity(AccountSource.MANUAL, "p", null, account.id)),
+        )
 
         accounts.deleteAccountAndLedger("p", account.id)
 
@@ -508,7 +537,7 @@ class FinanceRepositoryTest {
             withTimeout(5_000) { while (values.none { it[account.id]?.amount != null }) delay(10) }
             accounts.deleteAccountAndLedger("p", account.id)
             withTimeout(5_000) {
-                while (values.none { it[account.id]?.unavailable == "余额不可用" || it[account.id] == null }) delay(10)
+                while (values.none { it[account.id]?.unavailable == TextRef.Resource(R.string.state_balance_unavailable) || it[account.id] == null }) delay(10)
             }
         } finally {
             job.cancelAndJoin()

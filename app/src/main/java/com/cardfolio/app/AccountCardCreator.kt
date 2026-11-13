@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.room.withTransaction
+import com.cardfolio.app.finance.AccountIdentity
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +18,22 @@ import java.util.UUID
 
 /** Creates only the display entry and binding; the financial account remains independent. */
 class AccountCardCreator(private val context: Context, private val db: WalletDatabase) {
-    suspend fun create(profileId: String, accountId: String, name: String): String = DataSafetyCoordinator.locked {
-        createWhileLocked(profileId, accountId, name)
+    suspend fun create(
+        profileId: String,
+        accountId: String,
+        name: String,
+        confirmedConflicts: Set<AccountIdentity> = emptySet(),
+    ): String = DataSafetyCoordinator.locked {
+        createWhileLocked(profileId, accountId, name, confirmedConflicts)
     }
 
     // The caller must already hold DataSafetyCoordinator; the mutex is not reentrant.
-    internal suspend fun createWhileLocked(profileId: String, accountId: String, name: String): String {
+    internal suspend fun createWhileLocked(
+        profileId: String,
+        accountId: String,
+        name: String,
+        confirmedConflicts: Set<AccountIdentity> = emptySet(),
+    ): String {
         val entryId = UUID.randomUUID().toString()
         val faceId = UUID.randomUUID().toString()
         val image = withContext(Dispatchers.IO) {
@@ -38,11 +49,16 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
                 file
             } catch (e: Exception) { file.delete(); throw e }
         }
-        db.withTransaction {
-            val dao = db.financeDao()
-            val bindings = RoomAccountBindingRepository(db, dao, RoomBalanceEventRepository(db, dao))
-            db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "Account", CardKind.ACCOUNT).toEntity(), true, profileId)
-            bindings.bind(profileId, entryId, accountId)
+        try {
+            db.withTransaction {
+                val dao = db.financeDao()
+                val bindings = RoomAccountBindingRepository(db, dao, RoomBalanceEventRepository(db, dao))
+                db.walletDao().save(CardFace(faceId, image.absolutePath).toEntity(), WalletEntry(entryId, faceId, name, "", "", CardKind.ACCOUNT).toEntity(), true, profileId)
+                bindings.bind(profileId, entryId, accountId, confirmedConflicts)
+            }
+        } catch (e: Throwable) {
+            image.delete()
+            throw e
         }
         return entryId
     }

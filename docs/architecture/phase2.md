@@ -31,7 +31,7 @@ Profile 1 ── * FinancialAccount 1 ── * BalanceEvent
 WalletEntry 1 ── 1 CardFace
 ```
 
-WalletEntry 是展示条目，不是金融账户。FinancialAccount 不依赖 WalletEntry 或 CardFace。一个账户可以由多张 WalletEntry 展示，一张 WalletEntry 在同一个 Profile 内最多绑定一个账户。CardFace 渲染器只接收卡面和可选的余额显示数据，不感知 BalanceProvider。
+WalletEntry 是展示条目，不是金融账户。FinancialAccount 不依赖 WalletEntry 或 CardFace。一个账户可以由多张 WalletEntry 展示，一张 WalletEntry 在同一个 Profile 内可以绑定多个账户。把已在当前卡包其他卡片使用的账户新增到另一张卡面时，Repository 在写入事务内返回冲突列表，调用方必须明确确认；既有重复绑定不会被自动清除。CardFace 渲染器只接收卡面和可选的余额显示数据，不感知 BalanceProvider。
 
 ## 3. 金额与符号约定
 
@@ -87,7 +87,7 @@ data class Money(val minorUnits: Long, val currencyCode: String)
 | accountId | TEXT | FinancialAccount |
 | createdAt | INTEGER | 创建时间 |
 
-主键 `(profileId, entryId)`。同一账户可以绑定多张卡面，同一张卡面在同一 Profile 只有一个绑定。复合外键 `(profileId, entryId)` 指向 `profile_entries`，`(profileId, accountId)` 指向 `financial_accounts`，保证绑定两端属于同一个 Profile。
+主键 `(profileId, entryId, accountId)`。同一账户可以绑定多张卡面，同一张卡面在同一 Profile 可以绑定多个账户。复合外键 `(profileId, entryId)` 指向 `profile_entries`，`(profileId, accountId)` 指向 `financial_accounts`，保证绑定两端属于同一个 Profile。远程绑定的主键为 `(profileId, entryId, connectionId, accountId)`，账户身份包含连接，不能只按远程 `accountId` 判断重复。
 
 Wealthfolio 的远程坐标不放在绑定里，而是放在 Phase 3 的 `remote_account_refs`。这样 `(LocalProfileId, WalletEntryId) -> (ConnectionId, RemoteProfileId, RemoteAccountId)` 由绑定和本地账户连接得到，远程映射变化时不会改动绑定。
 
@@ -206,6 +206,8 @@ fun compute(
 
 Repository 的 `summary(profileId, at)` 先校验 Profile 为 `MANUAL`，再读取去重后的活跃账户，预取各账户余额，最后交给纯服务汇总。
 
+顶栏总额不累加卡片金额。ViewModel 从当前 Profile 的绑定和当前远程连接读取原始账户金额，用 `(来源, Profile, 远程连接, accountId)` 去重；同一账户被多张可见卡面绑定时只计一次。随后先按原币种求和，再把各币种总额折算为全局主要币种。单卡显示币种不参与顶栏计算。隐藏余额时不计算；归档账户排除；任一参与账户不可用或缺少汇率时显示明确提示，而不是省略该项后给出“完整”总额。
+
 ## 8. Repository 与 Provider 边界
 
 `com.cardfolio.app.finance` 只暴露领域类型、`suspend` 和 `Flow`，不暴露 Room 实体、DAO、Cursor 或 Context。
@@ -244,7 +246,7 @@ interface AccountBindingRepository {
 
 - `createAccount` 校验 Profile 为 `MANUAL`、名称非空、币种合法。写入的币种代码与校验后的 ISO 4217 代码一致。
 - 事件写入校验 Profile 为 `MANUAL`、账户属于该 Profile、金额币种等于账户币种。
-- `bind` 校验 Profile 为 `MANUAL`、WalletEntry 属于该 Profile、账户属于该 Profile。重复绑定同一 `(profileId, entryId)` 会替换为新的 `accountId`。
+- `setBindings`/`bind` 校验 Profile 为 `MANUAL`、WalletEntry 属于该 Profile、账户属于该 Profile。新增账户若已绑定当前 Profile 的其他卡面，在同一事务内抛出 `DuplicateBindingException` 并给出账户与卡片名称；只有确认集合与当前冲突完全一致时才继续写入。已有绑定不因普通编辑被清除。
 - 所有时间戳通过 `java.time.Clock` 注入，测试使用固定或可变的 Clock。ID 使用 UUID。
 - 时间戳写入前截断到毫秒，保证领域对象与数据库往返一致。
 

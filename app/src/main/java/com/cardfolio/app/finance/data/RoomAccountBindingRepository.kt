@@ -4,6 +4,10 @@ import androidx.room.withTransaction
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.finance.AccountBinding
 import com.cardfolio.app.finance.AccountBindingRepository
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
+import com.cardfolio.app.finance.BindingConflict
+import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.EntryNotInProfileException
 import com.cardfolio.app.finance.AccountNotFoundException
 import com.cardfolio.app.finance.BalanceEventRepository
@@ -48,7 +52,8 @@ class RoomAccountBindingRepository(
         profileId: String,
         entryId: String,
         accountIds: Set<String>,
-        displayCurrency: String?
+        displayCurrency: String?,
+        confirmedConflicts: Set<AccountIdentity>,
     ): List<AccountBinding> = db.withTransaction {
         dao.requireManualProfile(profileId)
         if (dao.entryMembership(profileId, entryId) == 0) {
@@ -60,6 +65,12 @@ class RoomAccountBindingRepository(
         selected.forEach { accountId ->
             val account = accounts[accountId] ?: throw AccountNotFoundException(profileId, accountId)
             if (accountId !in existing) account.requireActive()
+        }
+        // Only newly added accounts can introduce a duplicate. Existing duplicates stay intact
+        // and an ordinary edit of an already-bound card does not warn again.
+        val conflicts = conflicts(profileId, entryId, selected - existing)
+        if (conflicts.isNotEmpty() && conflicts.map { it.identity }.toSet() != confirmedConflicts) {
+            throw DuplicateBindingException(conflicts)
         }
         dao.deleteBinding(profileId, entryId)
         val createdAt = now()
@@ -74,10 +85,11 @@ class RoomAccountBindingRepository(
     override suspend fun bind(
         profileId: String,
         entryId: String,
-        accountId: String
+        accountId: String,
+        confirmedConflicts: Set<AccountIdentity>,
     ): AccountBinding {
         val currency = db.walletDao().displayCurrency(profileId, entryId)
-        return setBindings(profileId, entryId, setOf(accountId), currency).single()
+        return setBindings(profileId, entryId, setOf(accountId), currency, confirmedConflicts).single()
     }
 
     override suspend fun unbind(profileId: String, entryId: String) {
@@ -103,6 +115,25 @@ class RoomAccountBindingRepository(
             account.id to balanceEvents.balance(profileId, account.id, at)
         }
         ProfileBalanceSummary.compute(accounts) { balances.getValue(it.id) }
+    }
+
+    private suspend fun conflicts(
+        profileId: String,
+        entryId: String,
+        newAccountIds: Set<String>,
+    ): List<BindingConflict> {
+        if (newAccountIds.isEmpty()) return emptyList()
+        return dao.conflictingBindings(profileId, entryId)
+            .filter { it.accountId in newAccountIds }
+            .groupBy { it.accountId }
+            .map { (accountId, rows) ->
+                BindingConflict(
+                    identity = AccountIdentity(AccountSource.MANUAL, profileId, null, accountId),
+                    accountName = rows.firstNotNullOfOrNull { it.accountName?.takeIf(String::isNotBlank) }.orEmpty(),
+                    cardNames = rows.map { it.cardName }.filter { it.isNotBlank() }.distinct(),
+                )
+            }
+            .sortedBy { it.identity.accountId }
     }
 
     private fun now(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)

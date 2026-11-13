@@ -30,7 +30,7 @@
     <string name="state_loading">Cargando…</string>
     <string name="state_unknown">Desconocido</string>
     <string name="state_unnamed_card">Tarjeta sin título</string>
-    <string name="state_unset">Sin definir</string>
+    <string name="state_none">Ninguno</string>
     <string name="state_not_filled">No proporcionado</string>
     <string name="state_not_available">No disponible</string>
     <string name="state_balance_hidden">Saldo oculto</string>

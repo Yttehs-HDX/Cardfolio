@@ -30,7 +30,7 @@
     <string name="state_loading">Loading…</string>
     <string name="state_unknown">Unknown</string>
     <string name="state_unnamed_card">Untitled card</string>
-    <string name="state_unset">Not set</string>
+    <string name="state_none">None</string>
     <string name="state_not_filled">Not provided</string>
     <string name="state_not_available">Unavailable</string>
     <string name="state_balance_hidden">Balance hidden</string>

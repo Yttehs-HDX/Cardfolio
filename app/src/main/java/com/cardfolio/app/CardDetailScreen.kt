@@ -288,21 +288,21 @@ private fun CardInfoSection(
                 }
                 val provider = entry.provider.trim()
                 val category = entry.category.trim()
-                SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_unset) }, muted = category.isBlank())
-                SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_not_filled) }, muted = provider.isBlank())
+                SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_none) }, muted = category.isBlank())
+                SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_none) }, muted = provider.isBlank())
                 if (CardRole.PAYMENT in entry.cardKind.roles) {
                     SpecRow(
                         stringResource(R.string.detail_spend_currencies),
-                        if (supportedCurrencies.isEmpty()) stringResource(R.string.state_not_filled)
+                        if (supportedCurrencies.isEmpty()) stringResource(R.string.state_none)
                         else supportedCurrencies.sorted().joinToString(" · "),
                         muted = supportedCurrencies.isEmpty(),
                     )
                 }
                 SpecRow(stringResource(R.string.detail_card_type), entry.cardKind.displayLabel())
-                if (showsNetwork) SpecRow(stringResource(R.string.detail_network), network?.let { cardNetworkLabel(it) } ?: stringResource(R.string.state_not_filled), muted = network == null)
+                if (showsNetwork) SpecRow(stringResource(R.string.detail_network), network?.let { cardNetworkLabel(it) } ?: stringResource(R.string.state_none), muted = network == null)
                 if (showsTier) {
                     if (assignedTiers.isEmpty()) {
-                        SpecRow(stringResource(R.string.detail_tier), stringResource(R.string.state_unset), muted = true)
+                        SpecRow(stringResource(R.string.detail_tier), stringResource(R.string.state_none), muted = true)
                     } else if (assignedTiers.size == 1) {
                         // The network is already listed above; repeat it only when tiers need disambiguating.
                         val (tierNetwork, tier) = assignedTiers.single()

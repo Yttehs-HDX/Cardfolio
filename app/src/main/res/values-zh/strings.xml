@@ -30,7 +30,7 @@
     <string name="state_loading">加载中…</string>
     <string name="state_unknown">未知</string>
     <string name="state_unnamed_card">未命名卡片</string>
-    <string name="state_unset">未设置</string>
+    <string name="state_none">无</string>
     <string name="state_not_filled">未填写</string>
     <string name="state_not_available">不可用</string>
     <string name="state_balance_hidden">余额已隐藏</string>

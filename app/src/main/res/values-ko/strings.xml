@@ -30,7 +30,7 @@
     <string name="state_loading">불러오는 중…</string>
     <string name="state_unknown">알 수 없음</string>
     <string name="state_unnamed_card">제목 없는 카드</string>
-    <string name="state_unset">설정 안 됨</string>
+    <string name="state_none">없음</string>
     <string name="state_not_filled">입력 안 됨</string>
     <string name="state_not_available">사용할 수 없음</string>
     <string name="state_balance_hidden">잔액 숨김</string>

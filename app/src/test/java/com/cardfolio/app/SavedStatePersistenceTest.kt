@@ -3,6 +3,8 @@ package com.cardfolio.app
 import androidx.lifecycle.SavedStateHandle
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
+import com.cardfolio.app.finance.BalanceManagementMode
+import com.cardfolio.app.finance.TransactionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,5 +53,25 @@ class SavedStatePersistenceTest {
 
         persistLedgerDraft(handle, null)
         assertNull(restoreLedgerDraft(handle))
+    }
+
+    @Test
+    fun balanceEntryDraftRoundTripsAndClears() {
+        val handle = SavedStateHandle()
+        val draft = BalanceEntryDraft(
+            id = "transaction-1",
+            accountId = "account-1",
+            mode = BalanceManagementMode.TRANSACTION,
+            transactionKind = TransactionKind.EXPENSE,
+            amount = "12.34",
+            time = "2026-11-12 10:00:00",
+            description = "午餐",
+        )
+
+        persistBalanceEntryDraft(handle, draft)
+        assertEquals(draft, restoreBalanceEntryDraft(handle))
+
+        persistBalanceEntryDraft(handle, null)
+        assertNull(restoreBalanceEntryDraft(handle))
     }
 }

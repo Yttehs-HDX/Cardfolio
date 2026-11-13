@@ -96,7 +96,7 @@ class RemoteCredentialDeletionTest {
             f.seed()
             f.db.openHelper.writableDatabase.execSQL("CREATE TRIGGER reject_profile BEFORE DELETE ON profiles BEGIN SELECT RAISE(ABORT, 'test failure'); END")
             try {
-                DataSafetyCoordinator.locked { deleteProfileData(f.db, "remote", f.credentials) }
+                DataSafetyCoordinator.locked { deleteProfileData(f.context, f.db, "remote", f.credentials) }
                 fail("Profile deletion should fail")
             } catch (_: SQLiteException) { }
             assertEquals(1, f.count("SELECT COUNT(*) FROM profiles WHERE id = 'remote'"))
@@ -124,7 +124,7 @@ class RemoteCredentialDeletionTest {
         try {
             f.seed()
             f.gate.armed.set(true)
-            val job = CoroutineScope(dispatcher).launch { DataSafetyCoordinator.locked { deleteProfileData(f.db, "remote", f.credentials) } }
+            val job = CoroutineScope(dispatcher).launch { DataSafetyCoordinator.locked { deleteProfileData(f.context, f.db, "remote", f.credentials) } }
             assertTrue("Room did not commit profile deletion", f.gate.committed.await(20, TimeUnit.SECONDS))
             job.cancel()
             f.gate.release.countDown()
@@ -162,7 +162,7 @@ class RemoteCredentialDeletionTest {
             f.repo.deleteConnection("remote", "first")
             assertNull(f.credentials.load("first"))
             assertEquals("synthetic-second", f.credentials.load("second"))
-            DataSafetyCoordinator.locked { deleteProfileData(f.db, "remote", f.credentials) }
+            DataSafetyCoordinator.locked { deleteProfileData(f.context, f.db, "remote", f.credentials) }
             assertNull(f.credentials.load("second"))
             assertEquals(0, f.count("SELECT COUNT(*) FROM profiles WHERE id = 'remote'"))
         } finally { f.db.close() }

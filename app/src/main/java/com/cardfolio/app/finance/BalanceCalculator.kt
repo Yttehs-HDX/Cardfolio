@@ -16,6 +16,13 @@ object BalanceCalculator {
         .thenByDescending { it.recordedAt }
         .thenByDescending { it.id }
 
+    /** Latest active snapshot at or before [at], using the same deterministic order as [calculate]. */
+    fun latestSnapshot(snapshots: List<BalanceSnapshot>, at: Instant): BalanceSnapshot? =
+        snapshots
+            .filter { it.deletedAt == null && !it.occurredAt.isAfter(at) }
+            .sortedWith(SNAPSHOT_ORDER)
+            .firstOrNull()
+
     fun calculate(
         account: FinancialAccount,
         snapshots: List<BalanceSnapshot>,
@@ -23,10 +30,7 @@ object BalanceCalculator {
         at: Instant
     ): Money {
         validateCurrency(account.currencyCode, snapshots, transactions)
-        val snapshot = snapshots
-            .filter { it.deletedAt == null && !it.occurredAt.isAfter(at) }
-            .sortedWith(SNAPSHOT_ORDER)
-            .firstOrNull()
+        val snapshot = latestSnapshot(snapshots, at)
 
         var balance = snapshot?.amount ?: Money.zero(account.currencyCode)
         for (transaction in transactions.sortedWith(compareBy<Transaction> { it.occurredAt }.thenBy { it.recordedAt }.thenBy { it.id })) {

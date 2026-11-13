@@ -47,7 +47,9 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
 
     private fun name(value: String): String {
         val result = value.trim()
-        require(result.isNotEmpty() && result.length <= 60 && result.none(Char::isISOControl)) { "名称须为 1 至 60 个字符，且不能包含控制字符" }
+        require(result.isNotEmpty() && result.length <= 60 && result.none(Char::isISOControl)) {
+            AppLocale.text(app, R.string.error_name_invalid)
+        }
         return result
     }
     fun create(value: String) = action {
@@ -61,21 +63,21 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
     fun rename(id: String, value: String) = action { dao.renameProfile(id, name(value)) }
     fun select(id: String) = action {
         DataSafetyCoordinator.locked {
-            require(dao.profile(id).first() != null) { "卡包不存在" }
+            require(dao.profile(id).first() != null) { AppLocale.text(app, R.string.error_profile_missing) }
             app.settings.edit { it[CURRENT_PROFILE] = id }
         }
         selection.first { it.current?.id == id }
     }
     fun delete(id: String) = action {
         val profiles = dao.profiles().first()
-        require(profiles.size > 1) { "至少保留一个卡包" }
-        require(profiles.any { it.id == id }) { "卡包不存在" }
+        require(profiles.size > 1) { AppLocale.text(app, R.string.error_at_least_one_profile) }
+        require(profiles.any { it.id == id }) { AppLocale.text(app, R.string.error_profile_missing) }
         val remaining = profiles.filterNot { it.id == id }
         DataSafetyCoordinator.locked {
             if (app.settings.data.first()[CURRENT_PROFILE] == id) {
                 app.settings.edit { it[CURRENT_PROFILE] = remaining.first().id }
             }
-            deleteProfileData(db, id, AppStorage.secrets(app))
+            deleteProfileData(app, db, id, AppStorage.secrets(app))
         }
         selection.first { state -> state.profiles.none { it.id == id } && state.current != null }
     }
@@ -85,7 +87,7 @@ class ProfileController(private val app: Application) : AndroidViewModel(app) {
         busyState.value = true
         viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { errorState.value = e.message ?: "操作失败" }
+            catch (e: Exception) { errorState.value = e.message ?: AppLocale.text(app, R.string.error_generic) }
             finally { busyState.value = false }
         }
     }
@@ -100,6 +102,7 @@ class ProfileViewModelFactory(private val app: Application, private val profileI
             WalletViewModel::class.java -> WalletViewModel(app, profileId, isRemote)
             AccountViewModel::class.java -> AccountViewModel(app, profileId, savedState)
             LedgerViewModel::class.java -> LedgerViewModel(app, profileId, savedState)
+            BalanceManagementViewModel::class.java -> BalanceManagementViewModel(app, profileId, savedState)
             else -> error("Unknown ViewModel: $modelClass")
         } as T
     }

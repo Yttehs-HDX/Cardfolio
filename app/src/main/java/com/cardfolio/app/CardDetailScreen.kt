@@ -8,15 +8,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,9 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -41,36 +43,55 @@ fun CardDetailScreen(
     sharedFace: Modifier = Modifier,
     onBack: () -> Unit,
     onBind: () -> Unit,
+    onManageBalance: () -> Unit = {},
     onEdit: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    primaryCurrency: String,
+    history: CardHistoryUiState = CardHistoryUiState.Idle,
+    historyHidden: Boolean = false,
+    onHistoryVisible: (String) -> Unit = {},
+    onHistoryRange: (HistoryRange) -> Unit = {},
+    onHistoryRetry: () -> Unit = {},
 ) {
     var flipped by remember(card?.entry?.id) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(flipped, card?.entry?.id, history, historyHidden) {
+        val entryId = card?.entry?.id ?: return@LaunchedEffect
+        if (flipped && !historyHidden && (history is CardHistoryUiState.Idle || history.entryId != entryId)) {
+            onHistoryVisible(entryId)
+        }
+    }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("卡片详情") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回卡包") }
+        TopAppBar(title = { Text(stringResource(R.string.detail_title)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.detail_back)) }
         }, actions = {
             if (card != null) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, "更多操作")
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.topbar_more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("编辑") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                             modifier = Modifier.testTag("detail-menu-edit"),
                             onClick = { menuOpen = false; onEdit() },
                         )
                         DropdownMenuItem(
-                            text = { Text("绑定账户") },
+                            text = { Text(stringResource(R.string.detail_bind_account)) },
                             leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
                             modifier = Modifier.testTag("detail-menu-bind"),
                             onClick = { menuOpen = false; onBind() },
                         )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.detail_manage_balance)) },
+                            leadingIcon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                            modifier = Modifier.testTag("detail-menu-balance"),
+                            onClick = { menuOpen = false; onManageBalance() },
+                        )
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         DropdownMenuItem(
-                            text = { Text("从卡包移除") },
+                            text = { Text(stringResource(R.string.detail_remove_from_profile)) },
                             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                             modifier = Modifier.testTag("detail-menu-remove"),
                             colors = MenuDefaults.itemColors(
@@ -86,7 +107,7 @@ fun CardDetailScreen(
     }) { padding ->
         if (card == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("卡片暂不可用或已从卡包移除。")
+                Text(stringResource(R.string.detail_unavailable))
             }
         } else {
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
@@ -97,16 +118,24 @@ fun CardDetailScreen(
                     CardFaceView(
                         card,
                         sharedFace.fillMaxWidth().testTag("detail-card-face")
-                            .clickable(onClickLabel = "翻转卡片") { flipped = !flipped },
+                            .clickable(onClickLabel = stringResource(R.string.detail_flip)) { flipped = !flipped },
                         balance = balance,
                         highResolution = true,
                         flipped = flipped,
                         onFlipChange = { flipped = it },
+                        history = history,
+                        historyHidden = historyHidden,
+                        preferredCurrency = card.displayCurrency ?: primaryCurrency,
+                        onHistoryRange = onHistoryRange,
+                        onHistoryRetry = onHistoryRetry,
                     )
                     Spacer(Modifier.height(6.dp))
-                    CardIdentity(card.entry)
-                    Spacer(Modifier.height(2.dp))
-                    CardInfoSection(card.entry)
+                    CardInfoSection(
+                        entry = card.entry,
+                        supportedCurrencies = card.supportedCurrencies,
+                        balance = balance,
+                        effectiveCurrency = card.displayCurrency ?: primaryCurrency,
+                    )
                 }
             }
         }
@@ -114,71 +143,12 @@ fun CardDetailScreen(
 }
 
 @Composable
-private fun CardIdentity(entry: WalletEntry) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Badge,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("基本信息", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "名称、描述与分类",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            HorizontalDivider(
-                Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            )
-            Column(
-                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    entry.name.ifBlank { "未命名卡片" },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    entry.description.ifBlank { "暂无描述" },
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    entry.category.ifBlank { "未分类" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardInfoSection(entry: WalletEntry) {
+private fun CardInfoSection(
+    entry: WalletEntry,
+    supportedCurrencies: Set<String>,
+    balance: CardBalance?,
+    effectiveCurrency: String,
+) {
     val networks = networkTokens(entry.network)
     val network = entry.network?.trim()?.takeIf { it.isNotEmpty() }
     val showsNetwork = entry.cardKind.acceptsNetwork
@@ -212,9 +182,9 @@ private fun CardInfoSection(entry: WalletEntry) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("卡片信息", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.detail_info_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "类型、卡组织与等级",
+                        stringResource(R.string.detail_info_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -224,19 +194,111 @@ private fun CardInfoSection(entry: WalletEntry) {
                 Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
             )
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SpecRow("卡片类型", entry.cardKind.label)
-                if (showsNetwork) SpecRow("卡组织", network ?: "未填写", muted = network == null)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(
+                    entry.name.ifBlank { stringResource(R.string.state_unnamed_card) },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    entry.description.ifBlank { stringResource(R.string.detail_no_description) },
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(
+                    Modifier.padding(top = 14.dp, bottom = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                )
+                val visibleBalance = balance?.takeIf {
+                    !it.loading && (it.perCurrency.isNotEmpty() || it.amount != null)
+                }
+                if (visibleBalance != null) {
+                    val rows = visibleBalance.perCurrency.ifEmpty { visibleBalance.subtotals }
+                    Text(
+                        stringResource(R.string.detail_currency_balances),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    if (rows.isEmpty()) {
+                        Text(
+                            stringResource(R.string.detail_no_currency_balances),
+                            Modifier.padding(vertical = 10.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    rows.forEach { amount ->
+                        SpecRow("${amount.currencyCode} · ${currencyName(amount.currencyCode)}") {
+                            Text(
+                                amount.format(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                    if (visibleBalance.amount != null &&
+                        !visibleBalance.missingRate &&
+                        (rows.size > 1 || visibleBalance.converted || rows.firstOrNull()?.currencyCode != effectiveCurrency)
+                    ) {
+                        HorizontalDivider(
+                            Modifier.padding(vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        )
+                        SpecRow(stringResource(R.string.detail_converted_currency)) {
+                            Text(
+                                visibleBalance.amount.format(),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                    val noteText = visibleBalance.note.composedText().takeIf { it.isNotBlank() }
+                    if (noteText != null) {
+                        Text(
+                            noteText,
+                            Modifier.padding(top = 2.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider(
+                        Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    )
+                }
+                val provider = entry.provider.trim()
+                val category = entry.category.trim()
+                SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_unset) }, muted = category.isBlank())
+                SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_not_filled) }, muted = provider.isBlank())
+                if (CardRole.PAYMENT in entry.cardKind.roles) {
+                    SpecRow(
+                        stringResource(R.string.detail_spend_currencies),
+                        if (supportedCurrencies.isEmpty()) stringResource(R.string.state_not_filled)
+                        else supportedCurrencies.sorted().joinToString(" · "),
+                        muted = supportedCurrencies.isEmpty(),
+                    )
+                }
+                SpecRow(stringResource(R.string.detail_card_type), entry.cardKind.displayLabel())
+                if (showsNetwork) SpecRow(stringResource(R.string.detail_network), network?.let { cardNetworkLabel(it) } ?: stringResource(R.string.state_not_filled), muted = network == null)
                 if (showsTier) {
                     if (assignedTiers.isEmpty()) {
-                        SpecRow("卡片等级", "未设置", muted = true)
+                        SpecRow(stringResource(R.string.detail_tier), stringResource(R.string.state_unset), muted = true)
+                    } else if (assignedTiers.size == 1) {
+                        // The network is already listed above; repeat it only when tiers need disambiguating.
+                        val (tierNetwork, tier) = assignedTiers.single()
+                        SpecRow(stringResource(R.string.detail_tier)) { CardTierValue(tierNetwork, tier) }
                     } else {
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                "卡片等级",
+                                stringResource(R.string.detail_tier),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -248,18 +310,12 @@ private fun CardInfoSection(entry: WalletEntry) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            name,
+                                            cardNetworkLabel(name),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        if (isPremiumCardTier(tier, listOf(name))) PremiumTierBadge(tier)
-                                        else Text(
-                                            tier,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        CardTierValue(name, tier)
                                     }
                                 }
                             }
@@ -294,6 +350,21 @@ private fun SpecRow(label: String, content: @Composable () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Box(Modifier.weight(1.3f), contentAlignment = Alignment.CenterEnd) { content() }
+    }
+}
+
+/** Tier chip styling shared by single- and multi-network rows. */
+@Composable
+private fun CardTierValue(network: String, tier: String) {
+    if (isPremiumCardTier(tier, listOf(network))) {
+        PremiumTierBadge(cardTierLabel(network, tier))
+    } else {
+        Text(
+            cardTierLabel(network, tier),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

@@ -3,8 +3,13 @@ package com.cardfolio.app
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
+import com.cardfolio.app.finance.BindingConflict
+import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.defaultCurrencyCode
 import com.cardfolio.app.fx.FxRateRepository
 import com.cardfolio.app.fx.FxRates
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
@@ -16,24 +21,38 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
-data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: String? = null, val syncedAt: Long? = null, val note: String? = null, val unavailable: String? = null, val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false)
+data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: List<TextRef> = emptyList(), val syncedAt: Long? = null, val note: List<TextRef> = emptyList(), val unavailable: List<TextRef> = emptyList(), val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false, val missingRate: Boolean = false, val perCurrency: List<Money> = emptyList())
 sealed interface WalletBalanceState {
     data object Loading : WalletBalanceState
     data class Ready(val cards: Map<String, CardBalance>) : WalletBalanceState
     data object Error : WalletBalanceState
 }
+/** A pending save that must be confirmed because newly selected accounts are already bound. */
+data class PendingBindingConfirmation(
+    val entryId: String,
+    val accountIds: Set<String>,
+    val displayCurrency: String?,
+    val connectionId: String?,
+    val conflicts: List<BindingConflict>,
+)
 class WalletViewModel(private val app: Application, val profileId: String, val isRemote: Boolean = false,
     database: WalletDatabase? = null, settingsStore: DataStore<Preferences>? = null, remoteContext: Context? = null,
     fxRepository: FxRateRepository? = null) : AndroidViewModel(app) {
     private val db = database ?: AppStorage.openDatabase(app)
     private val settings = settingsStore ?: app.settings
     private val fxRates = fxRepository ?: FxRateRepository(settings)
+    val primaryCurrency: StateFlow<String?> = settings.data
+        .map { it[PRIMARY_CURRENCY] }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val fxRatesState: StateFlow<FxRates?> = fxRates.rates
     private val repo = WalletRepository(app, db.walletDao(), profileId)
     private val financeAccounts = RoomFinancialAccountRepository(db, db.financeDao())
     private val financeEvents = RoomBalanceEventRepository(db, db.financeDao())
@@ -49,9 +68,49 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun bind(entryId: String, accountId: String?) = launch {
         if (accountId == null) bindings.unbind(profileId, entryId) else bindings.bind(profileId, entryId, accountId)
     }
-    fun setBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?) = launch {
-        bindings.setBindings(profileId, entryId, accountIds, displayCurrency)
+    fun setPrimaryCurrency(code: String) = launch {
+        val value = code.trim().uppercase(java.util.Locale.ROOT)
+        Money.zero(value)
+        DataSafetyCoordinator.locked { settings.edit { it[PRIMARY_CURRENCY] = value } }
     }
+    private val _bindingConflict = MutableStateFlow<PendingBindingConfirmation?>(null)
+    val bindingConflict = _bindingConflict.asStateFlow()
+    fun setBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?) =
+        submitBindings(entryId, accountIds, displayCurrency, emptySet())
+    private fun submitBindings(
+        entryId: String,
+        accountIds: Set<String>,
+        displayCurrency: String?,
+        confirmedConflicts: Set<AccountIdentity>,
+    ) {
+        _bindingConflict.value = null
+        activeOperations++
+        viewModelScope.launch {
+            try {
+                bindings.setBindings(profileId, entryId, accountIds, displayCurrency, confirmedConflicts)
+            } catch (e: DuplicateBindingException) {
+                _bindingConflict.value = PendingBindingConfirmation(entryId, accountIds, displayCurrency, null, e.conflicts)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("WalletViewModel", "binding failed", e)
+                _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_generic)
+            } finally {
+                activeOperations--
+            }
+        }
+    }
+    fun confirmBindingConflict() {
+        val pending = _bindingConflict.value ?: return
+        _bindingConflict.value = null
+        val confirmed = pending.conflicts.map { it.identity }.toSet()
+        if (pending.connectionId == null) {
+            submitBindings(pending.entryId, pending.accountIds, pending.displayCurrency, confirmed)
+        } else {
+            submitRemoteBindings(pending.entryId, pending.accountIds, pending.displayCurrency, pending.connectionId, confirmed)
+        }
+    }
+    fun cancelBindingConflict() { _bindingConflict.value = null }
     val bindingCounts: StateFlow<Map<String, Int>?> = (if (isRemote) {
         db.remoteDao().observeBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
     } else {
@@ -88,26 +147,125 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteAccounts = remoteConnection.flatMapLatest { c -> if (c == null) flowOf(emptyList()) else db.remoteDao().observeAccounts(c.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val historyController = CardHistoryController(
+        scope = viewModelScope,
+        loader = { request ->
+            remoteRepo.history(
+                profileId = profileId,
+                entryId = request.entryId,
+                connectionId = request.connectionId,
+                accountIds = request.accountIds,
+                startDate = request.startDate,
+                endDate = request.endDate,
+            )
+        },
+    )
+    val cardHistory: StateFlow<CardHistoryUiState> = historyController.state
+    private var historyRange = HistoryRange.YEAR
+    private var historyLookup: Job? = null
+    private data class HistoryContext(
+        val connectionId: String?,
+        val authMode: String?,
+        val bindings: Map<String, List<String>>,
+    )
+
+    /**
+     * Resolves the card's current remote context, then starts (or reuses) one history request.
+     * Unsupported account kinds are rejected here so the UI never asks upstream for a curve it
+     * cannot represent honestly.
+     */
+    fun requestCardHistory(entryId: String) {
+        val current = historyController.state.value
+        if (current is CardHistoryUiState.Loading && current.entryId == entryId) return
+        if (!isRemote) {
+            historyLookup?.cancel()
+            historyController.unsupported(entryId, HistorySupport.MANUAL, TextRef.Resource(historySupportMessageRes(HistorySupport.MANUAL)))
+            return
+        }
+        historyLookup?.cancel()
+        historyLookup = viewModelScope.launch {
+            try {
+                val connection = remoteConnection.firstOrNull()
+                if (connection == null) {
+                    historyController.unsupported(entryId, HistorySupport.NO_CONNECTION, TextRef.Resource(historySupportMessageRes(HistorySupport.NO_CONNECTION)))
+                    return@launch
+                }
+                val ids = db.remoteDao().bindingsForEntry(profileId, entryId)
+                    .map { it.accountId }.distinct().sorted()
+                val accounts = if (ids.isEmpty()) emptyMap() else db.remoteDao().accounts(connection.id)
+                    .filter { it.accountId in ids }
+                    .associate { it.accountId to HistoryAccount(it.accountId, it.currency, it.type) }
+                val support = historySupport(isRemote = true, connectionAuthMode = connection.authMode, boundAccountIds = ids.toSet(), accounts = accounts)
+                if (support != HistorySupport.SUPPORTED) {
+                    historyController.unsupported(entryId, support, TextRef.Resource(historySupportMessageRes(support)))
+                    return@launch
+                }
+                historyController.show(HistoryRequest.create(entryId, connection.id, ids, historyRange))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                historyController.unsupported(
+                    entryId,
+                    HistorySupport.MISSING_ACCOUNT,
+                    TextRef.Resource(R.string.error_history_unavailable),
+                )
+            }
+        }
+    }
+
+    fun setCardHistoryRange(range: HistoryRange) {
+        historyRange = range
+        historyController.changeRange(range)
+    }
+
+    fun retryCardHistory() = historyController.retry()
     fun remoteBinding(entryId: String) = db.remoteDao().observeBinding(profileId, entryId)
     fun remoteBindingIds(entryId: String) = db.remoteDao().observeBindingsForEntry(profileId, entryId).map { rows -> rows.map { it.accountId }.toSet() }
     fun bindRemote(entryId: String, accountId: String?, expectedConnectionId: String? = null) = launch { remoteRepo.bind(profileId, entryId, accountId, expectedConnectionId) }
-    fun setRemoteBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?, expectedConnectionId: String?) = launch {
-        remoteRepo.setBindings(profileId, entryId, accountIds, displayCurrency, expectedConnectionId)
+    fun setRemoteBindings(entryId: String, accountIds: Set<String>, displayCurrency: String?, expectedConnectionId: String?) =
+        submitRemoteBindings(entryId, accountIds, displayCurrency, expectedConnectionId, emptySet())
+    private fun submitRemoteBindings(
+        entryId: String,
+        accountIds: Set<String>,
+        displayCurrency: String?,
+        expectedConnectionId: String?,
+        confirmedConflicts: Set<AccountIdentity>,
+    ) {
+        _bindingConflict.value = null
+        activeOperations++
+        viewModelScope.launch {
+            try {
+                remoteRepo.setBindings(profileId, entryId, accountIds, displayCurrency, expectedConnectionId, confirmedConflicts)
+            } catch (e: DuplicateBindingException) {
+                val connectionId = e.conflicts.firstOrNull()?.identity?.connectionId
+                _bindingConflict.value = PendingBindingConfirmation(entryId, accountIds, displayCurrency, connectionId, e.conflicts)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("WalletViewModel", "remote binding failed", e)
+                _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_generic)
+            } finally {
+                activeOperations--
+            }
+        }
     }
     private val balanceProvider: com.cardfolio.app.finance.BalanceProvider =
         if (isRemote) com.cardfolio.app.wealthfolio.WealthfolioBalanceProvider(db.remoteDao()) { remoteRepo.refresh(it) }
         else com.cardfolio.app.finance.ManualBalanceProvider(financeAccounts, financeEvents)
-    private data class BindingRef(val entryId: String, val accountId: String)
+    private data class BindingRef(val entryId: String, val connectionId: String?, val accountId: String)
     private val bindingRefs: Flow<List<BindingRef>> =
-        if (isRemote) db.remoteDao().observeBindings(profileId).map { rows -> rows.map { BindingRef(it.entryId, it.accountId) } }
-        else db.financeDao().observeProfileBindings(profileId).map { rows -> rows.map { BindingRef(it.entryId, it.accountId) } }
+        if (isRemote) db.remoteDao().observeBindings(profileId).map { rows ->
+            rows.map { BindingRef(it.entryId, it.connectionId, it.accountId) }
+        } else db.financeDao().observeProfileBindings(profileId).map { rows ->
+            rows.map { BindingRef(it.entryId, null, it.accountId) }
+        }
     private val _remoteRefreshing = MutableStateFlow(false)
     val remoteRefreshing = _remoteRefreshing.asStateFlow()
     fun refreshRemote() {
         if (!isRemote || !_remoteRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                balanceProvider.refresh(profileId).exceptionOrNull()?.let { _error.value = it.message ?: "刷新失败" }
+                balanceProvider.refresh(profileId).exceptionOrNull()?.let { _error.value = it.message ?: AppLocale.text(getApplication(), R.string.error_refresh_failed) }
             } catch (e: CancellationException) {
                 throw e
             } finally {
@@ -128,10 +286,10 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {
         combine(balanceProvider.observe(profileId), bindingRefs) { balances, links ->
             links.groupBy { it.entryId }.mapValues { (_, rows) ->
-                rows.sortedBy { it.accountId }.map { link ->
+                rows.sortedWith(compareBy({ it.accountId }, { it.connectionId.orEmpty() })).map { link ->
                     val account = balances[link.accountId]
-                    val missingName = if (isRemote) "远程账户不存在" else "账户"
-                    val missingUnavailable = if (isRemote) "远程账户不存在" else "账户不存在"
+                    val missingName = if (isRemote) AppLocale.text(getApplication(), R.string.wallet_remote_account_missing) else AppLocale.text(getApplication(), R.string.wallet_account_fallback)
+                    val missingUnavailable = if (isRemote) TextRef.Resource(R.string.wallet_remote_account_missing) else TextRef.Resource(R.string.wallet_account_missing)
                     CardBalancePart(
                         accountId = link.accountId,
                         accountName = account?.accountName ?: missingName,
@@ -142,18 +300,32 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
                         unavailable = account?.unavailable ?: if (account == null) missingUnavailable else null,
                         syncedAt = account?.syncedAt,
                         dataTime = account?.dataTime,
+                        identity = AccountIdentity(
+                            source = if (isRemote) AccountSource.REMOTE else AccountSource.MANUAL,
+                            profileId = profileId,
+                            connectionId = link.connectionId,
+                            accountId = link.accountId,
+                        ),
                     )
                 }
             }
         }
     }
-    val balanceState = combine(rawBalances, repo.cards, fxRates.rates) { raw, cards, rates ->
-        val currencyByEntry = cards.associate { it.entry.id to it.displayCurrency }
+    val balanceState = combine(rawBalances, repo.cards, primaryCurrency, fxRatesState) { raw, cards, primary, rates ->
+        val fallback = primary ?: defaultCurrencyCode()
+        val currencyByEntry = cards.associate { it.entry.id to (it.displayCurrency ?: fallback) }
         WalletBalanceState.Ready(raw.mapNotNull { (entryId, parts) ->
             aggregateCardBalance(parts, currencyByEntry[entryId], rates)?.let { entryId to it }
         }.toMap()) as WalletBalanceState
     }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WalletBalanceState.Loading)
+    /** Top-bar total computed from raw accounts, so duplicate card bindings never double-count. */
+    val totalBalance = combine(rawBalances, repo.cards, primaryCurrency, fxRatesState, hideBalances) { raw, cards, primary, rates, hidden ->
+        totalAccountBalance(cards, raw, hidden, primary ?: defaultCurrencyCode(), rates)
+    }.catch {
+        emit(if (hideBalances.value) TextRef.Resource(R.string.state_balance_hidden) else TextRef.Resource(R.string.state_balance_unavailable))
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TextRef.Resource(R.string.state_balance_hidden))
     fun retryBalances() { balanceReloads.update { it + 1 } }
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
@@ -165,21 +337,60 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     data class SaveResult(val sessionId: String, val success: Boolean)
     private var activeOperations = 0
     fun canSwitchProfile(): Boolean = activeOperations == 0 && saveJob?.isActive != true
+    private val fxNeeded = MutableStateFlow(false)
     init {
         if (isRemote) autoRefreshOnOpen()
+        if (isRemote) {
+            viewModelScope.launch {
+                var previous: HistoryContext? = null
+                combine(
+                    remoteConnection.map { it?.id to it?.authMode },
+                    db.remoteDao().observeBindings(profileId),
+                ) { connection, rows ->
+                    HistoryContext(
+                        connectionId = connection.first,
+                        authMode = connection.second,
+                        bindings = rows.groupBy({ it.entryId }, { it.accountId }).mapValues { it.value.sorted() },
+                    )
+                }.catch { }.collect { context ->
+                    // A late history response must not survive a connection or binding change.
+                    if (previous != null && previous != context) {
+                        historyLookup?.cancel()
+                        historyController.reset()
+                    }
+                    previous = context
+                }
+            }
+        }
         viewModelScope.launch {
-            combine(rawBalances, repo.cards) { raw, cards ->
-                cards.any { card ->
-                    val target = card.displayCurrency
-                    target != null && raw[card.entry.id].orEmpty().any { part ->
+            combine(rawBalances, repo.cards, primaryCurrency) { raw, cards, primary ->
+                val primaryTarget = primary ?: defaultCurrencyCode()
+                val needsPrimary = raw.values.flatten().any { part ->
+                    part.amount?.currencyCode?.let { it != primaryTarget } == true
+                }
+                val needsCardTarget = cards.any { card ->
+                    val target = card.displayCurrency ?: primaryTarget
+                    raw[card.entry.id].orEmpty().any { part ->
                         part.amount?.currencyCode?.let { it != target } == true
                     }
                 }
+                needsPrimary || needsCardTarget
             }.distinctUntilChanged()
                 // balanceState owns the user-visible error; this auxiliary FX collector must
                 // not crash the process when an account or profile disappears mid-emission.
                 .catch { }
-                .collect { needed -> if (needed) fxRates.refreshIfNeeded() }
+                .collect { needed ->
+                    fxNeeded.value = needed
+                    if (needed) fxRates.refreshIfNeeded()
+                }
+        }
+        // Frankfurter/ECB is free; refresh every six hours while FX conversion is in use so a
+        // long-lived session does not keep yesterday's reference rates forever.
+        viewModelScope.launch {
+            while (isActive) {
+                delay(FX_REFRESH_CHECK_MILLIS)
+                if (fxNeeded.value) fxRates.refreshIfNeeded(force = true)
+            }
         }
     }
     private fun launch(block: suspend () -> Unit) {
@@ -189,7 +400,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 android.util.Log.e("WalletViewModel", "operation failed", e)
-                _error.value = e.message ?: "操作失败"
+                _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_generic)
             }
             finally { activeOperations-- }
         }
@@ -198,7 +409,7 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         fun setLayout(layout: String) = launch { repo.layout(layout) }
     fun rename(name: String) = launch {
         val value = name.trim()
-        require(value.isNotEmpty() && value.length <= 60 && value.none(Char::isISOControl)) { "名称须为 1 至 60 个字符，且不能包含控制字符" }
+        require(value.isNotEmpty() && value.length <= 60 && value.none(Char::isISOControl)) { AppLocale.text(getApplication(), R.string.error_name_invalid) }
         repo.rename(value)
     }
     fun delete(id: String) = launch { repo.delete(id) }
@@ -207,13 +418,13 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         viewModelScope.launch {
             try { repo.reorder(ids); done(true) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { _error.value = e.message ?: "排序失败"; done(false) }
+            catch (e: Exception) { _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_sort_failed); done(false) }
             finally { activeOperations-- }
         }
     }
-    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, networkTiers: Map<String, String>, clearImage: Boolean, done: (Boolean) -> Unit) {
+    fun save(sessionId: String, existing: DisplayCard?, name: String, description: String, provider: String, category: String, image: Uri?, fit: String, ratio: Float, corner: Int, zoom: Float, offsetX: Float, offsetY: Float, overlay: CardOverlaySettings, cardKind: CardKind?, network: String?, networkTiers: Map<String, String>, supportedCurrencies: Set<String>, displayCurrency: String?, clearImage: Boolean, done: (Boolean) -> Unit) {
         if (saveJob?.isActive == true) {
-            _error.value = "上一项保存仍在进行，请稍后重试"
+            _error.value = AppLocale.text(getApplication(), R.string.error_save_in_progress)
             done(false)
             return
         }
@@ -221,10 +432,10 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         saveJob = viewModelScope.launch {
             var success = false
             try {
-                repo.save(existing, name, description, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, networkTiers, clearImage)
+                repo.save(existing, name, description, provider, category, image, fit, ratio, corner, zoom, offsetX, offsetY, overlay, cardKind, network, networkTiers, supportedCurrencies, displayCurrency, clearImage)
                 success = true
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = e.message ?: "操作失败" }
+            catch (e: Exception) { _error.value = e.message ?: AppLocale.text(getApplication(), R.string.error_generic) }
             finally {
                 if (_savingSession.value == sessionId) _savingSession.value = null
                 _lastSaveResult.value = SaveResult(sessionId, success)
@@ -233,6 +444,9 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         }
     }
     override fun onCleared() { db.close() }
+    private companion object {
+        const val FX_REFRESH_CHECK_MILLIS = 6L * 60 * 60 * 1000
+    }
 }
 
 internal fun moveCard(ids: List<String>, id: String, delta: Int): List<String> {

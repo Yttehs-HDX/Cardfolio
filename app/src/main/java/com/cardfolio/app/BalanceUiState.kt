@@ -8,8 +8,17 @@ sealed interface BalanceUiState {
     data object Error : BalanceUiState
 }
 
-fun balanceUiState(entryId: String, showBalance: Boolean, hideBalances: Boolean, state: WalletBalanceState): BalanceUiState {
+fun balanceUiState(
+    entryId: String,
+    showBalance: Boolean,
+    hideBalances: Boolean,
+    state: WalletBalanceState,
+    bound: Boolean? = null,
+): BalanceUiState {
     if (hideBalances || !showBalance) return BalanceUiState.Hidden
+    // A card without bindings has no balance source. Manual and Wealthfolio profiles behave
+    // identically: it stays unbound instead of inheriting a profile-wide loading/error state.
+    if (bound == false) return BalanceUiState.Unbound
     return when (state) {
         WalletBalanceState.Loading -> BalanceUiState.Loading
         WalletBalanceState.Error -> BalanceUiState.Error

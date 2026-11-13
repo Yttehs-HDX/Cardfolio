@@ -45,13 +45,13 @@ class CardAccessibilityTest {
             Box(Modifier.size(100.dp).testTag("card").cardAccessibility(card, "个人", null, false, {}))
         }
         compose.onNodeWithTag("card")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未分类，卡包 个人，关联账户数量暂不可用")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("测试，未设置类型，卡包 个人，关联账户数量暂不可用")))
     }
     @Test fun tappingDetailCardFlipsBetweenSides() {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
             MaterialTheme {
-                CardDetailScreen(card, null, onBack = {}, onBind = {}, onEdit = {}, onRemove = {})
+                CardDetailScreen(card, null, onBack = {}, onBind = {}, onEdit = {}, onRemove = {}, primaryCurrency = "CNY")
             }
         }
         compose.onNodeWithTag("detail-card-face").performClick()

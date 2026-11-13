@@ -13,7 +13,7 @@ class CardEditorBackTest {
 
     @Test fun dirtyDraftRequiresConfirmationBeforeClosing() {
         var closed = false
-        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
+        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
         compose.onNodeWithText("名称").performTextInput("未保存的草稿")
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("放弃未保存的更改？").assertIsDisplayed()
@@ -26,7 +26,7 @@ class CardEditorBackTest {
 
     @Test fun unchangedDraftClosesWithoutPrompt() {
         var closed = false
-        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
+        compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
         compose.onNodeWithContentDescription("返回").performClick()
         compose.runOnIdle { assertTrue(closed) }
     }

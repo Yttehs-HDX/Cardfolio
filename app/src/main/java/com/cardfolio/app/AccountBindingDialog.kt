@@ -22,9 +22,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
+
+@Composable
+fun BindingConflictDialog(vm: WalletViewModel) {
+    val pending by vm.bindingConflict.collectAsStateWithLifecycle()
+    val value = pending ?: return
+    AlertDialog(
+        onDismissRequest = vm::cancelBindingConflict,
+        title = { Text(stringResource(R.string.account_conflict_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.binding_conflict_body))
+                value.conflicts.forEach { conflict ->
+                    Text(
+                        stringResource(
+                            R.string.binding_conflict_card,
+                            conflict.accountName.ifBlank { conflict.identity.accountId },
+                            conflict.cardNames.joinToString(stringResource(R.string.list_separator)).ifBlank { stringResource(R.string.account_conflict_other_cards) },
+                        ),
+                        Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::confirmBindingConflict) { Text(stringResource(R.string.binding_still_bind)) } },
+        dismissButton = { TextButton(onClick = vm::cancelBindingConflict) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
 
 @Composable
 fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, dismiss: () -> Unit) {
@@ -42,13 +71,12 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
     val currencies = (checked.mapNotNull { byId[it]?.currencyCode } + COMMON_CURRENCIES + listOfNotNull(currency))
         .distinct()
         .sorted()
-    val mixed = checked.mapNotNull { byId[it]?.currencyCode }.distinct().size > 1
 
-    AlertDialog(onDismissRequest = dismiss, title = { Text("绑定账户") }, text = {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(if (showBalance) "关闭卡面余额" else "显示卡面余额") }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索账户名称") }, singleLine = true)
-            TextButton(onClick = { vm.setBindings(entryId, emptySet(), currency); dismiss() }) { Text("不绑定") }
+            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(stringResource(if (showBalance) R.string.binding_hide_balance else R.string.binding_show_balance)) }
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.binding_search)) }, singleLine = true)
+            TextButton(onClick = { vm.setBindings(entryId, emptySet(), currency); dismiss() }) { Text(stringResource(R.string.binding_unbind)) }
             filtered.forEach { account ->
                 val isChecked = account.id in checked
                 val enabled = !account.archived || isChecked
@@ -63,32 +91,31 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
                     Checkbox(checked = isChecked, onCheckedChange = null, enabled = enabled)
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(account.name + " · " + account.currencyCode)
-                        if (account.archived) Text("已归档", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                        if (account.archived) Text(stringResource(R.string.state_archived), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                     }
                 }
             }
             missing.forEach { id ->
                 Row(Modifier.fillMaxWidth().clickable { selected = checked - id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = true, onCheckedChange = null)
-                    Text("账户不可用 · $id", Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.binding_account_unavailable, id), Modifier.padding(start = 8.dp))
                 }
             }
-            if (accounts.isEmpty()) Text("没有可绑定的账户，请先创建账户。")
+            if (accounts.isEmpty()) Text(stringResource(R.string.binding_no_accounts))
             if (checked.isNotEmpty()) {
-                TextButton(onClick = { choosingCurrency = true }) { Text("合计币种：" + (currency ?: "自动")) }
-                if (mixed && currency == null) Text("不同币种需要选择合计币种后才能相加。")
-                Text("汇率来自 Frankfurter/ECB，仅供参考。", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.binding_display_currency, currency ?: stringResource(R.string.binding_follow_primary))) }
+                Text(stringResource(R.string.binding_fx_hint), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
         }
-    }, confirmButton = { TextButton(enabled = initial != null, onClick = { vm.setBindings(entryId, checked, currency); dismiss() }) { Text("完成") } }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+    }, confirmButton = { TextButton(enabled = initial != null, onClick = { vm.setBindings(entryId, checked, currency); dismiss() }) { Text(stringResource(R.string.action_done)) } }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.action_cancel)) } })
     if (choosingCurrency) {
-        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text("合计币种") }, text = {
+        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(R.string.binding_choose_currency)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text("自动（同币种直接相加）") }
+                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text(stringResource(R.string.binding_follow_primary)) }
                 currencies.forEach { code ->
                     TextButton(onClick = { currency = code; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text("关闭") } })
+        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(R.string.action_close)) } })
     }
 }

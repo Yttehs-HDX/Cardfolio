@@ -15,5 +15,9 @@ class BalanceUiStateTest {
         assertEquals(BalanceUiState.Loading, balanceUiState("bound", true, false, WalletBalanceState.Loading))
         assertEquals(BalanceUiState.Error, balanceUiState("bound", true, false, WalletBalanceState.Error))
         assertEquals(BalanceUiState.Error, balanceUiState("bound", true, false, WalletBalanceState.Ready(mapOf("bound" to balance.copy(amount = null)))))
+        // Unbound cards never inherit a profile-wide loading/error state.
+        assertEquals(BalanceUiState.Unbound, balanceUiState("unbound", true, false, WalletBalanceState.Loading, bound = false))
+        assertEquals(BalanceUiState.Unbound, balanceUiState("unbound", true, false, WalletBalanceState.Error, bound = false))
+        assertEquals(BalanceUiState.Loading, balanceUiState("bound", true, false, WalletBalanceState.Loading, bound = true))
     }
 }

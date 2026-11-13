@@ -1,21 +1,15 @@
 package com.cardfolio.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+
 /** Amount text used by the card face, keeping loading and unsupported states explicit. */
+@Composable
 internal fun CardBalance.amountDisplay(): String = when {
-    loading -> "加载余额…"
+    loading -> stringResource(R.string.state_loading)
     amount != null -> amount!!.format()
     subtotals.isNotEmpty() -> subtotals.joinToString(" · ") { it.format() }
-    else -> unavailable ?: note ?: when {
-        label?.startsWith("资产市值") == true -> "暂不支持"
-        label?.startsWith("当前欠款") == true -> "暂不支持"
-        else -> "余额不可用"
-    }
+    unavailable.isNotEmpty() -> unavailable.composedText()
+    note.isNotEmpty() -> note.composedText()
+    else -> stringResource(R.string.state_balance_unavailable)
 }
-
-/** Small caption under the amount; also shown for per-currency subtotals. */
-internal fun CardBalance.statusDisplay(): String? =
-    if (loading || (amount == null && subtotals.isEmpty())) null else label
-
-/** Optional warning under the amount, such as a missing FX rate or unsupported valuation. */
-internal fun CardBalance.noteDisplay(): String? =
-    if (loading || (amount == null && subtotals.isEmpty())) null else note

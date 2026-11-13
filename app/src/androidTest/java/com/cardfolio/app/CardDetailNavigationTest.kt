@@ -62,6 +62,7 @@ class CardDetailNavigationTest {
             compose.onNodeWithText("编辑卡片").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithText("卡片信息").assertIsDisplayed()
+            compose.onNodeWithText("基本信息").assertDoesNotExist()
             compose.onNodeWithTag("detail-card-face").performClick()
             compose.onNodeWithText("点击翻回").assertIsDisplayed()
             restoration.emulateSavedInstanceStateRestore()

@@ -1,5 +1,7 @@
 package com.cardfolio.app
 
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.fx.FxRates
 import com.cardfolio.app.fx.convertMoney
@@ -10,55 +12,48 @@ internal data class CardBalancePart(
     val accountName: String,
     val amount: Money?,
     val archived: Boolean = false,
-    val label: String? = null,
-    val note: String? = null,
-    val unavailable: String? = null,
+    val label: TextRef? = null,
+    val note: TextRef? = null,
+    val unavailable: TextRef? = null,
     val loading: Boolean = false,
     val syncedAt: Long? = null,
     val dataTime: String? = null,
+    val identity: AccountIdentity? = null,
 )
 
 /**
  * Combines every bound account into one card balance.
  *
- * A single account keeps the historical [CardBalance] shape. Multiple accounts are summed only when
- * their currencies match or an explicit [displayCurrency] converts all of them; otherwise the card
- * shows per-currency subtotals and an explanatory note instead of a misleading total.
+ * Accounts may hold different currencies. The card face always shows one total converted to
+ * [targetCurrency]; [CardBalance.perCurrency] keeps the untouched per-currency totals for the
+ * card detail page. When FX rates are unavailable the card falls back to per-currency subtotals
+ * instead of inventing a total. User-visible labels stay as [TextRef]s so the presentation layer
+ * resolves them in the active app language.
  */
 internal fun aggregateCardBalance(
     parts: List<CardBalancePart>,
-    displayCurrency: String?,
+    targetCurrency: String?,
     rates: FxRates?,
 ): CardBalance? {
     if (parts.isEmpty()) return null
-    if (parts.size == 1) {
-        val part = parts.single()
-        return CardBalance(
-            accountName = part.accountName,
-            amount = part.amount,
-            archived = part.archived,
-            loading = part.loading,
-            label = part.label,
-            syncedAt = part.syncedAt,
-            note = part.note,
-            unavailable = part.unavailable,
-            dataTime = part.dataTime,
-        )
+    val single = parts.size == 1
+    val count = TextRef.Quantity(R.plurals.accounts_count, parts.size)
+    val statuses = parts.mapNotNull { it.label }.distinct()
+    val notes = parts.mapNotNull { it.note }.distinct()
+    val unavailable = parts.mapNotNull { it.unavailable }.distinct()
+    val accountName = if (single) {
+        parts.single().accountName
+    } else {
+        parts.first().accountName.takeIf { it.isNotBlank() } ?: parts.first().accountId
     }
-
-    val count = "${parts.size} 个账户"
-    val statuses = parts.mapNotNull { it.label }.filter { it.isNotBlank() }.distinct()
-    val notes = parts.mapNotNull { it.note }.filter { it.isNotBlank() }.distinct()
-    val unavailable = parts.mapNotNull { it.unavailable }.filter { it.isNotBlank() }.distinct()
-    val accountName = parts.first().accountName.takeIf { it.isNotBlank() } ?: count
     val archived = parts.all { it.archived }
     val syncedAt = parts.mapNotNull { it.syncedAt }.maxOrNull()
     val dataTime = parts.mapNotNull { it.dataTime }.distinct().singleOrNull()
-    fun label(extra: List<String> = emptyList()): String =
-        (listOf(count) + statuses + extra).filter { it.isNotBlank() }.joinToString(" · ")
-    fun String?.orNull(): String? = this?.takeIf { it.isNotBlank() }
-    fun noteText(extra: String? = null): String? =
-        (notes + listOfNotNull(extra.orNull())).distinct().joinToString(" · ").orNull()
+    fun label(extra: List<TextRef> = emptyList()): List<TextRef> =
+        if (single) (listOfNotNull(parts.single().label) + extra).distinct()
+        else (listOf(count) + statuses + extra).distinct()
+    fun noteText(extra: TextRef? = null): List<TextRef> =
+        (notes + listOfNotNull(extra)).distinct()
 
     if (parts.any { it.loading && it.amount == null }) {
         return CardBalance(
@@ -69,105 +64,112 @@ internal fun aggregateCardBalance(
             label = label(),
             syncedAt = syncedAt,
             note = noteText(),
-            unavailable = unavailable.joinToString(" · ").orNull(),
+            unavailable = unavailable,
             dataTime = dataTime,
         )
     }
 
     val amounts = parts.map { it.amount }
+    val present = amounts.filterNotNull()
+    val perCurrency = subtotals(present)
     val missing = parts.filter { it.amount == null }
     if (missing.isNotEmpty()) {
-        val subtotals = subtotals(amounts.filterNotNull())
         return CardBalance(
             accountName = accountName,
             amount = null,
             archived = archived,
             label = label(),
             syncedAt = syncedAt,
-            note = noteText("部分账户不可用：" + missing.joinToString("、") { it.accountName.ifBlank { "账户" } }),
-            unavailable = unavailable.joinToString(" · ").orNull(),
+            note = noteText(
+                TextRef.Resource(
+                    R.string.balance_partial_unavailable,
+                    listOf(missing.joinToString(", ") { it.accountName.ifBlank { it.accountId } }),
+                )
+            ),
+            unavailable = unavailable,
             dataTime = dataTime,
-            subtotals = subtotals,
+            subtotals = perCurrency,
+            perCurrency = perCurrency,
         )
     }
 
-    val present = amounts.filterNotNull()
+    if (present.isEmpty()) {
+        return CardBalance(
+            accountName = accountName,
+            amount = null,
+            archived = archived,
+            label = label(),
+            syncedAt = syncedAt,
+            note = noteText(),
+            unavailable = unavailable,
+            dataTime = dataTime,
+        )
+    }
+
     val currencies = present.map { it.currencyCode }.distinct()
-    if (currencies.size == 1 && (displayCurrency == null || displayCurrency == currencies.single())) {
+    val target = targetCurrency?.takeIf { it.isNotBlank() }
+
+    if (target != null) {
+        val converted = if (currencies.size == 1 && currencies.single() == target) {
+            perCurrency
+        } else {
+            rates?.let { snapshot -> perCurrency.map { convertMoney(it, target, snapshot) } }
+        }
+        if (converted != null && converted.none { it == null }) {
+            val total = sumMoney(converted.filterNotNull())
+            if (total != null) {
+                val convertedSome = currencies.any { it != target }
+                return CardBalance(
+                    accountName = accountName,
+                    amount = total,
+                    archived = archived,
+                    label = label(),
+                    syncedAt = syncedAt,
+                    note = noteText(if (convertedSome) TextRef.Resource(R.string.balance_converted) else null),
+                    unavailable = unavailable,
+                    dataTime = dataTime,
+                    converted = convertedSome,
+                    perCurrency = perCurrency,
+                )
+            }
+        }
+    }
+
+    // No usable target rate (or the user has not picked a primary currency yet).
+    if (currencies.size == 1) {
         val total = sumMoney(present)
+        val missingRate = target != null && target != currencies.single()
         return CardBalance(
             accountName = accountName,
             amount = total,
             archived = archived,
             label = label(),
             syncedAt = syncedAt,
-            note = noteText(),
-            unavailable = unavailable.joinToString(" · ").orNull(),
+            note = noteText(if (missingRate) TextRef.Resource(R.string.balance_missing_rate_original) else null),
+            unavailable = unavailable,
             dataTime = dataTime,
-            subtotals = if (total == null) subtotals(present) else emptyList(),
+            subtotals = if (total == null) perCurrency else emptyList(),
+            missingRate = missingRate,
+            perCurrency = perCurrency,
         )
     }
 
-    if (displayCurrency == null) {
-        return CardBalance(
-            accountName = accountName,
-            amount = null,
-            archived = archived,
-            label = label(),
-            syncedAt = syncedAt,
-            note = noteText("请选择合计币种"),
-            unavailable = unavailable.joinToString(" · ").orNull(),
-            dataTime = dataTime,
-            subtotals = subtotals(present),
-        )
-    }
-
-    val target = displayCurrency
-    val snapshot = rates ?: return mixedFallback(accountName, count, statuses, notes, unavailable, archived, syncedAt, dataTime, present)
-    val converted = present.map { convertMoney(it, target, snapshot) }
-    if (converted.any { it == null }) {
-        return mixedFallback(accountName, count, statuses, notes, unavailable, archived, syncedAt, dataTime, present)
-    }
-    val convertedAmounts = converted.filterNotNull()
-    val total = sumMoney(convertedAmounts)
-    if (total == null) {
-        return mixedFallback(accountName, count, statuses, notes, unavailable, archived, syncedAt, dataTime, present)
-    }
-    val conversionNote = "已按汇率折算"
     return CardBalance(
         accountName = accountName,
-        amount = total,
+        amount = null,
         archived = archived,
         label = label(),
         syncedAt = syncedAt,
-        note = noteText(conversionNote),
-        unavailable = unavailable.joinToString(" · ").orNull(),
+        note = noteText(
+            TextRef.Resource(if (target == null) R.string.balance_per_currency else R.string.balance_missing_rate_per_currency)
+        ),
+        unavailable = unavailable,
         dataTime = dataTime,
-        converted = true,
+        subtotals = perCurrency,
+        missingRate = target != null,
+        perCurrency = perCurrency,
     )
 }
-
-private fun mixedFallback(
-    accountName: String,
-    count: String,
-    statuses: List<String>,
-    notes: List<String>,
-    unavailable: List<String>,
-    archived: Boolean,
-    syncedAt: Long?,
-    dataTime: String?,
-    amounts: List<Money>,
-): CardBalance = CardBalance(
-    accountName = accountName,
-    amount = null,
-    archived = archived,
-    label = (listOf(count) + statuses).filter { it.isNotBlank() }.joinToString(" · "),
-    syncedAt = syncedAt,
-    note = (notes + "汇率不可用，按币种显示").distinct().joinToString(" · "),
-    unavailable = unavailable.joinToString(" · ").ifBlank { null },
-    dataTime = dataTime,
-    subtotals = subtotals(amounts),
-)
 
 private fun subtotals(amounts: List<Money>): List<Money> = amounts
     .groupBy { it.currencyCode }
@@ -182,27 +184,57 @@ private fun sumMoney(amounts: List<Money>): Money? =
     }
 
 /**
- * A single top-bar total for the cards whose balances are visible. Sums only when every
- * visible amount shares one currency; mixed currencies stay explicit instead of being
- * converted without the user's chosen target.
+ * Top-bar total. Every account is counted at most once even when several visible cards bind it.
+ * Raw per-account amounts are summed per source currency and only then converted to
+ * [primaryCurrency]; per-card display currencies never change the total.
  */
-internal fun totalCardBalance(
+internal fun totalAccountBalance(
     cards: List<DisplayCard>,
-    balances: Map<String, CardBalance>,
+    partsByEntry: Map<String, List<CardBalancePart>>,
     hidden: Boolean,
-): String {
-    if (hidden) return "余额已隐藏"
-    val amounts = cards
-        .asSequence()
-        .filter { it.showBalance }
-        .mapNotNull { balances[it.entry.id] }
-        .filterNot { it.archived }
-        .mapNotNull { it.amount }
-        .toList()
-    if (amounts.isEmpty()) return "暂无余额"
-    val currencies = amounts.map { it.currencyCode }.distinct()
-    if (currencies.size > 1) return "多币种"
-    return runCatching {
-        amounts.drop(1).fold(amounts.first()) { total, amount -> total + amount }.format()
-    }.getOrElse { "余额不可用" }
+    primaryCurrency: String? = null,
+    rates: FxRates? = null,
+): TextRef {
+    if (hidden) return TextRef.Resource(R.string.state_balance_hidden)
+    val visibleEntries = cards.asSequence().filter { it.showBalance }.map { it.entry.id }.toSet()
+    val unique = LinkedHashMap<AccountIdentity, CardBalancePart>()
+    for ((entryId, parts) in partsByEntry) {
+        if (entryId !in visibleEntries) continue
+        for (part in parts) {
+            val identity = part.identity ?: AccountIdentity(
+                source = AccountSource.MANUAL,
+                profileId = "",
+                connectionId = null,
+                accountId = part.accountId,
+            )
+            unique.putIfAbsent(identity, part)
+        }
+    }
+    val active = unique.values.filterNot { it.archived }
+    if (active.isEmpty()) return TextRef.Resource(R.string.balance_no_balance)
+    if (active.any { it.amount == null }) return TextRef.Resource(R.string.balance_partial_unavailable_total)
+
+    val totals = active.mapNotNull { it.amount }
+        .groupBy { it.currencyCode }
+        .toSortedMap()
+        .mapValues { (_, values) -> sumMoney(values) }
+    if (totals.values.any { it == null }) return TextRef.Resource(R.string.state_balance_unavailable)
+    val sums = totals.mapValues { (_, total) -> requireNotNull(total) }
+    if (sums.isEmpty()) return TextRef.Resource(R.string.balance_no_balance)
+
+    val target = primaryCurrency?.takeIf { it.isNotBlank() }
+    if (target != null && rates != null) {
+        val converted = sums.mapValues { (_, total) -> convertMoney(total, target, rates) }
+        if (converted.values.any { it == null }) return TextRef.Resource(R.string.balance_rate_unavailable)
+        return sumMoney(converted.values.filterNotNull())?.let { TextRef.Amount(it) }
+            ?: TextRef.Resource(R.string.state_balance_unavailable)
+    }
+    if (sums.size > 1) {
+        return TextRef.Resource(
+            if (target != null && rates == null) R.string.balance_multi_currency_missing_rate else R.string.balance_multi_currency
+        )
+    }
+    val (currency, total) = sums.entries.single()
+    if (target != null && rates == null && target != currency) return TextRef.Resource(R.string.balance_missing_rate)
+    return TextRef.Amount(total)
 }

@@ -22,7 +22,7 @@ class CardEditorSaveTest {
     @Test fun cardWithoutImageCanBeSaved() {
         var saves = 0
         var image: android.net.Uri? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, selected, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, selected, _, _, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
         compose.onNodeWithText("未选择图片，将使用预设卡面").assertIsDisplayed()
         compose.onNodeWithText("名称").performTextInput("预设卡")
         compose.onNodeWithText("保存").assertIsEnabled().performClick()
@@ -34,7 +34,7 @@ class CardEditorSaveTest {
         var saves = 0
         compose.mainClock.autoAdvance = false
         try {
-            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
+            compose.setContent { MaterialTheme { CardEditor(card, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saves++ }) } }
             compose.mainClock.advanceTimeBy(1000)
             compose.onNodeWithText("保存").performClick()
             compose.onNodeWithText("保存").performClick()
@@ -45,7 +45,7 @@ class CardEditorSaveTest {
 
     @Test fun overlayTogglesAreCapturedOnSave() {
         var captured: CardOverlaySettings? = null
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, _, _, _, done -> captured = overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, done -> captured = overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithText("显示名称").performScrollTo().performClick()
         compose.onNodeWithText("显示金额").performScrollTo().performClick()
@@ -57,7 +57,7 @@ class CardEditorSaveTest {
 
     @Test fun draggingLabelsAndResetUpdatesOverlayPositions() {
         val saves = mutableListOf<CardOverlaySettings>()
-        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, _, _, _, done -> saves += overlay; done(true) }) } }
+        compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, done -> saves += overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
         compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
             down(center)
@@ -82,6 +82,49 @@ class CardEditorSaveTest {
         compose.runOnIdle { assertEquals(CardOverlaySettings(), saves.last()) }
     }
 
+    @Test fun providerSuggestionAndCategoryChoiceAreCaptured() {
+        var capturedProvider: String? = null
+        var capturedCategory: String? = null
+        compose.setContent {
+            MaterialTheme {
+                CardEditor(
+                    null,
+                    {},
+                    providerSuggestions = listOf("招商银行", "中国银行"),
+                    save = { _, _, provider, category, _, _, _, _, _, _, _, _, _, _, _, _, done ->
+                        capturedProvider = provider
+                        capturedCategory = category
+                        done(true)
+                    },
+                )
+            }
+        }
+        compose.onNodeWithText("名称").performTextInput("卡片")
+        compose.onNodeWithText("提供方").performTextInput("招")
+        compose.onNodeWithText("已有提供方").assertIsDisplayed()
+        compose.onNodeWithText("招商银行").performClick()
+        compose.onNodeWithText("信用卡").performScrollTo().performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle {
+            assertEquals("招商银行", capturedProvider)
+            assertEquals("信用卡", capturedCategory)
+        }
+    }
+
+    @Test fun spendAndDisplayCurrencyPickersOpenFromEditor() {
+        compose.setContent {
+            MaterialTheme {
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
+            }
+        }
+        compose.onNodeWithTag("editor-spend-currencies").performScrollTo().performClick()
+        compose.onNodeWithText("添加其他币种代码").assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithTag("editor-display-currency").performScrollTo().performClick()
+        compose.onNodeWithText("搜索或输入 ISO 4217 代码").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+    }
+
     @Test fun metadataAndOverlayStyleAreCaptured() {
         var capturedKind: CardKind? = null
         var capturedNetwork: String? = null
@@ -89,7 +132,7 @@ class CardEditorSaveTest {
         var capturedOverlay: CardOverlaySettings? = null
         compose.setContent {
             MaterialTheme {
-                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, overlay, kind, network, tiers, done ->
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, kind, network, tiers, _, _, done ->
                     capturedOverlay = overlay
                     capturedKind = kind
                     capturedNetwork = network

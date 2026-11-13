@@ -1,5 +1,7 @@
 package com.cardfolio.app
 
+import com.cardfolio.app.finance.AccountIdentity
+import com.cardfolio.app.finance.AccountSource
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.fx.FxRates
 import org.junit.Assert.assertEquals
@@ -15,11 +17,12 @@ class CardBalanceAggregationTest {
         name: String = "Account",
         amount: Money? = Money.parse("10.00", "USD"),
         archived: Boolean = false,
-        label: String? = null,
-        note: String? = null,
-        unavailable: String? = null,
+        label: TextRef? = null,
+        note: TextRef? = null,
+        unavailable: TextRef? = null,
         loading: Boolean = false,
-    ) = CardBalancePart(id, name, amount, archived, label, note, unavailable, loading)
+        identity: AccountIdentity? = null,
+    ) = CardBalancePart(id, name, amount, archived, label, note, unavailable, loading, identity = identity)
 
     private val rates = FxRates(mapOf(
         "EUR" to BigDecimal.ONE,
@@ -27,17 +30,21 @@ class CardBalanceAggregationTest {
         "CNY" to BigDecimal("8.4"),
     ), fetchedAt = 1)
 
-    @Test fun singlePartMatchesTheHistoricalShape() {
-        val result = aggregateCardBalance(listOf(part(label = "现金余额", note = "note")), null, null)!!
+    @Test fun singlePartKeepsTextReferencesForPresentation() {
+        val result = aggregateCardBalance(
+            listOf(part(label = TextRef.Resource(R.string.remote_value_cash), note = TextRef.Raw("note"))),
+            null,
+            null,
+        )!!
         assertEquals("Account", result.accountName)
         assertEquals(Money.parse("10.00", "USD"), result.amount)
-        assertEquals("现金余额", result.label)
-        assertEquals("note", result.note)
+        assertEquals(listOf(TextRef.Resource(R.string.remote_value_cash)), result.label)
+        assertEquals(listOf(TextRef.Raw("note")), result.note)
         assertTrue(result.subtotals.isEmpty())
         assertFalse(result.converted)
     }
 
-    @Test fun sameCurrencyAddsExactly() {
+    @Test fun sameCurrencyAddsExactlyAndUsesAnAccountCount() {
         val result = aggregateCardBalance(
             listOf(
                 part(id = "a", amount = Money.parse("10.00", "CNY")),
@@ -47,8 +54,7 @@ class CardBalanceAggregationTest {
             null,
         )!!
         assertEquals(Money.parse("12.50", "CNY"), result.amount)
-        assertEquals("Account", result.accountName)
-        assertEquals("2 个账户", result.label)
+        assertEquals(listOf(TextRef.Quantity(R.plurals.accounts_count, 2)), result.label)
         assertTrue(result.subtotals.isEmpty())
     }
 
@@ -63,7 +69,7 @@ class CardBalanceAggregationTest {
         )!!
         assertEquals(Money.parse("78.40", "CNY"), result.amount)
         assertTrue(result.converted)
-        assertEquals("已按汇率折算", result.note)
+        assertEquals(listOf(TextRef.Resource(R.string.balance_converted)), result.note)
     }
 
     @Test fun mixedWithoutTargetShowsSubtotalsAndHint() {
@@ -77,7 +83,8 @@ class CardBalanceAggregationTest {
         )!!
         assertNull(result.amount)
         assertEquals(listOf(Money.parse("8.40", "CNY"), Money.parse("10.00", "USD")), result.subtotals)
-        assertEquals("请选择合计币种", result.note)
+        assertEquals(listOf(TextRef.Resource(R.string.balance_per_currency)), result.note)
+        assertFalse(result.missingRate)
     }
 
     @Test fun missingRatesFallBackToSubtotals() {
@@ -91,21 +98,45 @@ class CardBalanceAggregationTest {
         )!!
         assertNull(result.amount)
         assertEquals(2, result.subtotals.size)
-        assertEquals("汇率不可用，按币种显示", result.note)
+        assertEquals(listOf(TextRef.Resource(R.string.balance_missing_rate_per_currency)), result.note)
+        assertTrue(result.missingRate)
+    }
+
+    @Test fun singlePartConvertsToPrimaryCurrency() {
+        val result = aggregateCardBalance(listOf(part(amount = Money.parse("10.00", "USD"))), "CNY", rates)!!
+        assertEquals(Money.parse("70.00", "CNY"), result.amount)
+        assertTrue(result.converted)
+        assertEquals(listOf(Money.parse("10.00", "USD")), result.perCurrency)
+    }
+
+    @Test fun perCurrencyKeepsTheOriginalAmountsAfterConversion() {
+        val result = aggregateCardBalance(
+            listOf(
+                part(id = "a", amount = Money.parse("10.00", "USD")),
+                part(id = "b", amount = Money.parse("8.40", "CNY")),
+            ),
+            "CNY",
+            rates,
+        )!!
+        assertEquals(listOf(Money.parse("8.40", "CNY"), Money.parse("10.00", "USD")), result.perCurrency)
+        assertEquals(Money.parse("78.40", "CNY"), result.amount)
     }
 
     @Test fun missingAccountSuppressesTheTotal() {
         val result = aggregateCardBalance(
             listOf(
                 part(id = "a", amount = Money.parse("10.00", "CNY")),
-                part(id = "b", name = "Gone", amount = null, unavailable = "账户不存在"),
+                part(id = "b", name = "Gone", amount = null),
             ),
             null,
             null,
         )!!
         assertNull(result.amount)
         assertEquals(listOf(Money.parse("10.00", "CNY")), result.subtotals)
-        assertEquals("部分账户不可用：Gone", result.note)
+        assertEquals(
+            listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf("Gone"))),
+            result.note,
+        )
     }
 
     @Test fun anyLoadingPartWaitsForEveryAccount() {
@@ -137,35 +168,158 @@ class CardBalanceAggregationTest {
         assertTrue(all.archived)
     }
 
-    private fun card(id: String, showBalance: Boolean = true) =
-        DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, ""), showBalance = showBalance)
+    private fun card(id: String, showBalance: Boolean = true, displayCurrency: String? = null) =
+        DisplayCard(
+            WalletEntry(id, id, id, "", ""),
+            CardFace(id, ""),
+            showBalance = showBalance,
+            displayCurrency = displayCurrency,
+        )
+
+    private fun manual(accountId: String, profileId: String = "p") =
+        AccountIdentity(AccountSource.MANUAL, profileId, null, accountId)
+
+    private fun remote(accountId: String, connectionId: String, profileId: String = "p") =
+        AccountIdentity(AccountSource.REMOTE, profileId, connectionId, accountId)
 
     @Test fun totalSumsOnlyVisibleSameCurrencyCards() {
         val cards = listOf(card("a"), card("b"), card("hidden", showBalance = false))
-        val balances = mapOf(
-            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
-            "b" to CardBalance("B", Money.parse("2.50", "CNY"), false),
-            "hidden" to CardBalance("Hidden", Money.parse("99.00", "CNY"), false),
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "CNY"))),
+            "hidden" to listOf(part(id = "hidden", identity = manual("hidden"), amount = Money.parse("99.00", "CNY"))),
         )
-        assertEquals(Money.parse("12.50", "CNY").format(), totalCardBalance(cards, balances, false))
+        assertEquals(TextRef.Amount(Money.parse("12.50", "CNY")), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun totalKeepsMixedCurrenciesExplicit() {
         val cards = listOf(card("a"), card("b"))
-        val balances = mapOf(
-            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
-            "b" to CardBalance("B", Money.parse("2.50", "USD"), false),
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "USD"))),
         )
-        assertEquals("多币种", totalCardBalance(cards, balances, false))
+        assertEquals(TextRef.Resource(R.string.balance_multi_currency), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalConvertsEveryCurrencyTotalToPrimary() {
+        val cards = listOf(card("a"), card("b"))
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("10.00", "USD"))),
+        )
+        assertEquals(
+            TextRef.Amount(Money.parse("80.00", "CNY")),
+            totalAccountBalance(cards, parts, false, "CNY", rates),
+        )
+    }
+
+    @Test fun totalKeepsTheOldFallbackWhenRatesAreMissing() {
+        val cards = listOf(card("a"), card("b"))
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "USD"))),
+        )
+        assertEquals(
+            TextRef.Resource(R.string.balance_multi_currency_missing_rate),
+            totalAccountBalance(cards, parts, false, "CNY", null),
+        )
+        assertEquals(
+            TextRef.Resource(R.string.balance_multi_currency),
+            totalAccountBalance(cards, parts, false, null, rates),
+        )
     }
 
     @Test fun totalHonoursPrivacyAndArchivedAccounts() {
         val cards = listOf(card("a"), card("b"))
-        val balances = mapOf(
-            "a" to CardBalance("A", Money.parse("10.00", "CNY"), false),
-            "b" to CardBalance("B", Money.parse("99.00", "CNY"), true),
+        val parts = mapOf(
+            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
+            "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("99.00", "CNY"), archived = true)),
         )
-        assertEquals("余额已隐藏", totalCardBalance(cards, balances, true))
-        assertEquals(Money.parse("10.00", "CNY").format(), totalCardBalance(cards, balances, false))
+        assertEquals(TextRef.Resource(R.string.state_balance_hidden), totalAccountBalance(cards, parts, true))
+        assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalCountsAnAccountBoundToSeveralVisibleCardsOnce() {
+        val cards = listOf(card("first"), card("second"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "USD"))),
+            "second" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "USD"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("100.00", "USD")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalAddsEachUniqueAccountOnce() {
+        val cards = listOf(card("first"), card("second"), card("third"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "USD"))),
+            "second" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "USD"))),
+            "third" to listOf(part(id = "savings", identity = manual("savings"), amount = Money.parse("20.00", "USD"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("120.00", "USD")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalKeepsSameAccountIdInDifferentRemoteConnectionsSeparate() {
+        val cards = listOf(card("first"), card("second"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "same", identity = remote("same", "connection-a"), amount = Money.parse("10.00", "USD"))),
+            "second" to listOf(part(id = "same", identity = remote("same", "connection-b"), amount = Money.parse("20.00", "USD"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("30.00", "USD")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalKeepsManualAndRemoteAccountsWithTheSameIdSeparate() {
+        val cards = listOf(card("first"), card("second"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "same", identity = manual("same"), amount = Money.parse("10.00", "USD"))),
+            "second" to listOf(part(id = "same", identity = remote("same", "connection-a"), amount = Money.parse("20.00", "USD"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("30.00", "USD")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalKeepsTheSameAccountIdInDifferentProfilesSeparate() {
+        val cards = listOf(card("first"), card("second"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "same", identity = manual("same", "profile-a"), amount = Money.parse("10.00", "USD"))),
+            "second" to listOf(part(id = "same", identity = manual("same", "profile-b"), amount = Money.parse("20.00", "USD"))),
+        )
+        assertEquals(TextRef.Amount(Money.parse("30.00", "USD")), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalIgnoresPerCardDisplayCurrency() {
+        val cards = listOf(card("first", displayCurrency = "USD"), card("second", displayCurrency = "CNY"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "CNY"))),
+            "second" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("100.00", "CNY"))),
+        )
+        assertEquals(
+            TextRef.Amount(Money.parse("100.00", "CNY")),
+            totalAccountBalance(cards, parts, false, "CNY", rates),
+        )
+    }
+
+    @Test fun totalMarksUnavailableAccountsInsteadOfShowingAPartialSum() {
+        val cards = listOf(card("first"), card("second"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"))),
+            "second" to listOf(part(id = "gone", identity = manual("gone"), name = "Gone", amount = null)),
+        )
+        assertEquals(TextRef.Resource(R.string.balance_partial_unavailable_total), totalAccountBalance(cards, parts, false))
+    }
+
+    @Test fun totalMarksMissingRateWhenTheOnlyCurrencyNeedsConversion() {
+        val cards = listOf(card("first"))
+        val parts = mapOf(
+            "first" to listOf(part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD"))),
+        )
+        assertEquals(TextRef.Resource(R.string.balance_missing_rate), totalAccountBalance(cards, parts, false, "CNY", null))
+    }
+
+    @Test fun totalIsEmptyWhenEveryAccountIsArchivedOrNoCardShowsBalance() {
+        val cards = listOf(card("first"), card("hidden", showBalance = false))
+        val parts = mapOf(
+            "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"), archived = true)),
+            "hidden" to listOf(part(id = "hidden", identity = manual("hidden"), amount = Money.parse("99.00", "CNY"))),
+        )
+        assertEquals(TextRef.Resource(R.string.balance_no_balance), totalAccountBalance(cards, parts, false))
     }
 }

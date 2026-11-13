@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.kapt")
+    id("com.google.devtools.ksp")
 }
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
@@ -103,7 +103,7 @@ gradle.taskGraph.whenReady {
         throw GradleException("Connected tests are disabled. Use the isolated sandbox test procedure.")
     }
 }
-kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(composeBom)
@@ -118,7 +118,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
-    kapt("androidx.room:room-compiler:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

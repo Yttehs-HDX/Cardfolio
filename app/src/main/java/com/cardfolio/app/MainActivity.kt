@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,9 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -182,6 +187,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var orderPage by rememberSaveable { mutableStateOf(false) }
     var backupPage by rememberSaveable { mutableStateOf(false) }
+    var aboutPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
     var balanceEntry by rememberSaveable { mutableStateOf<String?>(null) }
     val activity = LocalActivity.current
@@ -207,8 +213,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     val shownBalanceEntry = balanceEntry ?: retainedBalanceEntry
     val walletState = rememberSaveableStateHolder()
     val editorActive = editorMode != 0
-    val overlayOpen = editorActive || backupPage || accountPage || settingsPage || orderPage || balanceEntry != null
-    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage
+    val overlayOpen = editorActive || backupPage || accountPage || settingsPage || orderPage || aboutPage || balanceEntry != null
+    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage && !aboutPage
     val accountActive = accountPage && !backupPage && !editorActive
     val balanceActive = balanceEntry != null && !editorActive
     val backupActive = backupPage && !editorActive
@@ -240,7 +246,6 @@ internal fun editFingerprint(card: DisplayCard): String {
     }
     var delete by remember { mutableStateOf<DisplayCard?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
-    var deleteLibraryEntry by remember { mutableStateOf<DisplayCardRow?>(null) }
     fun closeEditor() { editorMode = 0; editCardId = null; editDigest = null; editorSessionId = null; editCard = null }
     LaunchedEffect(editorSessionId, lastSaveResult) {
         val session = editorSessionId
@@ -372,9 +377,19 @@ internal fun editFingerprint(card: DisplayCard): String {
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
                     openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
+                    openAbout = { aboutPage = true },
                     primaryCurrency = primaryCurrency,
                     onPrimaryCurrency = vm::setPrimaryCurrency,
                 )
+            }
+        }
+        AnimatedVisibility(
+            visible = aboutPage,
+            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
+        ) {
+            PredictiveBackLayer(onBack = { aboutPage = false; true }, active = aboutPage) {
+                AboutScreen(onBack = { aboutPage = false })
             }
         }
         AnimatedVisibility(
@@ -479,52 +494,14 @@ internal fun editFingerprint(card: DisplayCard): String {
         else AccountBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency) { bindingEntry = null }
     }
     BindingConflictDialog(vm)
-    if (showLibrary) AlertDialog(onDismissRequest = { showLibrary = false }, title = { Text(stringResource(R.string.library_title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (library.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.library_empty_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            library.forEach { card ->
-                val inWallet = cards.any { it.entry.id == card.entry.id }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CardFaceThumbnail(card.toDisplayCard())
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(card.entry.name.ifBlank { stringResource(R.string.state_unnamed_card) }, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(
-                            stringResource(if (inWallet) R.string.library_in_wallet else R.string.library_not_in_wallet),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(enabled = !inWallet, onClick = { vm.addFromLibrary(card.entry.id) }) { Text(stringResource(R.string.library_add)) }
-                    val deleteDescription = stringResource(R.string.library_delete_description, card.entry.name)
-                    IconButton(onClick = { deleteLibraryEntry = card }, modifier = Modifier.semantics { contentDescription = deleteDescription }) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (card != library.last()) HorizontalDivider()
-            }
-        }
-    }, confirmButton = { TextButton(onClick = { showLibrary = false }) { Text(stringResource(R.string.action_close)) } })
-    deleteLibraryEntry?.let { card ->
-        val count = libraryReferences.firstOrNull { it.entryId == card.entry.id }?.count ?: 0
-        AlertDialog(onDismissRequest = { deleteLibraryEntry = null }, title = { Text(stringResource(R.string.library_delete_title)) }, text = {
-            Text(stringResource(R.string.library_delete_body, card.entry.name, pluralStringResource(R.plurals.profile_references_count, count, count)))
-        }, confirmButton = { TextButton(onClick = { vm.permanentlyDelete(card.entry.id); deleteLibraryEntry = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.library_delete_confirm)) } }, dismissButton = { TextButton(onClick = { deleteLibraryEntry = null }) { Text(stringResource(R.string.action_cancel)) } })
-    }
+    if (showLibrary) CardLibraryDialog(
+        library = library,
+        walletEntryIds = cards.mapTo(mutableSetOf()) { it.entry.id },
+        referenceCount = { id -> libraryReferences.firstOrNull { it.entryId == id }?.count ?: 0 },
+        onAdd = { vm.addFromLibrary(it) },
+        onDelete = { vm.permanentlyDelete(it) },
+        onDismiss = { showLibrary = false },
+    )
     delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(R.string.delete_from_profile_title)) }, text = { Text(stringResource(R.string.delete_from_profile_body, card.entry.name)) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.action_remove)) } }, dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.action_cancel)) } }) }
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
@@ -658,17 +635,55 @@ private val NetworkTiersSaver = mapSaver(
         if (it != null) { image = it; clearImage = false; updateCrop(CropTransform()) }
     }
     PredictiveBackLayer(onBack = { requestCancel() }, predictive = !isSaving) {
-        Scaffold(topBar = { TopAppBar(title = { Text(stringResource(if (existing == null) R.string.editor_add_title else R.string.editor_edit_title)) }, navigationIcon = { IconButton(onClick = { requestCancel() }, enabled = !isSaving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } }, actions = { TextButton(enabled = canSave && name.isNotBlank() && !isSaving, onClick = {
-            if (isSaving) return@TextButton
-            localSaving = true
-            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
-        }) { Text(stringResource(R.string.action_save)) } }) }) { padding ->
+        Scaffold(topBar = {
+            TopAppBar(
+                title = { Text(stringResource(if (existing == null) R.string.editor_add_title else R.string.editor_edit_title)) },
+                navigationIcon = {
+                    IconButton(onClick = { requestCancel() }, enabled = !isSaving) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    FilledTonalButton(
+                        enabled = canSave && name.isNotBlank() && !isSaving,
+                        onClick = {
+                            if (isSaving) return@FilledTonalButton
+                            localSaving = true
+                            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
+                        },
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.action_save))
+                    }
+                },
+            )
+        }) { padding ->
             val editorScroll = rememberScrollState()
             val numberLocale = AppLocale.currentLocale(LocalContext.current)
             val percentFormat = java.text.NumberFormat.getPercentInstance(numberLocale).apply { maximumFractionDigits = 0 }
             val ratioFormat = java.text.NumberFormat.getNumberInstance(numberLocale).apply { maximumFractionDigits = 2 }
-            Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (draftOnly) Text(stringResource(R.string.error_card_changed_editor))
+            Column(
+                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(30.dp),
+            ) {
+                if (draftOnly) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                stringResource(R.string.error_card_changed_editor),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
                 val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
                 val previewOnPreset = model == null
                 val previewName = previewBalance?.accountName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.label_account_name)
@@ -678,39 +693,116 @@ private val NetworkTiersSaver = mapSaver(
                     maximumFractionDigits = 2
                 }.format(1234.56)
                 val previewTextColor = if (previewOnPreset) presetFaceColors(name).onContainer else androidx.compose.ui.graphics.Color.White
-                Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(corner.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-                    if (model != null) FaceImage(model, previewDescription, fit, crop, highResolution = true) { updateCrop(it) }
-                    else PresetCardFace(name, cardCategoryLabel(category), Modifier.fillMaxSize(), previewDescription)
-                    CardInfoOverlay(
-                        accountName = previewName,
-                        amountText = previewAmount,
-                        settings = overlay,
-                        textColor = if (previewBalance == null) previewTextColor.copy(alpha = 0.55f) else previewTextColor,
-                        shadow = !previewOnPreset,
-                        modifier = Modifier.matchParentSize(),
-                        editable = true,
-                        onSettingsChange = { updated ->
-                            showAccountName = updated.showAccountName
-                            showAmount = updated.showAmount
-                            accountNameX = updated.accountNameX
-                            accountNameY = updated.accountNameY
-                            amountX = updated.amountX
-                            amountY = updated.amountY
-                            textScale = updated.textScale
-                            textColor = updated.textColor
-                            accountNameScale = updated.accountNameScale
-                        },
-                        testTagPrefix = "editor-card-info"
-                    )
+                val markColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    MaterialTheme.colorScheme.surfaceContainerLow,
+                                )
+                            )
+                        )
+                        .drawBehind {
+                            val inset = 14.dp.toPx()
+                            val arm = 16.dp.toPx()
+                            val stroke = 1.5.dp.toPx()
+                            fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+                                drawLine(markColor, Offset(x, y), Offset(x + dx * arm, y), stroke)
+                                drawLine(markColor, Offset(x, y), Offset(x, y + dy * arm), stroke)
+                            }
+                            corner(inset, inset, 1f, 1f)
+                            corner(size.width - inset, inset, -1f, 1f)
+                            corner(inset, size.height - inset, 1f, -1f)
+                            corner(size.width - inset, size.height - inset, -1f, -1f)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.fillMaxWidth().widthIn(max = 440.dp).aspectRatio(ratio)
+                                .shadow(10.dp, RoundedCornerShape(corner.dp))
+                                .clip(RoundedCornerShape(corner.dp))
+                                .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        ) {
+                            if (model != null) FaceImage(model, previewDescription, fit, crop, highResolution = true) { updateCrop(it) }
+                            else PresetCardFace(name, cardCategoryLabel(category), Modifier.fillMaxSize(), previewDescription)
+                            CardInfoOverlay(
+                                accountName = previewName,
+                                amountText = previewAmount,
+                                settings = overlay,
+                                textColor = if (previewBalance == null) previewTextColor.copy(alpha = 0.55f) else previewTextColor,
+                                shadow = !previewOnPreset,
+                                modifier = Modifier.matchParentSize(),
+                                editable = true,
+                                onSettingsChange = { updated ->
+                                    showAccountName = updated.showAccountName
+                                    showAmount = updated.showAmount
+                                    accountNameX = updated.accountNameX
+                                    accountNameY = updated.accountNameY
+                                    amountX = updated.amountX
+                                    amountY = updated.amountY
+                                    textScale = updated.textScale
+                                    textColor = updated.textColor
+                                    accountNameScale = updated.accountNameScale
+                                },
+                                testTagPrefix = "editor-card-info"
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(if (model == null) R.string.editor_preset_face else R.string.editor_image_face),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.editor_ratio_value, ratioFormat.format(ratio.toDouble())),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AssistChip(
+                                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                label = { Text(stringResource(R.string.editor_choose_image)) },
+                                leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            )
+                            AssistChip(
+                                onClick = { image = null; clearImage = true },
+                                enabled = !clearImage && (image != null || existing?.face?.imagePath?.isNotEmpty() == true),
+                                label = { Text(stringResource(R.string.editor_use_preset)) },
+                                leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            )
+                        }
+                        if (model == null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.editor_no_image),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.editor_zoom_drag),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
-                if (model == null) Text(stringResource(R.string.editor_no_image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.editor_choose_image)) }
-                    OutlinedButton(
-                        onClick = { image = null; clearImage = true },
-                        enabled = !clearImage && (image != null || existing?.face?.imagePath?.isNotEmpty() == true),
-                    ) { Text(stringResource(R.string.action_restore_default)) }
-                }
+                EditorSection(
+                    title = stringResource(R.string.editor_identity_title),
+                    caption = stringResource(R.string.editor_identity_caption),
+                ) {
                 OutlinedTextField(
                     name, { name = it }, Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.label_name)) },
@@ -756,7 +848,7 @@ private val NetworkTiersSaver = mapSaver(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.label_type), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.editor_category_title), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CARD_CATEGORIES.forEach { option ->
                             FilterChip(
@@ -773,8 +865,11 @@ private val NetworkTiersSaver = mapSaver(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                HorizontalDivider()
-                Text(stringResource(R.string.editor_type_section), style = MaterialTheme.typography.titleSmall)
+                }
+                EditorSection(
+                    title = stringResource(R.string.editor_type_section),
+                    caption = stringResource(R.string.editor_type_caption),
+                ) {
                 CardMetadataFields(
                     kind = cardKind,
                     network = network,
@@ -783,141 +878,227 @@ private val NetworkTiersSaver = mapSaver(
                     onNetworkChange = { network = it },
                     onNetworkTiersChange = { networkTiers = it },
                 )
-                if (CardRole.PAYMENT in cardKind.roles) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.detail_spend_currencies), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                if (supportedCurrencies.isEmpty()) stringResource(R.string.state_not_filled)
-                                else supportedCurrencies.sorted().joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        EditorValueRow(
+                            label = stringResource(R.string.detail_spend_currencies),
+                            value = if (supportedCurrencies.isEmpty()) stringResource(R.string.state_not_filled)
+                            else supportedCurrencies.sorted().joinToString(" · "),
+                            actionLabel = stringResource(R.string.action_choose),
                             onClick = { spendCurrencyDialog = true },
                             modifier = Modifier.testTag("editor-spend-currencies"),
-                        ) { Text(stringResource(R.string.action_choose)) }
+                        )
+                        HorizontalDivider(
+                            Modifier.padding(horizontal = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                        EditorValueRow(
+                            label = stringResource(R.string.binding_choose_currency),
+                            value = displayCurrency.ifBlank { stringResource(R.string.binding_follow_primary) },
+                            actionLabel = stringResource(R.string.action_choose),
+                            onClick = { displayCurrencyDialog = true },
+                            modifier = Modifier.testTag("editor-display-currency"),
+                            onAuto = if (displayCurrency.isNotBlank()) ({ displayCurrency = "" }) else null,
+                        )
                     }
-                    Text(
-                        stringResource(R.string.editor_spend_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.binding_choose_currency), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.editor_spend_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                }
+                if (model != null) {
+                    EditorSection(
+                        title = stringResource(R.string.editor_image_title),
+                        caption = stringResource(R.string.editor_zoom_drag),
+                    ) {
+                        Text(stringResource(R.string.editor_image_fit), style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Crop", "Fit").forEach { option ->
+                                FilterChip(
+                                    selected = fit == option,
+                                    onClick = { fit = option },
+                                    label = { Text(stringResource(if (option == "Crop") R.string.editor_fit_crop else R.string.editor_fit_contain)) },
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { updateCrop(CropTransform()) }) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.editor_reset_crop))
+                            }
+                        }
+                    }
+                }
+                EditorSection(
+                    title = stringResource(R.string.editor_overlay_title),
+                    caption = stringResource(R.string.editor_overlay_drag_hint),
+                ) {
+                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            OverlayToggleRow(
+                                label = stringResource(R.string.editor_show_name),
+                                checked = showAccountName,
+                                onCheckedChange = { showAccountName = it },
+                            )
+                            OverlayToggleRow(
+                                label = stringResource(R.string.editor_show_amount),
+                                checked = showAmount,
+                                onCheckedChange = { showAmount = it },
+                            )
+                            HorizontalDivider(
+                                Modifier.padding(vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                            Text(stringResource(R.string.editor_quick_align), style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    R.string.editor_align_bottom to listOf(0f, 1f, 1f, 1f),
+                                    R.string.editor_align_top to listOf(0f, 0f, 1f, 0f),
+                                    R.string.editor_align_left to listOf(0f, 0f, 0f, 1f),
+                                    R.string.editor_align_right to listOf(1f, 0f, 1f, 1f),
+                                    R.string.editor_align_center to listOf(0.5f, 0.18f, 0.5f, 0.8f),
+                                ).forEach { (labelRes, points) ->
+                                    FilterChip(
+                                        selected = accountNameX == points[0] && accountNameY == points[1] && amountX == points[2] && amountY == points[3],
+                                        onClick = {
+                                            accountNameX = points[0]; accountNameY = points[1]
+                                            amountX = points[2]; amountY = points[3]
+                                        },
+                                        label = { Text(stringResource(labelRes)) },
+                                    )
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    accountNameX = 0f
+                                    accountNameY = 0f
+                                    amountX = 0f
+                                    amountY = 1f
+                                }) {
+                                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.editor_restore_position))
+                                }
+                            }
+                            HorizontalDivider(
+                                Modifier.padding(vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                            EditorSlider(
+                                label = stringResource(R.string.editor_name_size),
+                                valueText = percentFormat.format(accountNameScale.toDouble()),
+                                value = accountNameScale,
+                                range = 0.7f..1.5f,
+                                onValueChange = { accountNameScale = it.coerceIn(0.7f, 1.5f) },
+                                onReset = { accountNameScale = 1f },
+                                resetDescription = stringResource(R.string.editor_reset_value, stringResource(R.string.editor_name_size)),
+                            )
+                            EditorSlider(
+                                label = stringResource(R.string.editor_balance_size),
+                                valueText = percentFormat.format(textScale.toDouble()),
+                                value = textScale,
+                                range = 0.7f..1.5f,
+                                onValueChange = { textScale = it.coerceIn(0.7f, 1.5f) },
+                                onReset = { textScale = 1f },
+                                resetDescription = stringResource(R.string.editor_reset_value, stringResource(R.string.editor_balance_size)),
+                            )
+                            HorizontalDivider(
+                                Modifier.padding(vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                            Text(stringResource(R.string.editor_text_color), style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    null to R.string.action_auto,
+                                    0xFFFFFFFFL to R.string.editor_color_white,
+                                    0xFF111111L to R.string.editor_color_black,
+                                    0xFFFFD54FL to R.string.editor_color_gold,
+                                    0xFFFFCDD2L to R.string.editor_color_light_red,
+                                ).forEach { (value, labelRes) ->
+                                    FilterChip(
+                                        selected = textColor == value,
+                                        onClick = { textColor = value },
+                                        leadingIcon = {
+                                            Box(
+                                                Modifier.size(16.dp).clip(CircleShape)
+                                                    .background(
+                                                        if (value == null) {
+                                                            Brush.sweepGradient(
+                                                                listOf(
+                                                                    MaterialTheme.colorScheme.primary,
+                                                                    MaterialTheme.colorScheme.tertiary,
+                                                                    MaterialTheme.colorScheme.secondary,
+                                                                )
+                                                            )
+                                                        } else {
+                                                            Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(value), androidx.compose.ui.graphics.Color(value)))
+                                                        }
+                                                    )
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            )
+                                        },
+                                        label = { Text(stringResource(labelRes)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (previewBalance == null) {
                         Text(
-                            displayCurrency.ifBlank { stringResource(R.string.binding_follow_primary) },
+                            if (balanceGloballyHidden) stringResource(R.string.editor_preview_hidden) else stringResource(R.string.editor_preview_unbound),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (displayCurrency.isNotBlank()) {
-                        TextButton(onClick = { displayCurrency = "" }) { Text(stringResource(R.string.action_auto)) }
+                }
+                EditorSection(
+                    title = stringResource(R.string.editor_layout_title),
+                    caption = stringResource(R.string.editor_layout_caption),
+                ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            1.586f to R.string.editor_ratio_standard,
+                            1f to R.string.editor_ratio_square,
+                            1.8f to R.string.editor_ratio_wide,
+                        ).forEach { (value, labelRes) ->
+                            FilterChip(
+                                selected = ratio == value,
+                                onClick = { ratio = value },
+                                label = { Text(stringResource(labelRes)) },
+                            )
+                        }
                     }
-                    TextButton(
-                        onClick = { displayCurrencyDialog = true },
-                        modifier = Modifier.testTag("editor-display-currency"),
-                    ) { Text(stringResource(R.string.action_choose)) }
+                    EditorSlider(
+                        label = stringResource(R.string.editor_aspect_ratio),
+                        valueText = ratioFormat.format(ratio.toDouble()),
+                        value = ratio,
+                        range = 1f..2f,
+                        onValueChange = { ratio = it.coerceIn(1f, 2f) },
+                        onReset = { ratio = 1.586f },
+                        resetDescription = stringResource(R.string.editor_reset_value, stringResource(R.string.editor_aspect_ratio)),
+                    )
+                    EditorSlider(
+                        label = stringResource(R.string.editor_corner_title),
+                        valueText = stringResource(R.string.editor_corner_value, corner.toInt()),
+                        value = corner,
+                        range = 0f..36f,
+                        onValueChange = { corner = it },
+                        onReset = { corner = 20f },
+                        resetDescription = stringResource(R.string.editor_reset_value, stringResource(R.string.editor_corner_title)),
+                    )
                 }
-                if (model != null) {
-                    Text(stringResource(R.string.editor_zoom_drag), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { updateCrop(CropTransform()) }) { Text(stringResource(R.string.editor_reset_crop)) }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.editor_image_fit), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { fit = "Crop" }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Crop", "Fit").forEach { FilterChip(selected = fit == it, onClick = { fit = it }, label = { Text(stringResource(if (it == "Crop") R.string.editor_fit_crop else R.string.editor_fit_contain)) }) } }
-                }
-                HorizontalDivider()
-                Text(stringResource(R.string.editor_overlay_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.editor_overlay_drag_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth().toggleable(value = showAccountName, role = Role.Switch, onValueChange = { showAccountName = it }), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_show_name), Modifier.weight(1f))
-                    Switch(checked = showAccountName, onCheckedChange = null)
-                }
-                Row(Modifier.fillMaxWidth().toggleable(value = showAmount, role = Role.Switch, onValueChange = { showAmount = it }), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_show_amount), Modifier.weight(1f))
-                    Switch(checked = showAmount, onCheckedChange = null)
-                }
-                Text(stringResource(R.string.editor_quick_align), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        R.string.editor_align_bottom to listOf(0f, 1f, 1f, 1f),
-                        R.string.editor_align_top to listOf(0f, 0f, 1f, 0f),
-                        R.string.editor_align_left to listOf(0f, 0f, 0f, 1f),
-                        R.string.editor_align_right to listOf(1f, 0f, 1f, 1f),
-                        R.string.editor_align_center to listOf(0.5f, 0.18f, 0.5f, 0.8f),
-                    ).forEach { (labelRes, points) ->
-                        FilterChip(
-                            selected = accountNameX == points[0] && accountNameY == points[1] && amountX == points[2] && amountY == points[3],
-                            onClick = {
-                                accountNameX = points[0]; accountNameY = points[1]
-                                amountX = points[2]; amountY = points[3]
-                            },
-                            label = { Text(stringResource(labelRes)) },
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        accountNameX = 0f
-                        accountNameY = 0f
-                        amountX = 0f
-                        amountY = 1f
-                    }) { Text(stringResource(R.string.editor_restore_position)) }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_name_size), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { accountNameScale = 1f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                }
-                Text(percentFormat.format(accountNameScale.toDouble()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = accountNameScale, onValueChange = { accountNameScale = it.coerceIn(0.7f, 1.5f) }, valueRange = 0.7f..1.5f)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_balance_size), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { textScale = 1f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                }
-                Text(percentFormat.format(textScale.toDouble()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = textScale, onValueChange = { textScale = it.coerceIn(0.7f, 1.5f) }, valueRange = 0.7f..1.5f)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_text_color), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { textColor = null }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        null to R.string.action_auto,
-                        0xFFFFFFFFL to R.string.editor_color_white,
-                        0xFF111111L to R.string.editor_color_black,
-                        0xFFFFD54FL to R.string.editor_color_gold,
-                        0xFFFFCDD2L to R.string.editor_color_light_red,
-                    ).forEach { (value, labelRes) ->
-                        FilterChip(
-                            selected = textColor == value,
-                            onClick = { textColor = value },
-                            label = { Text(stringResource(labelRes)) },
-                        )
-                    }
-                }
-                if (previewBalance == null) Text(
-                    if (balanceGloballyHidden) stringResource(R.string.editor_preview_hidden) else stringResource(R.string.editor_preview_unbound),
+                Text(
+                    stringResource(R.string.editor_bind_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(stringResource(R.string.editor_bind_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_aspect_ratio), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { ratio = 1.586f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.586f to R.string.editor_ratio_standard, 1f to R.string.editor_ratio_square, 1.8f to R.string.editor_ratio_wide).forEach { (value, labelRes) -> FilterChip(selected = ratio == value, onClick = { ratio = value }, label = { Text(stringResource(labelRes)) }) } }
-                Text(stringResource(R.string.editor_ratio_value, ratioFormat.format(ratio.toDouble())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = ratio, onValueChange = { ratio = it.coerceIn(1f, 2f) }, valueRange = 1f..2f)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.editor_corner, corner.toInt()), Modifier.weight(1f))
-                    TextButton(onClick = { corner = 20f }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(stringResource(R.string.action_restore_default)) }
-                }
-                Slider(value = corner, onValueChange = { corner = it }, valueRange = 0f..36f)
             }
         }
     }
@@ -944,5 +1125,113 @@ private val NetworkTiersSaver = mapSaver(
     ) { code ->
         displayCurrency = code
         displayCurrencyDialog = false
+    }
+}
+
+/**
+ * Studio-style chapter heading: a slim accent bar, a title and an optional caption.
+ * Chapters are separated by whitespace rather than nested cards, so the live preview
+ * stays the only strong surface on the page.
+ */
+@Composable
+private fun EditorSection(
+    title: String,
+    caption: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.width(3.dp).height(20.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun EditorValueRow(
+    label: String,
+    value: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAuto: (() -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        if (onAuto != null) {
+            TextButton(onClick = onAuto, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(stringResource(R.string.action_auto))
+            }
+        }
+        Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun OverlayToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun EditorSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onReset: () -> Unit,
+    resetDescription: String,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.RestartAlt,
+                    contentDescription = resetDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = range)
     }
 }

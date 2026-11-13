@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">Compte distant introuvable</string>
     <string name="wallet_account_missing">Compte introuvable</string>
     <string name="wallet_flip_back">Retourner au recto</string>
+    <string name="carousel_page_status">Page %1$d sur %2$d</string>
     <string name="library_title">Bibliothèque de cartes</string>
+    <string name="library_search_placeholder">Rechercher une carte</string>
+    <string name="library_search_clear">Effacer la recherche</string>
+    <string name="library_search_empty">Aucune carte correspondante</string>
+    <string name="library_search_empty_body">Essayez un autre nom, fournisseur ou catégorie.</string>
     <string name="library_empty">La bibliothèque est vide</string>
     <string name="library_empty_body">Les cartes retirées d\'un profil sont conservées ici et peuvent être réajoutées à tout moment.</string>
     <string name="library_in_wallet">Déjà dans ce profil</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">Ajouter une carte</string>
     <string name="editor_edit_title">Modifier la carte</string>
+    <string name="editor_identity_title">Informations de base</string>
+    <string name="editor_identity_caption">Nom, description, catégorie et fournisseur</string>
+    <string name="editor_category_title">Catégorie</string>
+    <string name="editor_type_caption">Types, réseaux, niveaux et devises</string>
+    <string name="editor_image_title">Image</string>
+    <string name="editor_layout_title">Visuel et forme</string>
+    <string name="editor_layout_caption">Recadrage, proportion et rayon des coins</string>
+    <string name="editor_preset_face">Visuel prédéfini</string>
+    <string name="editor_image_face">Visuel image</string>
+    <string name="editor_use_preset">Utiliser le visuel prédéfini</string>
+    <string name="editor_reset_value">Réinitialiser %1$s</string>
     <string name="editor_card_preview">Aperçu du visuel de la carte</string>
     <string name="editor_no_image">Aucune image sélectionnée ; le visuel préréglé sera utilisé</string>
     <string name="editor_choose_image">Choisir une image</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">Carré</string>
     <string name="editor_ratio_wide">Large</string>
     <string name="editor_ratio_value">Ratio %1$s</string>
-    <string name="editor_corner">Rayon des coins %1$d dp</string>
+    <string name="editor_corner_title">Rayon des coins</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Débit, crédit ou prépayée ; peut rester vide.</string>
     <string name="editor_type_section">Type de carte et réseau</string>
     <string name="editor_unsaved_title">Abandonner les modifications non enregistrées ?</string>

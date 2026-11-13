@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">원격 계정을 찾을 수 없습니다</string>
     <string name="wallet_account_missing">계정을 찾을 수 없습니다</string>
     <string name="wallet_flip_back">앞면으로 뒤집기</string>
+    <string name="carousel_page_status">%2$d페이지 중 %1$d페이지</string>
     <string name="library_title">카드 보관함</string>
+    <string name="library_search_placeholder">카드 검색</string>
+    <string name="library_search_clear">검색 지우기</string>
+    <string name="library_search_empty">일치하는 카드가 없습니다</string>
+    <string name="library_search_empty_body">다른 이름, 제공처 또는 분류를 입력해 보세요.</string>
     <string name="library_empty">보관함이 비어 있습니다</string>
     <string name="library_empty_body">프로필에서 제거한 카드는 여기에 보관되며 언제든지 다시 추가할 수 있습니다.</string>
     <string name="library_in_wallet">이 프로필에 있음</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">카드 추가</string>
     <string name="editor_edit_title">카드 편집</string>
+    <string name="editor_identity_title">기본 정보</string>
+    <string name="editor_identity_caption">이름, 설명, 분류, 제공처</string>
+    <string name="editor_category_title">분류</string>
+    <string name="editor_type_caption">카드 유형, 네트워크, 등급, 통화</string>
+    <string name="editor_image_title">이미지</string>
+    <string name="editor_layout_title">카드 앞면과 형태</string>
+    <string name="editor_layout_caption">자르기, 비율, 모서리 반경</string>
+    <string name="editor_preset_face">프리셋 카드 앞면</string>
+    <string name="editor_image_face">이미지 카드 앞면</string>
+    <string name="editor_use_preset">프리셋 카드 앞면 사용</string>
+    <string name="editor_reset_value">%1$s 초기화</string>
     <string name="editor_card_preview">카드 앞면 미리보기</string>
     <string name="editor_no_image">선택한 이미지가 없습니다. 프리셋 카드 앞면이 사용됩니다</string>
     <string name="editor_choose_image">이미지 선택</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">정사각형</string>
     <string name="editor_ratio_wide">와이드</string>
     <string name="editor_ratio_value">비율 %1$s</string>
-    <string name="editor_corner">모서리 반경 %1$d dp</string>
+    <string name="editor_corner_title">모서리 반경</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">직불 카드, 신용 카드 또는 선불 카드입니다. 비워 두어도 됩니다.</string>
     <string name="editor_type_section">카드 종류 및 브랜드</string>
     <string name="editor_unsaved_title">저장하지 않은 변경 사항을 버릴까요?</string>

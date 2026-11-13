@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">No se encontró la cuenta remota</string>
     <string name="wallet_account_missing">No se encontró la cuenta</string>
     <string name="wallet_flip_back">Girar al frente</string>
+    <string name="carousel_page_status">Página %1$d de %2$d</string>
     <string name="library_title">Biblioteca de tarjetas</string>
+    <string name="library_search_placeholder">Buscar tarjetas</string>
+    <string name="library_search_clear">Borrar búsqueda</string>
+    <string name="library_search_empty">No hay tarjetas coincidentes</string>
+    <string name="library_search_empty_body">Prueba con otro nombre, proveedor o categoría.</string>
     <string name="library_empty">La biblioteca está vacía</string>
     <string name="library_empty_body">Las tarjetas retiradas de un perfil se guardan aquí y puedes volver a añadirlas cuando quieras.</string>
     <string name="library_in_wallet">Ya está en este perfil</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">Añadir tarjeta</string>
     <string name="editor_edit_title">Editar tarjeta</string>
+    <string name="editor_identity_title">Información básica</string>
+    <string name="editor_identity_caption">Nombre, descripción, categoría y proveedor</string>
+    <string name="editor_category_title">Categoría</string>
+    <string name="editor_type_caption">Tipos, redes, niveles y monedas</string>
+    <string name="editor_image_title">Imagen</string>
+    <string name="editor_layout_title">Diseño y forma</string>
+    <string name="editor_layout_caption">Recorte, proporción y radio de esquina</string>
+    <string name="editor_preset_face">Diseño predefinido</string>
+    <string name="editor_image_face">Diseño de imagen</string>
+    <string name="editor_use_preset">Usar diseño predefinido</string>
+    <string name="editor_reset_value">Restablecer %1$s</string>
     <string name="editor_card_preview">Vista previa de la cara de la tarjeta</string>
     <string name="editor_no_image">No hay imagen seleccionada; se usará la cara de tarjeta preajustada</string>
     <string name="editor_choose_image">Elegir imagen</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">Cuadrado</string>
     <string name="editor_ratio_wide">Ancho</string>
     <string name="editor_ratio_value">Proporción %1$s</string>
-    <string name="editor_corner">Radio de esquina %1$d dp</string>
+    <string name="editor_corner_title">Radio de esquina</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Débito, crédito o prepago; puede quedar en blanco.</string>
     <string name="editor_type_section">Tipo de tarjeta y red</string>
     <string name="editor_unsaved_title">¿Descartar los cambios sin guardar?</string>

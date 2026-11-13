@@ -1,7 +1,5 @@
 package com.cardfolio.app
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +46,7 @@ fun WalletSettingsScreen(
     openOrder: () -> Unit,
     openBackup: () -> Unit,
     retry: () -> Unit,
+    openAbout: () -> Unit,
     primaryCurrency: String = com.cardfolio.app.finance.defaultCurrencyCode(),
     onPrimaryCurrency: (String) -> Unit = {},
     appearance: AppearanceViewModel = viewModel(),
@@ -57,11 +56,10 @@ fun WalletSettingsScreen(
     var colorDialog by remember { mutableStateOf(false) }
     var currencyDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
-    var aboutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val activity = LocalActivity.current
     val language = remember(context, languageDialog) { AppLanguage.current(context) }
-    val version = remember(context) { versionLabel(context) }
+    val version = remember(context) { appVersionLabel(context) }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
@@ -109,7 +107,7 @@ fun WalletSettingsScreen(
             )
             HorizontalDivider()
             SectionHeader(stringResource(R.string.settings_section_about))
-            SettingRow(stringResource(R.string.settings_about), version, Icons.Default.Info) { aboutDialog = true }
+            SettingRow(stringResource(R.string.settings_about), version, Icons.Default.Info, openAbout)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -136,7 +134,6 @@ fun WalletSettingsScreen(
         onPrimaryCurrency(code)
         currencyDialog = false
     }
-    if (aboutDialog) AboutDialog(version, onDismiss = { aboutDialog = false })
 }
 
 @Composable
@@ -277,33 +274,5 @@ private fun ColorSchemeDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-    )
-}
-
-@Composable
-private fun AboutDialog(version: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.app_name)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.about_body_offline), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.about_body_no_payment), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.about_body_backup), style = MaterialTheme.typography.bodyMedium)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-    )
-}
-
-@Suppress("DEPRECATION")
-private fun versionLabel(context: Context): String {
-    val packageInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-    val debug = (packageInfo?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    return context.getString(
-        R.string.settings_version,
-        packageInfo?.versionName ?: context.getString(R.string.state_unknown),
-        context.getString(if (debug) R.string.settings_build_debug else R.string.settings_build_release),
     )
 }

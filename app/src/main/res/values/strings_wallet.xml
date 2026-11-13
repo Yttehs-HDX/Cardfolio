@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">Remote account not found</string>
     <string name="wallet_account_missing">Account not found</string>
     <string name="wallet_flip_back">Flip to front</string>
+    <string name="carousel_page_status">Page %1$d of %2$d</string>
     <string name="library_title">Card library</string>
+    <string name="library_search_placeholder">Search cards</string>
+    <string name="library_search_clear">Clear search</string>
+    <string name="library_search_empty">No matching cards</string>
+    <string name="library_search_empty_body">Try another name, provider or category.</string>
     <string name="library_empty">The library is empty</string>
     <string name="library_empty_body">Cards removed from a profile are kept here and can be added back anytime.</string>
     <string name="library_in_wallet">Already in this profile</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">Add card</string>
     <string name="editor_edit_title">Edit card</string>
+    <string name="editor_identity_title">Basic info</string>
+    <string name="editor_identity_caption">Name, description, category and provider</string>
+    <string name="editor_category_title">Category</string>
+    <string name="editor_type_caption">Kinds, networks, tiers and currencies</string>
+    <string name="editor_image_title">Image</string>
+    <string name="editor_layout_title">Face and shape</string>
+    <string name="editor_layout_caption">Crop, ratio and corner radius</string>
+    <string name="editor_preset_face">Preset face</string>
+    <string name="editor_image_face">Image face</string>
+    <string name="editor_use_preset">Use preset face</string>
+    <string name="editor_reset_value">Reset %1$s</string>
     <string name="editor_card_preview">Card face preview</string>
     <string name="editor_no_image">No image selected; the preset card face will be used</string>
     <string name="editor_choose_image">Choose image</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">Square</string>
     <string name="editor_ratio_wide">Wide</string>
     <string name="editor_ratio_value">Ratio %1$s</string>
-    <string name="editor_corner">Corner radius %1$d dp</string>
+    <string name="editor_corner_title">Corner radius</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Debit, credit or prepaid; may be left blank.</string>
     <string name="editor_type_section">Card type and network</string>
     <string name="editor_unsaved_title">Discard unsaved changes?</string>

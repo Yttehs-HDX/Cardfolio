@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wallet_default_name">我的卡包</string>
     <string name="wallet_empty_title">收藏第一張卡面</string>
@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">找不到遠端戶口</string>
     <string name="wallet_account_missing">找不到戶口</string>
     <string name="wallet_flip_back">翻到正面</string>
+    <string name="carousel_page_status">第 %1$d 頁，共 %2$d 頁</string>
     <string name="library_title">卡面素材庫</string>
+    <string name="library_search_placeholder">搜尋卡片</string>
+    <string name="library_search_clear">清除搜尋</string>
+    <string name="library_search_empty">沒有符合的卡片</string>
+    <string name="library_search_empty_body">換個名稱、提供方或分類試試。</string>
     <string name="library_empty">素材庫是空的</string>
     <string name="library_empty_body">從卡包移除的卡片會保留在這裡，隨時可以重新加入。</string>
     <string name="library_in_wallet">已在此卡包中</string>
@@ -20,8 +25,20 @@
     <string name="library_delete_confirm">永久刪除</string>
     <string name="delete_from_profile_title">要從此卡包移除嗎？</string>
     <string name="delete_from_profile_body">%1$s 將從此卡包移除；卡面圖案與戶口會保留。</string>
+
     <string name="editor_add_title">新增卡片</string>
     <string name="editor_edit_title">編輯卡片</string>
+    <string name="editor_identity_title">基本資訊</string>
+    <string name="editor_identity_caption">名稱、描述、分類與提供方</string>
+    <string name="editor_category_title">分類</string>
+    <string name="editor_type_caption">卡片類型、卡組織、等級與貨幣</string>
+    <string name="editor_image_title">圖片</string>
+    <string name="editor_layout_title">卡面與版式</string>
+    <string name="editor_layout_caption">裁切方式、比例與圓角</string>
+    <string name="editor_preset_face">預設卡面</string>
+    <string name="editor_image_face">圖片卡面</string>
+    <string name="editor_use_preset">使用預設卡面</string>
+    <string name="editor_reset_value">重設%1$s</string>
     <string name="editor_card_preview">卡面預覽</string>
     <string name="editor_no_image">未選擇圖片；將使用預設卡面</string>
     <string name="editor_choose_image">選擇圖片</string>
@@ -56,7 +73,8 @@
     <string name="editor_ratio_square">正方形</string>
     <string name="editor_ratio_wide">寬版</string>
     <string name="editor_ratio_value">比例 %1$s</string>
-    <string name="editor_corner">圓角半徑 %1$d dp</string>
+    <string name="editor_corner_title">圓角半徑</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">借記卡、信用卡或預付卡；可留空。</string>
     <string name="editor_type_section">卡片類型與卡組織</string>
     <string name="editor_unsaved_title">要放棄未儲存的變更嗎？</string>

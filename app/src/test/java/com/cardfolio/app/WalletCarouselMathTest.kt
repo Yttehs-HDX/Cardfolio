@@ -43,6 +43,15 @@ class WalletCarouselMathTest {
         assertEquals(0f, CarouselMath.resistedOverscroll(0f, 18f), .0001f)
     }
 
+    @Test fun indicatorWindowKeepsSevenDotsAroundTheActiveCard() {
+        assertEquals(0 until 3, CarouselMath.indicatorWindow(3, 1))
+        assertEquals(0 until 7, CarouselMath.indicatorWindow(12, 0))
+        assertEquals(0 until 7, CarouselMath.indicatorWindow(12, 3))
+        assertEquals(2 until 9, CarouselMath.indicatorWindow(12, 5))
+        assertEquals(5 until 12, CarouselMath.indicatorWindow(12, 11))
+        assertEquals(IntRange.EMPTY, CarouselMath.indicatorWindow(0, 0))
+    }
+
     @Test fun slowForwardDragUsesOffsetWindow() {
         assertEquals(0, snap(.27f))
         assertEquals(1, snap(.28f))

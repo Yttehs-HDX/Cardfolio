@@ -67,12 +67,13 @@ class WalletSettingsNavigationTest {
             MaterialTheme {
                 WalletSettingsScreen(true, { actions += "back" },
                     { actions += "accounts" }, { actions += "library" }, { actions += "order" },
-                    { actions += "backup" }, { actions += "retry" }, appearance = appearance)
+                    { actions += "backup" }, { actions += "retry" }, { actions += "about" }, appearance = appearance)
             }
         }
         listOf("账户管理", "卡片素材库", "卡片排序", "重试余额查询", "备份与恢复").forEach {
             compose.onNodeWithText(it).performScrollTo().performClick()
         }
-        assertEquals(listOf("accounts", "library", "order", "retry", "backup"), actions)
+        compose.onNodeWithText("关于 Cardfolio").performScrollTo().performClick()
+        assertEquals(listOf("accounts", "library", "order", "retry", "backup", "about"), actions)
     }
 }

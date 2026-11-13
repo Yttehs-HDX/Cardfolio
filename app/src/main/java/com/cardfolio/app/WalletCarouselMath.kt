@@ -32,6 +32,18 @@ internal object CarouselMath {
 
     fun resistedOverscroll(overflowPx: Float, maxPx: Float): Float = min(overflowPx * BOUNDARY_FACTOR, maxPx)
 
+    /**
+     * Visible dot range for the carousel indicator. Phones keep a fixed-width strip of dots
+     * and slide the window around the active page instead of printing a page counter.
+     */
+    fun indicatorWindow(count: Int, active: Int, maxDots: Int = 7): IntRange {
+        if (count <= 0) return IntRange.EMPTY
+        val visible = min(count, maxDots)
+        val safeActive = active.coerceIn(0, count - 1)
+        val start = if (count <= maxDots) 0 else (safeActive - visible / 2).coerceIn(0, count - visible)
+        return start until start + visible
+    }
+
     fun snapTarget(
         offset: Float,
         dragStartOffset: Float,

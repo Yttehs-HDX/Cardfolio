@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">リモートアカウントが見つかりません</string>
     <string name="wallet_account_missing">アカウントが見つかりません</string>
     <string name="wallet_flip_back">表面に戻す</string>
+    <string name="carousel_page_status">%2$d ページ中 %1$d ページ</string>
     <string name="library_title">カードライブラリ</string>
+    <string name="library_search_placeholder">カードを検索</string>
+    <string name="library_search_clear">検索をクリア</string>
+    <string name="library_search_empty">一致するカードがありません</string>
+    <string name="library_search_empty_body">別の名前、提供元、分類を試してください。</string>
     <string name="library_empty">ライブラリは空です</string>
     <string name="library_empty_body">プロファイルから削除したカードはここに保存され、いつでも追加し直せます。</string>
     <string name="library_in_wallet">このプロファイルに追加済み</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">カードを追加</string>
     <string name="editor_edit_title">カードを編集</string>
+    <string name="editor_identity_title">基本情報</string>
+    <string name="editor_identity_caption">名前、説明、分類、提供元</string>
+    <string name="editor_category_title">分類</string>
+    <string name="editor_type_caption">カード種別、ネットワーク、等級、通貨</string>
+    <string name="editor_image_title">画像</string>
+    <string name="editor_layout_title">カードフェイスと形状</string>
+    <string name="editor_layout_caption">トリミング、比率、角の丸み</string>
+    <string name="editor_preset_face">プリセットフェイス</string>
+    <string name="editor_image_face">画像フェイス</string>
+    <string name="editor_use_preset">プリセットフェイスを使用</string>
+    <string name="editor_reset_value">%1$sをリセット</string>
     <string name="editor_card_preview">カードフェイスのプレビュー</string>
     <string name="editor_no_image">画像が選択されていません。プリセットのカードフェイスを使用します</string>
     <string name="editor_choose_image">画像を選択</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">スクエア</string>
     <string name="editor_ratio_wide">ワイド</string>
     <string name="editor_ratio_value">比率 %1$s</string>
-    <string name="editor_corner">角の半径 %1$d dp</string>
+    <string name="editor_corner_title">角の半径</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">デビット、クレジット、プリペイドのいずれか。空欄でもかまいません。</string>
     <string name="editor_type_section">カードの種類とブランド</string>
     <string name="editor_unsaved_title">未保存の変更を破棄しますか？</string>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -46,7 +45,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
@@ -254,27 +256,27 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
 @Composable
 private fun CarouselIndicator(count: Int, active: Int) {
     if (count <= 1) return
-    if (count > 8) {
-        Text(
-            "${active + 1} / $count",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(count) { index ->
-                val width by animateDpAsState(if (index == active) 18.dp else 6.dp, label = "dot-$index")
-                Box(
-                    Modifier
-                        .height(6.dp)
-                        .width(width)
-                        .clip(CircleShape)
-                        .background(
-                            if (index == active) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                        )
-                )
-            }
+    // Keep the dot row bounded: phone-style home screens show a sliding window of dots
+    // rather than a growing strip or a page counter.
+    val window = CarouselMath.indicatorWindow(count, active)
+    val description = stringResource(R.string.carousel_page_status, active + 1, count)
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        window.forEach { index ->
+            val width by animateDpAsState(if (index == active) 18.dp else 6.dp, label = "dot-$index")
+            Box(
+                Modifier
+                    .height(6.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(
+                        if (index == active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                    )
+            )
         }
     }
 }

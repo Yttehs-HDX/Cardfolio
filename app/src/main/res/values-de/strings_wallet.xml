@@ -8,7 +8,12 @@
     <string name="wallet_remote_account_missing">Remote-Konto nicht gefunden</string>
     <string name="wallet_account_missing">Konto nicht gefunden</string>
     <string name="wallet_flip_back">Zur Vorderseite drehen</string>
+    <string name="carousel_page_status">Seite %1$d von %2$d</string>
     <string name="library_title">Kartenbibliothek</string>
+    <string name="library_search_placeholder">Karten suchen</string>
+    <string name="library_search_clear">Suche löschen</string>
+    <string name="library_search_empty">Keine passenden Karten</string>
+    <string name="library_search_empty_body">Versuchen Sie einen anderen Namen, Anbieter oder eine andere Kategorie.</string>
     <string name="library_empty">Die Bibliothek ist leer</string>
     <string name="library_empty_body">Aus einem Profil entfernte Karten bleiben hier erhalten und können jederzeit wieder hinzugefügt werden.</string>
     <string name="library_in_wallet">Bereits in diesem Profil</string>
@@ -23,6 +28,17 @@
 
     <string name="editor_add_title">Karte hinzufügen</string>
     <string name="editor_edit_title">Karte bearbeiten</string>
+    <string name="editor_identity_title">Grunddaten</string>
+    <string name="editor_identity_caption">Name, Beschreibung, Kategorie und Anbieter</string>
+    <string name="editor_category_title">Kategorie</string>
+    <string name="editor_type_caption">Kartentypen, Netzwerke, Stufen und Währungen</string>
+    <string name="editor_image_title">Bild</string>
+    <string name="editor_layout_title">Motiv und Form</string>
+    <string name="editor_layout_caption">Zuschnitt, Seitenverhältnis und Eckenradius</string>
+    <string name="editor_preset_face">Vorlagenmotiv</string>
+    <string name="editor_image_face">Bildmotiv</string>
+    <string name="editor_use_preset">Vorlagenmotiv verwenden</string>
+    <string name="editor_reset_value">%1$s zurücksetzen</string>
     <string name="editor_card_preview">Vorschau des Kartenmotivs</string>
     <string name="editor_no_image">Kein Bild ausgewählt; das voreingestellte Kartenmotiv wird verwendet</string>
     <string name="editor_choose_image">Bild auswählen</string>
@@ -57,7 +73,8 @@
     <string name="editor_ratio_square">Quadrat</string>
     <string name="editor_ratio_wide">Breit</string>
     <string name="editor_ratio_value">Verhältnis %1$s</string>
-    <string name="editor_corner">Eckenradius %1$d dp</string>
+    <string name="editor_corner_title">Eckenradius</string>
+    <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Debit, Kredit oder Prepaid; kann leer bleiben.</string>
     <string name="editor_type_section">Kartentyp und Netzwerk</string>
     <string name="editor_unsaved_title">Nicht gespeicherte Änderungen verwerfen?</string>

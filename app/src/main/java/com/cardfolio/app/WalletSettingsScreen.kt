@@ -20,7 +20,9 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
@@ -31,8 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -48,48 +52,70 @@ fun WalletSettingsScreen(
     openBackup: () -> Unit,
     retry: () -> Unit,
     openProfiles: () -> Unit = {},
+    primaryCurrency: String = com.cardfolio.app.finance.defaultCurrencyCode(),
+    onPrimaryCurrency: (String) -> Unit = {},
     appearance: AppearanceViewModel = viewModel(),
 ) {
     val display by appearance.state.collectAsStateWithLifecycle()
     var themeDialog by remember { mutableStateOf(false) }
     var colorDialog by remember { mutableStateOf(false) }
+    var currencyDialog by remember { mutableStateOf(false) }
+    var languageDialog by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val language = remember(context, languageDialog) { AppLanguage.current(context) }
     val version = remember(context) { versionLabel(context) }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("设置") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回卡包") }
+        TopAppBar(title = { Text(stringResource(R.string.settings_title)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionHeader("账户")
-            SettingRow("切换卡包", "Manual 与 Wealthfolio 账户", Icons.Default.People, openProfiles)
-            SettingRow("账户管理", "创建、编辑与绑定账户", Icons.Default.AccountBalanceWallet, openAccounts)
-            SettingRow("卡片素材库", "复用卡片或永久删除", Icons.Default.PhotoLibrary, openLibrary)
-            SettingRow("卡片排序", "拖动调整卡包内卡片顺序", Icons.Default.DragHandle, openOrder)
-            SettingRow("重命名卡包", "修改当前卡包的名称", Icons.Default.Edit, rename)
-            HorizontalDivider()
-            SectionHeader("外观")
-            SettingRow("主题", display.mode.label, Icons.Default.DarkMode) { themeDialog = true }
+            SectionHeader(stringResource(R.string.settings_section_accounts))
             SettingRow(
-                "配色方案",
-                if (display.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "跟随系统壁纸"
-                else display.colorPreset.label,
+                stringResource(R.string.settings_primary_currency),
+                stringResource(
+                    R.string.settings_primary_currency_subtitle,
+                    primaryCurrency,
+                    currencyName(primaryCurrency),
+                ),
+                Icons.Default.Payments,
+            ) { currencyDialog = true }
+            SettingRow(stringResource(R.string.settings_switch_profile), stringResource(R.string.settings_switch_profile_subtitle), Icons.Default.People, openProfiles)
+            SettingRow(stringResource(R.string.settings_accounts), stringResource(R.string.settings_accounts_subtitle), Icons.Default.AccountBalanceWallet, openAccounts)
+            SettingRow(stringResource(R.string.settings_library), stringResource(R.string.settings_library_subtitle), Icons.Default.PhotoLibrary, openLibrary)
+            SettingRow(stringResource(R.string.settings_card_order), stringResource(R.string.settings_card_order_subtitle), Icons.Default.DragHandle, openOrder)
+            SettingRow(stringResource(R.string.settings_rename_profile), stringResource(R.string.settings_rename_profile_subtitle), Icons.Default.Edit, rename)
+            HorizontalDivider()
+            SectionHeader(stringResource(R.string.settings_section_appearance))
+            SettingRow(stringResource(R.string.settings_theme), stringResource(display.mode.labelRes), Icons.Default.DarkMode) { themeDialog = true }
+            SettingRow(
+                stringResource(R.string.settings_color_scheme),
+                if (display.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stringResource(R.string.settings_color_scheme_subtitle_dynamic)
+                else stringResource(display.colorPreset.labelRes),
                 Icons.Default.Palette,
             ) { colorDialog = true }
             HorizontalDivider()
-            SectionHeader("数据")
-            SettingRow("备份与恢复", "导出加密备份；恢复会替换本机数据", Icons.Default.Backup, openBackup)
-            if (canRetry) SettingRow("重试余额查询", "余额查询失败时重新尝试", Icons.Default.Refresh, retry)
+            SectionHeader(stringResource(R.string.settings_section_language))
+            SettingRow(
+                stringResource(R.string.settings_language),
+                stringResource(R.string.settings_language_subtitle),
+                Icons.Default.Language,
+            ) { languageDialog = true }
+            HorizontalDivider()
+            SectionHeader(stringResource(R.string.settings_section_data))
+            SettingRow(stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_subtitle), Icons.Default.Backup, openBackup)
+            if (canRetry) SettingRow(stringResource(R.string.settings_retry_balance), stringResource(R.string.settings_retry_balance_subtitle), Icons.Default.Refresh, retry)
             Text(
-                "卸载应用可能删除本地卡片与财务数据，请先导出备份。",
+                stringResource(R.string.settings_uninstall_warning),
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             HorizontalDivider()
-            SectionHeader("关于")
-            SettingRow("关于 Cardfolio", version, Icons.Default.Info) { aboutDialog = true }
+            SectionHeader(stringResource(R.string.settings_section_about))
+            SettingRow(stringResource(R.string.settings_about), version, Icons.Default.Info) { aboutDialog = true }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -104,6 +130,18 @@ fun WalletSettingsScreen(
         onUseDynamic = { appearance.setDynamicColor(true) },
         onSelectPreset = { appearance.setColorPreset(it) },
     )
+    if (languageDialog) LanguageDialog(
+        current = language,
+        onDismiss = { languageDialog = false },
+        onSelect = { selected ->
+            languageDialog = false
+            if (activity != null && selected != language) AppLocale.set(activity, selected)
+        },
+    )
+    if (currencyDialog) CurrencyPickerDialog(primaryCurrency, titleRes = R.string.settings_primary_currency, onDismiss = { currencyDialog = false }) { code ->
+        onPrimaryCurrency(code)
+        currencyDialog = false
+    }
     if (aboutDialog) AboutDialog(version, onDismiss = { aboutDialog = false })
 }
 
@@ -137,7 +175,7 @@ private fun SettingRow(
 private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (ThemeMode) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("主题") },
+        title = { Text(stringResource(R.string.settings_theme)) },
         text = {
             Column {
                 ThemeMode.entries.forEach { mode ->
@@ -149,12 +187,37 @@ private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (Th
                     ) {
                         RadioButton(selected = mode == current, onClick = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(mode.labelRes), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+    )
+}
+
+@Composable
+private fun LanguageDialog(current: AppLanguage, onDismiss: () -> Unit, onSelect: (AppLanguage) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_language)) },
+        text = {
+            Column {
+                AppLanguage.entries.forEach { language ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(language == current, role = Role.RadioButton, onClick = { onSelect(language) })
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = language == current, onClick = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(language.labelRes), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     )
 }
 
@@ -168,13 +231,13 @@ private fun ColorSchemeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("配色方案") },
+        title = { Text(stringResource(R.string.settings_color_scheme)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (dynamicSupported) {
                     ListItem(
-                        headlineContent = { Text("跟随系统壁纸") },
-                        supportingContent = { Text("Android 12 及以上的动态取色") },
+                        headlineContent = { Text(stringResource(R.string.color_dynamic_wallpaper)) },
+                        supportingContent = { Text(stringResource(R.string.color_dynamic_description)) },
                         leadingContent = {
                             Box(
                                 Modifier.size(28.dp).clip(CircleShape).background(
@@ -190,7 +253,7 @@ private fun ColorSchemeDialog(
                             )
                         },
                         trailingContent = if (current.dynamicColor) {
-                            ({ Icon(Icons.Default.Check, contentDescription = "当前配色", tint = MaterialTheme.colorScheme.primary) })
+                            ({ Icon(Icons.Default.Check, contentDescription = stringResource(R.string.state_current_color), tint = MaterialTheme.colorScheme.primary) })
                         } else null,
                         modifier = Modifier.clickable {
                             onUseDynamic()
@@ -202,13 +265,13 @@ private fun ColorSchemeDialog(
                 }
                 ColorPreset.entries.forEach { preset ->
                     ListItem(
-                        headlineContent = { Text(preset.label) },
-                        supportingContent = { Text(preset.description) },
+                        headlineContent = { Text(stringResource(preset.labelRes)) },
+                        supportingContent = { Text(stringResource(preset.descriptionRes)) },
                         leadingContent = {
                             Box(Modifier.size(28.dp).clip(CircleShape).background(colorPresetSwatch(preset)))
                         },
                         trailingContent = if (!current.dynamicColor && current.colorPreset == preset) {
-                            ({ Icon(Icons.Default.Check, contentDescription = "当前配色", tint = MaterialTheme.colorScheme.primary) })
+                            ({ Icon(Icons.Default.Check, contentDescription = stringResource(R.string.state_current_color), tint = MaterialTheme.colorScheme.primary) })
                         } else null,
                         modifier = Modifier.clickable {
                             onSelectPreset(preset)
@@ -219,7 +282,7 @@ private fun ColorSchemeDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     )
 }
 
@@ -227,16 +290,16 @@ private fun ColorSchemeDialog(
 private fun AboutDialog(version: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cardfolio") },
+        title = { Text(stringResource(R.string.app_name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("离线卡面收藏应用。卡片、账户和账本都保存在本机。", style = MaterialTheme.typography.bodyMedium)
-                Text("应用不提供支付或银行卡认证功能，也不会读取真实卡号。", style = MaterialTheme.typography.bodyMedium)
-                Text("卸载应用会删除本机数据；请定期导出备份，备份密码丢失后无法恢复。", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.about_body_offline), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.about_body_no_payment), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.about_body_backup), style = MaterialTheme.typography.bodyMedium)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     )
 }
 
@@ -244,5 +307,9 @@ private fun AboutDialog(version: String, onDismiss: () -> Unit) {
 private fun versionLabel(context: Context): String {
     val packageInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
     val debug = (packageInfo?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    return "版本 ${packageInfo?.versionName ?: "未知"} · ${if (debug) "调试构建" else "正式构建"}"
+    return context.getString(
+        R.string.settings_version,
+        packageInfo?.versionName ?: context.getString(R.string.state_unknown),
+        context.getString(if (debug) R.string.settings_build_debug else R.string.settings_build_release),
+    )
 }

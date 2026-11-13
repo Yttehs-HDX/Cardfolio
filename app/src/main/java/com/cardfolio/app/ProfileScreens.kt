@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,8 +69,8 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
                 } else {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.name, style = MaterialTheme.typography.headlineSmall)
-                        Text("${current.sourceType} 暂未支持连接")
-                        Button(onClick = { profilesOpen = true }) { Text("切换卡包") }
+                        Text(stringResource(R.string.profile_unsupported_connection, profileSourceLabel(current.sourceType)))
+                        Button(onClick = { profilesOpen = true }) { Text(stringResource(R.string.profile_switch)) }
                     }
                     if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
                 }
@@ -84,7 +85,13 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
             com.cardfolio.app.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) }, active = remoteSetup)
         }
     }
-    error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text("确定") } }) }
+    error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text(stringResource(R.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text(stringResource(R.string.action_ok)) } }) }
+}
+
+@Composable
+private fun profileSourceLabel(source: String): String = when (source) {
+    "WEALTHFOLIO" -> stringResource(R.string.profile_source_wealthfolio)
+    else -> stringResource(R.string.profile_source_manual)
 }
 
 @Composable
@@ -114,10 +121,10 @@ private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, open
             Spacer(Modifier.height(24.dp))
             Text("Cardfolio", style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
-            Text("创建第一个卡包", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.profile_create_first), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
             Text(
-                "卡包用于分别管理卡片、账户和排序。数据仅保存在你的设备上。",
+                stringResource(R.string.profile_create_first_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -126,8 +133,8 @@ private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, open
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(60) },
-                label = { Text("卡包名称") },
-                placeholder = { Text("例如：我的卡包") },
+                label = { Text(stringResource(R.string.profile_name_label)) },
+                placeholder = { Text(stringResource(R.string.profile_name_placeholder)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && !busy) controller.create(name) }),
@@ -138,9 +145,9 @@ private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, open
                 onClick = { controller.create(name) },
                 enabled = !busy && name.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("创建卡包") }
+            ) { Text(stringResource(R.string.profile_create)) }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = openRemote, enabled = !busy) { Text("连接 Wealthfolio") }
+            TextButton(onClick = openRemote, enabled = !busy) { Text(stringResource(R.string.profile_connect_wealthfolio)) }
         }
     }
 }
@@ -151,15 +158,15 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
     var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text("卡包") }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.profile_dialog_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
-                "卸载应用可能删除本地卡片与财务数据，请先导出备份。",
+                stringResource(R.string.settings_uninstall_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ListItem(
-                headlineContent = { Text("备份与恢复") },
+                headlineContent = { Text(stringResource(R.string.profile_backup_restore)) },
                 leadingContent = { Icon(Icons.Default.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 modifier = Modifier.clickable(enabled = !busy) { if (canChange()) openBackup() },
                 colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
@@ -169,7 +176,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                 val current = profile.id == selection.current?.id
                 ListItem(
                     headlineContent = { Text(profile.name) },
-                    supportingContent = { Text(if (current) "${profile.sourceType} · 当前卡包" else profile.sourceType) },
+                    supportingContent = { Text(if (current) stringResource(R.string.profile_current_subtitle, profileSourceLabel(profile.sourceType)) else profileSourceLabel(profile.sourceType)) },
                     leadingContent = {
                         Icon(
                             if (profile.sourceType == "WEALTHFOLIO") Icons.Default.Cloud else Icons.Default.AccountBalanceWallet,
@@ -177,7 +184,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     },
-                    trailingContent = if (current) ({ Icon(Icons.Default.Check, contentDescription = "当前卡包", tint = MaterialTheme.colorScheme.primary) }) else null,
+                    trailingContent = if (current) ({ Icon(Icons.Default.Check, contentDescription = stringResource(R.string.state_current_profile), tint = MaterialTheme.colorScheme.primary) }) else null,
                     modifier = Modifier.clickable(enabled = !busy && !current) {
                         if (canChange()) {
                             controller.select(profile.id)
@@ -187,38 +194,40 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 )
                 Row(Modifier.padding(start = 56.dp)) {
+                    val renameDescription = stringResource(R.string.profile_rename_description, profile.name)
+                    val deleteDescription = stringResource(R.string.profile_delete_description, profile.name)
                     TextButton(
-                        modifier = Modifier.semantics { contentDescription = "重命名卡包 ${profile.name}" },
+                        modifier = Modifier.semantics { contentDescription = renameDescription },
                         enabled = !busy,
                         onClick = { name = profile.name; nameFor = profile },
-                    ) { Text("重命名") }
+                    ) { Text(stringResource(R.string.profile_rename_title)) }
                     if (selection.profiles.size > 1) {
                         TextButton(
-                            modifier = Modifier.semantics { contentDescription = "删除卡包 ${profile.name}" },
+                            modifier = Modifier.semantics { contentDescription = deleteDescription },
                             enabled = !busy,
                             onClick = { deleting = profile },
-                        ) { Text("删除") }
+                        ) { Text(stringResource(R.string.action_delete)) }
                     }
                 }
             }
             if (selection.profiles.size <= 1) {
                 Text(
-                    "至少保留一个卡包，无法删除最后一个。",
+                    stringResource(R.string.profile_keep_one),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
-    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text("添加 Wealthfolio") }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text("新建 Manual 卡包") } } }, dismissButton = { TextButton(onClick = close) { Text("关闭") } })
-    if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(if (creating) "新建卡包" else "重命名卡包") }, text = { OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true) }, confirmButton = {
+    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(R.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text(stringResource(R.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_close)) } })
+    if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(stringResource(if (creating) R.string.profile_create_title else R.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.label_name)) }, singleLine = true) }, confirmButton = {
         TextButton(enabled = !busy && name.isNotBlank(), onClick = {
             if (canChange()) {
                 if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
                 close()
                 creating = false; nameFor = null
             }
-        }) { Text("保存") }
-    }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text("取消") } })
-    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除卡包？") }, text = { Text(if (profile.sourceType == "WEALTHFOLIO") "将删除 ${profile.name} 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。" else "删除 ${profile.name} 将删除该卡包的账户、账本和绑定。共享卡片素材及其他卡包不会删除。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
+        }) { Text(stringResource(R.string.action_save)) }
+    }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text(stringResource(R.string.action_cancel)) } })
+    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.profile_delete_title)) }, text = { Text(stringResource(if (profile.sourceType == "WEALTHFOLIO") R.string.profile_delete_wealthfolio_body else R.string.profile_delete_manual_body, profile.name)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text(stringResource(R.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } }) }
 }

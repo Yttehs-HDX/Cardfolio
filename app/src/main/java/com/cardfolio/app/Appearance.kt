@@ -1,6 +1,7 @@
 package com.cardfolio.app
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -14,23 +15,27 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Display preferences are device-local: they are not part of a portable backup. */
-enum class ThemeMode(val storageValue: String, val label: String) {
-    SYSTEM("system", "跟随系统"),
-    LIGHT("light", "浅色"),
-    DARK("dark", "深色");
+enum class ThemeMode(val storageValue: String, @StringRes val labelRes: Int) {
+    SYSTEM("system", R.string.theme_system),
+    LIGHT("light", R.string.theme_light),
+    DARK("dark", R.string.theme_dark);
 
     companion object {
         fun fromStorage(value: String?): ThemeMode = entries.firstOrNull { it.storageValue == value } ?: SYSTEM
     }
 }
 
-enum class ColorPreset(val storageValue: String, val label: String, val description: String) {
-    JADE("jade", "青玉", "深绿、黄铜与酒红"),
-    INDIGO("indigo", "靛蓝", "冷蓝与灰紫"),
-    PLUM("plum", "梅红", "梅子与旧金"),
-    SLATE("slate", "石板", "蓝灰与铜色"),
-    OCHRE("ochre", "赭石", "土金与松绿"),
-    INK("ink", "墨色", "黑灰与暖纸");
+enum class ColorPreset(
+    val storageValue: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+) {
+    JADE("jade", R.string.color_preset_jade, R.string.color_preset_jade_description),
+    INDIGO("indigo", R.string.color_preset_indigo, R.string.color_preset_indigo_description),
+    PLUM("plum", R.string.color_preset_plum, R.string.color_preset_plum_description),
+    SLATE("slate", R.string.color_preset_slate, R.string.color_preset_slate_description),
+    OCHRE("ochre", R.string.color_preset_ochre, R.string.color_preset_ochre_description),
+    INK("ink", R.string.color_preset_ink, R.string.color_preset_ink_description);
 
     companion object {
         fun fromStorage(value: String?): ColorPreset = entries.firstOrNull { it.storageValue == value } ?: JADE

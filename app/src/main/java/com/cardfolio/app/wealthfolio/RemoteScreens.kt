@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,9 +30,9 @@ import java.util.Date
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardfolio.app.PredictiveBackLayer
+import com.cardfolio.app.R
+import com.cardfolio.app.text
 import com.cardfolio.app.WalletViewModel
-
-private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun RemoteSetupScreen(back: () -> Unit, complete: (String) -> Unit, active: Boolean = true, vm: RemoteViewModel = viewModel()) {
@@ -53,8 +54,8 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     val screen: @Composable () -> Unit = {
         Scaffold(topBar = {
         TopAppBar(
-            title = { Text("添加 Wealthfolio") },
-            navigationIcon = { IconButton(onClick = back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            title = { Text(stringResource(R.string.remote_add_wealthfolio_title)) },
+            navigationIcon = { IconButton(onClick = back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } },
         )
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -62,24 +63,24 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                 RadioButton(restMode, onClick = { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" })
                 RadioButton(!restMode, onClick = { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" })
             }
-            Text(if (restMode) "REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。" else "使用官方 MCP 的只读令牌。MCP 不回显 Profile 身份，请核对所填 ID。")
-            OutlinedTextField(name, { name = it }, label = { Text("卡包名称") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(url, { url = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
+            Text(stringResource(if (restMode) R.string.remote_rest_help else R.string.remote_mcp_help))
+            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.profile_name_label)) }, enabled = !busy, singleLine = true)
+            OutlinedTextField(url, { url = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text(stringResource(R.string.remote_server_url)) }, enabled = !busy, singleLine = true)
             if (restMode) {
-                OutlinedTextField(password, { password = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text("服务器密码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Button(enabled = !busy && url.isNotBlank() && password.isNotEmpty(), onClick = { vm.discoverRestProfiles(url, password, skipTls) }) { Text("获取远程 Profile") }
-                if (restProfilesLoaded && restProfiles.isEmpty()) Text("没有可访问的远程 Profile。")
-                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { selectedProfileId = item.id; proof = "" }) { Text(item.name + (if (item.locked) " · 已锁定" else "") + (if (item.id == selectedProfileId) " ✓" else "")) } }
-                if (selectedRestProfile?.locked == true) OutlinedTextField(proof, { proof = it }, label = { Text("Profile 密码或恢复码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(password, { password = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text(stringResource(R.string.remote_server_password)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                Button(enabled = !busy && url.isNotBlank() && password.isNotEmpty(), onClick = { vm.discoverRestProfiles(url, password, skipTls) }) { Text(stringResource(R.string.remote_fetch_profiles)) }
+                if (restProfilesLoaded && restProfiles.isEmpty()) Text(stringResource(R.string.remote_no_profiles))
+                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { selectedProfileId = item.id; proof = "" }) { Text(item.name + (if (item.locked) stringResource(R.string.remote_locked_suffix) else "") + (if (item.id == selectedProfileId) " ✓" else "")) } }
+                if (selectedRestProfile?.locked == true) OutlinedTextField(proof, { proof = it }, label = { Text(stringResource(R.string.remote_profile_proof)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             } else {
-                OutlinedTextField(remoteProfileId, { remoteProfileId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
-                OutlinedTextField(token, { token = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(remoteProfileId, { remoteProfileId = it }, label = { Text(stringResource(R.string.remote_profile_id)) }, enabled = !busy, singleLine = true)
+                OutlinedTextField(token, { token = it }, label = { Text(stringResource(R.string.remote_readonly_token)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skipTls, { skipTls = it; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
-            if (skipTls) Text("服务器身份不会被验证，请仅在可信网络使用。", color = MaterialTheme.colorScheme.error)
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skipTls, { skipTls = it; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text(stringResource(R.string.remote_skip_tls)) }
+            if (skipTls) Text(stringResource(R.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
             Button(enabled = !busy && name.isNotBlank() && url.isNotBlank() && if (restMode) selectedRestProfile != null && password.isNotEmpty() && (selectedRestProfile.locked.not() || proof.isNotEmpty()) else remoteProfileId.isNotBlank() && token.isNotBlank(), onClick = {
                 if (restMode) selectedRestProfile?.let { vm.createRest(name, url, it, password, proof.ifEmpty { null }, skipTls) } else vm.create(name, url, remoteProfileId, token, skipTls)
-            }) { Text(if (busy) "正在连接…" else "测试连接并保存") }
+            }) { Text(stringResource(if (busy) R.string.remote_connecting else R.string.remote_test_save)) }
         }
     }
     }
@@ -88,7 +89,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
         active = active,
         predictive = !busy,
     ) { screen() }
-    error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("连接失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+    error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.remote_connection_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,16 +129,16 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     val screen: @Composable () -> Unit = {
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text("远程账户") },
+                title = { Text(stringResource(R.string.remote_accounts_title)) },
                 navigationIcon = {
                     IconButton(onClick = back, enabled = !busy && pendingSelection == null) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { vm.refresh(profileId) }, enabled = !busy && !refreshing && pendingSelection == null) {
                         if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.Refresh, "刷新")
+                        else Icon(Icons.Default.Refresh, stringResource(R.string.remote_refresh))
                     }
                 },
             )
@@ -154,7 +155,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                             Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    if (pendingSelection != null) "正在切换远程 Profile…" else connection?.displayName ?: "远程 Profile",
+                                    if (pendingSelection != null) stringResource(R.string.remote_switching_profile) else connection?.displayName ?: stringResource(R.string.remote_profile),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 if (pendingSelection == null) {
@@ -171,51 +172,64 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                                 val verified = connection?.authMode == "REST" && connection?.skipTls != true
                                 Icon(
                                     if (verified) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                    contentDescription = if (verified) "身份已验证" else "身份未验证",
+                                    contentDescription = if (verified) stringResource(R.string.remote_identity_verified) else stringResource(R.string.remote_identity_unverified),
                                     tint = if (verified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                 )
                             }
                         }
                         if (pendingSelection == null) {
-                            connection?.remoteProfileId?.let { Text("远程 Profile ID：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            if (connection?.authMode == "REST") connection?.displayName?.let { Text("远程 Profile：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            val remoteId = connection?.remoteProfileId
+                            if (remoteId != null) Text(stringResource(R.string.remote_profile_id_line, remoteId), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val displayName = connection?.displayName
+                            if (connection?.authMode == "REST" && displayName != null) Text(stringResource(R.string.remote_profile_line, displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 when {
-                                    connection == null -> "尚未连接远程 Profile。"
-                                    connection?.authMode == "REST" && connection?.skipTls == true -> "REST 解锁响应的 Profile ID 已匹配；TLS 未验证服务器身份。"
-                                    connection?.authMode == "REST" -> "REST Profile 身份已通过服务器解锁响应验证。"
-                                    else -> "远程 Profile 身份未验证：服务器没有返回身份确认，请核对 ID。"
+                                    connection == null -> stringResource(R.string.remote_not_connected)
+                                    connection?.authMode == "REST" && connection?.skipTls == true -> stringResource(R.string.remote_identity_rest_skip_tls)
+                                    connection?.authMode == "REST" -> stringResource(R.string.remote_identity_rest_verified)
+                                    else -> stringResource(R.string.remote_identity_mcp_unverified)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val syncedAt = connection?.syncedAt
+                            val syncText = if (syncedAt != null) {
+                                stringResource(R.string.remote_last_sync, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(syncedAt)))
+                            } else {
+                                stringResource(R.string.remote_not_synced)
+                            }
                             Text(
-                                connection?.syncedAt?.let { "上次同步：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "尚未同步",
+                                syncText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            connection?.lastFailure?.let { Text(if (it == "AUTH") "认证失败，显示上次缓存" else "刷新失败，显示上次缓存", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            val failure = connection?.lastFailure
+                            if (failure != null) {
+                                Text(if (failure == "AUTH") stringResource(R.string.remote_auth_failed_cache) else stringResource(R.string.remote_refresh_failed_cache), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                             if (connection != null && connection?.lastFailure == null) {
-                                Text(if (refreshedProfile == profileId) "本次读取成功" else "显示上次缓存", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (refreshedProfile == profileId) stringResource(R.string.remote_read_success) else stringResource(R.string.remote_showing_cache), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (connection?.truncated == true) {
+                                val originalCount = connection?.originalCount
+                                val countText = if (originalCount != null) stringResource(R.string.remote_truncated_count, originalCount) else ""
                                 Text(
-                                    "服务器账户列表已截断${connection?.originalCount?.let { "（总数 $it）" }.orEmpty()}，结果可能不完整。未返回的账户保留上次缓存；服务器不支持继续加载。",
+                                    stringResource(R.string.remote_truncated_base, countText),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { chooseProfile = true }, enabled = !busy) { Text("选择远程 Profile") }
-                            OutlinedButton(onClick = { reauth = true }, enabled = !busy) { Text("重新认证") }
+                            FilledTonalButton(onClick = { chooseProfile = true }, enabled = !busy) { Text(stringResource(R.string.remote_choose_profile)) }
+                            OutlinedButton(onClick = { reauth = true }, enabled = !busy) { Text(stringResource(R.string.remote_reauth)) }
                         }
                     }
                 }
 
                 if (busy || refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (visibleAccounts.isEmpty()) {
-                    Text("没有缓存账户", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.remote_no_cached_accounts), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 visibleAccounts.forEach { account ->
                     Card(
@@ -232,7 +246,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                                 trailingContent = {
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(remotePrimaryValue(account, connection, hideBalances), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                        if (account.stale) Text("缓存", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (account.stale) Text(stringResource(R.string.remote_cache_badge), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 },
                                 colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
@@ -241,13 +255,15 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (connection?.authMode != "REST" && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && account.value != null) {
-                                Text("资产市值暂不支持", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.remote_value_securities_unsupported), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
-                            account.cachedAt?.let {
-                                Text("账户读取：" + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val cachedAt = account.cachedAt
+                            if (cachedAt != null) {
+                                Text(stringResource(R.string.remote_account_read, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(cachedAt))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            account.updatedAt?.let {
-                                Text("估值计算时间：${formatRemoteTime(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val updatedAt = account.updatedAt
+                            if (updatedAt != null) {
+                                Text(stringResource(R.string.remote_valuation_time, formatRemoteTime(updatedAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -256,52 +272,54 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
         }
     }
     PredictiveBackLayer(onBack = { back(); true }, active = active, predictive = canLeave) { screen() }
-    if (chooseProfile) AlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text("选择远程 Profile") }, text = {
+    if (chooseProfile) AlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text(stringResource(R.string.remote_choose_profile)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("REST Profile 在解锁时验证身份；MCP 不回显身份。切换后使用各自的缓存和卡面绑定。")
+            Text(stringResource(R.string.remote_choose_profile_help))
             connections.forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(modifier = Modifier.weight(1f), enabled = !busy && item.id != connection?.id, onClick = { pendingSelection = item.id; vm.select(profileId, item.id); chooseProfile = false }) {
                         Text(item.url + "\n" + item.remoteProfileId + (if (item.authMode == "REST") " · REST · ${item.displayName.orEmpty()}" else "") + if (item.id == connection?.id) " ✓" else "")
                     }
-                    if (connections.size > 1) TextButton(enabled = !busy, onClick = { deletingConnection = item }) { Text("删除") }
+                    if (connections.size > 1) TextButton(enabled = !busy, onClick = { deletingConnection = item }) { Text(stringResource(R.string.action_delete)) }
                 }
             }
         }
-    }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newToken = ""; newPassword = ""; newProof = ""; newSelectedProfile = ""; vm.clearRestProfiles(); newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; newRestMode = true; addProfile = true }) { Text("添加远程 Profile") } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text("关闭") } })
-    deletingConnection?.let { item -> AlertDialog(onDismissRequest = { deletingConnection = null }, title = { Text("删除远程连接？") }, text = { Text("将删除此连接的本地凭据、缓存和卡面绑定，不会修改远程账户。") }, confirmButton = { TextButton(enabled = !busy, onClick = { if (item.id == connection?.id) pendingSelection = connections.firstOrNull { it.id != item.id }?.id; vm.deleteConnection(profileId, item.id); deletingConnection = null; chooseProfile = false }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deletingConnection = null }) { Text("取消") } }) }
-    if (addProfile) AlertDialog(onDismissRequest = { if (!busy) { addProfile = false; newToken = "" } }, title = { Text("添加远程 Profile") }, text = {
+    }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newToken = ""; newPassword = ""; newProof = ""; newSelectedProfile = ""; vm.clearRestProfiles(); newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; newRestMode = true; addProfile = true }) { Text(stringResource(R.string.remote_add_profile)) } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text(stringResource(R.string.action_close)) } })
+    deletingConnection?.let { item -> AlertDialog(onDismissRequest = { deletingConnection = null }, title = { Text(stringResource(R.string.remote_delete_connection_title)) }, text = { Text(stringResource(R.string.remote_delete_connection_body)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (item.id == connection?.id) pendingSelection = connections.firstOrNull { it.id != item.id }?.id; vm.deleteConnection(profileId, item.id); deletingConnection = null; chooseProfile = false }) { Text(stringResource(R.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deletingConnection = null }) { Text(stringResource(R.string.action_cancel)) } }) }
+    if (addProfile) AlertDialog(onDismissRequest = { if (!busy) { addProfile = false; newToken = "" } }, title = { Text(stringResource(R.string.remote_add_profile)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(newRestMode, onClick = { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
                 RadioButton(!newRestMode, onClick = { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
             }
-            Text(if (newRestMode) "REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。" else "MCP 不回显 Profile 身份，请核对 ID。")
-            OutlinedTextField(newUrl, { newUrl = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text("HTTPS 服务器地址") }, enabled = !busy, singleLine = true)
+            Text(stringResource(if (newRestMode) R.string.remote_rest_help_short else R.string.remote_mcp_help_short))
+            OutlinedTextField(newUrl, { newUrl = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text(stringResource(R.string.remote_server_url)) }, enabled = !busy, singleLine = true)
             if (newRestMode) {
-                OutlinedTextField(newPassword, { newPassword = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text("服务器密码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                TextButton(enabled = !busy && newUrl.isNotBlank() && newPassword.isNotEmpty(), onClick = { vm.discoverRestProfiles(newUrl, newPassword, newSkipTls) }) { Text("获取远程 Profile") }
-                if (restProfilesLoaded && restProfiles.isEmpty()) Text("没有可访问的远程 Profile。")
-                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { newSelectedProfile = item.id; newProof = "" }) { Text(item.name + (if (item.locked) " · 已锁定" else "") + (if (item.id == newSelectedProfile) " ✓" else "")) } }
-                if (selectedRestProfile?.locked == true) OutlinedTextField(newProof, { newProof = it }, label = { Text("Profile 密码或恢复码") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(newPassword, { newPassword = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text(stringResource(R.string.remote_server_password)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                TextButton(enabled = !busy && newUrl.isNotBlank() && newPassword.isNotEmpty(), onClick = { vm.discoverRestProfiles(newUrl, newPassword, newSkipTls) }) { Text(stringResource(R.string.remote_fetch_profiles)) }
+                if (restProfilesLoaded && restProfiles.isEmpty()) Text(stringResource(R.string.remote_no_profiles))
+                restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { newSelectedProfile = item.id; newProof = "" }) { Text(item.name + (if (item.locked) stringResource(R.string.remote_locked_suffix) else "") + (if (item.id == newSelectedProfile) " ✓" else "")) } }
+                if (selectedRestProfile?.locked == true) OutlinedTextField(newProof, { newProof = it }, label = { Text(stringResource(R.string.remote_profile_proof)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             } else {
-                OutlinedTextField(remoteId, { remoteId = it }, label = { Text("远程 Profile ID") }, enabled = !busy, singleLine = true)
-                OutlinedTextField(newToken, { newToken = it }, label = { Text("只读令牌") }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(remoteId, { remoteId = it }, label = { Text(stringResource(R.string.remote_profile_id)) }, enabled = !busy, singleLine = true)
+                OutlinedTextField(newToken, { newToken = it }, label = { Text(stringResource(R.string.remote_readonly_token)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(newSkipTls, { newSkipTls = it; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("跳过此连接的证书和主机验证") }
-            if (newSkipTls) Text("服务器身份不会被验证，请仅在可信网络使用。", color = MaterialTheme.colorScheme.error)
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(newSkipTls, { newSkipTls = it; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text(stringResource(R.string.remote_skip_tls)) }
+            if (newSkipTls) Text(stringResource(R.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }, confirmButton = { TextButton(enabled = !busy && newUrl.isNotBlank() && if (newRestMode) selectedRestProfile != null && newPassword.isNotEmpty() && (!selectedRestProfile.locked || newProof.isNotEmpty()) else remoteId.isNotBlank() && newToken.isNotBlank(), onClick = {
         pendingSelection = ""
         if (newRestMode) selectedRestProfile?.let { vm.addRestProfile(profileId, newUrl, it, newPassword, newProof.ifEmpty { null }, newSkipTls) } else vm.addRemoteProfile(profileId, newUrl, remoteId, newToken, newSkipTls)
-    }) { Text("测试并选择") } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; newPassword = ""; newProof = ""; addProfile = false }) { Text("取消") } })
-    if (reauth) AlertDialog(onDismissRequest = { reauth = false; token = ""; reauthProof = "" }, title = { Text("重新认证") }, text = { Column {
-        OutlinedTextField(token, { token = it }, label = { Text(if (connection?.authMode == "REST") "服务器密码" else "只读令牌") }, visualTransformation = PasswordVisualTransformation())
-        if (connection?.authMode == "REST") OutlinedTextField(reauthProof, { reauthProof = it }, label = { Text("Profile 密码或恢复码（如需要）") }, visualTransformation = PasswordVisualTransformation())
-    } }, confirmButton = { TextButton(onClick = { if (connection?.authMode == "REST") vm.reauthenticateRest(profileId, token, reauthProof.ifEmpty { null }) else vm.reauthenticate(profileId, token); token = ""; reauthProof = ""; reauth = false }, enabled = token.isNotBlank()) { Text("验证并保存") } }, dismissButton = { TextButton(onClick = { token = ""; reauthProof = ""; reauth = false }) { Text("取消") } })
-    error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败，保留已有缓存") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+    }) { Text(stringResource(R.string.remote_test_select)) } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; newPassword = ""; newProof = ""; addProfile = false }) { Text(stringResource(R.string.action_cancel)) } })
+    if (reauth) AlertDialog(onDismissRequest = { reauth = false; token = ""; reauthProof = "" }, title = { Text(stringResource(R.string.remote_reauth_title)) }, text = { Column {
+        OutlinedTextField(token, { token = it }, label = { Text(stringResource(if (connection?.authMode == "REST") R.string.remote_server_password else R.string.remote_readonly_token)) }, visualTransformation = PasswordVisualTransformation())
+        if (connection?.authMode == "REST") OutlinedTextField(reauthProof, { reauthProof = it }, label = { Text(stringResource(R.string.remote_profile_proof_optional)) }, visualTransformation = PasswordVisualTransformation())
+    } }, confirmButton = { TextButton(onClick = { if (connection?.authMode == "REST") vm.reauthenticateRest(profileId, token, reauthProof.ifEmpty { null }) else vm.reauthenticate(profileId, token); token = ""; reauthProof = ""; reauth = false }, enabled = token.isNotBlank()) { Text(stringResource(R.string.remote_validate_save)) } }, dismissButton = { TextButton(onClick = { token = ""; reauthProof = ""; reauth = false }) { Text(stringResource(R.string.action_cancel)) } })
+    error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.remote_error_title)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
+
+private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
 @Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, dismiss: () -> Unit) {
     val accounts by vm.remoteAccounts.collectAsStateWithLifecycle()
@@ -320,17 +338,22 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     val currencies = (checked.mapNotNull { byId[it]?.currency } + COMMON_CURRENCIES + listOfNotNull(currency))
         .distinct()
         .sorted()
-    val mixed = checked.mapNotNull { byId[it]?.currency }.distinct().size > 1
-    AlertDialog(onDismissRequest = dismiss, title = { Text("绑定远程账户") }, text = {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.remote_binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(connection?.url.orEmpty())
-            Text(connection?.remoteProfileId?.let { "远程 Profile：$it（${if (connection?.authMode == "REST" && connection?.skipTls != true) "身份已验证" else if (connection?.authMode == "REST") "ID 已匹配，服务器身份未验证" else "身份未验证"}）" } ?: "正在加载远程 Profile")
-            if (connection?.truncated == true) Text("结果不完整；仅搜索已加载的账户，服务器不支持继续加载。", color = MaterialTheme.colorScheme.error)
-            else Text("仅搜索本地已加载账户。")
-            OutlinedTextField(query, { query = it }, label = { Text("搜索账户名称") }, singleLine = true)
-            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(if (showBalance) "关闭卡面余额" else "显示卡面余额") }
+            val connectionId = connection?.remoteProfileId
+            val identity = when {
+                connection?.authMode == "REST" && connection?.skipTls != true -> stringResource(R.string.remote_identity_verified)
+                connection?.authMode == "REST" -> stringResource(R.string.remote_identity_id_matched_unverified)
+                else -> stringResource(R.string.remote_identity_unverified_short)
+            }
+            Text(connectionId?.let { stringResource(R.string.remote_binding_profile, it, identity) } ?: stringResource(R.string.remote_binding_loading))
+            if (connection?.truncated == true) Text(stringResource(R.string.remote_binding_truncated), color = MaterialTheme.colorScheme.error)
+            else Text(stringResource(R.string.remote_binding_local_only))
+            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.remote_binding_search)) }, singleLine = true)
+            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(stringResource(if (showBalance) R.string.binding_hide_balance else R.string.binding_show_balance)) }
             connection?.let { selectedConnection ->
-                TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) { Text("不绑定") }
+                TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) { Text(stringResource(R.string.remote_binding_unbind)) }
                 filtered.forEach { account ->
                     val isChecked = account.accountId in checked
                     Row(Modifier.fillMaxWidth().clickable {
@@ -346,14 +369,13 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
                 missing.forEach { accountId ->
                     Row(Modifier.fillMaxWidth().clickable { selected = checked - accountId }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = true, onCheckedChange = null)
-                        Text("已绑定账户不可用 · $accountId", Modifier.padding(start = 8.dp))
+                        Text(stringResource(R.string.remote_binding_account_unavailable, accountId), Modifier.padding(start = 8.dp))
                     }
                 }
-                if (available.isEmpty()) Text("没有缓存账户，请先刷新连接。") else if (filtered.isEmpty()) Text("本地结果中没有匹配账户。")
+                if (available.isEmpty()) Text(stringResource(R.string.remote_binding_no_cache)) else if (filtered.isEmpty()) Text(stringResource(R.string.remote_binding_no_match))
                 if (checked.isNotEmpty()) {
-                    TextButton(onClick = { choosingCurrency = true }) { Text("合计币种：" + (currency ?: "自动")) }
-                    if (mixed && currency == null) Text("不同币种需要选择合计币种后才能相加。")
-                    Text("汇率来自 Frankfurter/ECB，仅供参考。", style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(R.string.remote_binding_currency, currency ?: stringResource(R.string.remote_binding_follow_primary))) }
+                    Text(stringResource(R.string.remote_binding_fx), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -361,17 +383,17 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
         TextButton(enabled = initial != null, onClick = {
             connection?.let { vm.setRemoteBindings(entryId, checked, currency, it.id) }
             dismiss()
-        }) { Text("完成") }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+        }) { Text(stringResource(R.string.action_done)) }
+    }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.action_cancel)) } })
     if (choosingCurrency) {
-        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text("合计币种") }, text = {
+        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(R.string.remote_binding_choose_currency)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text("自动（同币种直接相加）") }
+                TextButton(onClick = { currency = null; choosingCurrency = false }) { Text(stringResource(R.string.remote_binding_follow_primary)) }
                 currencies.forEach { code ->
                     TextButton(onClick = { currency = code; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text("关闭") } })
+        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(R.string.action_close)) } })
     }
 }
 
@@ -397,18 +419,23 @@ private fun formatRemoteTime(value: String): String {
     return java.text.DateFormat.getDateTimeInstance().format(Date.from(instant))
 }
 
+@Composable
 private fun remotePrimaryValue(account: RemoteAccountEntity, connection: RemoteConnectionEntity?, hideBalances: Boolean): String = when {
-    hideBalances -> "余额已隐藏"
-    account.value == null && account.type == "CREDIT_CARD" -> "暂不支持"
-    account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST" -> "暂不支持"
-    account.value == null -> "不可用"
-    else -> formatRemoteAmount(account.value, account.currency) ?: "不可用"
+    hideBalances -> stringResource(R.string.state_balance_hidden)
+    account.value == null && account.type == "CREDIT_CARD" -> stringResource(R.string.remote_status_unsupported)
+    account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST" -> stringResource(R.string.remote_status_unsupported)
+    account.value == null -> stringResource(R.string.remote_status_unavailable)
+    else -> formatRemoteAmount(account.value, account.currency) ?: stringResource(R.string.remote_status_unavailable)
 }
 
+@Composable
 private fun remoteDetailValue(account: RemoteAccountEntity, connection: RemoteConnectionEntity?, hideBalances: Boolean): String? = when {
     hideBalances -> null
-    account.value == null && account.type == "CREDIT_CARD" -> "当前欠款暂不支持"
-    account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST" -> "资产市值暂不支持"
-    account.value == null -> "${account.valueType ?: "余额"}不可用"
-    else -> account.valueType ?: "余额"
+    account.value == null && account.type == "CREDIT_CARD" -> stringResource(R.string.remote_value_credit_unsupported)
+    account.value == null && account.type in setOf("SECURITIES", "CRYPTOCURRENCY") && connection?.authMode != "REST" -> stringResource(R.string.remote_value_securities_unsupported)
+    account.value == null -> {
+        val label = remoteValueType(account.valueType)?.text() ?: stringResource(R.string.remote_status_value_fallback)
+        stringResource(R.string.remote_status_value_unavailable, label)
+    }
+    else -> remoteValueType(account.valueType)?.text() ?: stringResource(R.string.remote_status_value_fallback)
 }

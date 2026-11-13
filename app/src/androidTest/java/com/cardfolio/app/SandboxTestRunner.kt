@@ -25,6 +25,7 @@ class SandboxTestRunner : AndroidJUnitRunner() {
             } catch (_: NoSuchFileException) { null }
             attributes != null && (!attributes.isDirectory || path.listFiles()?.isNotEmpty() != false)
         }) { "Instrumented tests require a fresh sandbox with no existing data" }
+        TestLocale.forceChinese(targetContext)
         super.onCreate(arguments)
     }
 }

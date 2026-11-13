@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="other">关联账户 %1$d 个</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="other">%1$d 个账户</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="other">%1$d 个 Profile</item>
+    </plurals>
+    <plurals name="history_common_accounts">
+        <item quantity="other">%1$d 个账户共同日期总估值合计</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="other">已跳过 %1$d 个非完整或未对齐日期。</item>
+    </plurals>
+    <plurals name="history_skipped_suffix_plural">
+        <item quantity="other"> · 跳过 %1$d 个非完整或未对齐日期</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="other">基准之后计入 %1$d 笔交易；与快照同一时刻的交易不重复计入。</item>
+    </plurals>
+</resources>

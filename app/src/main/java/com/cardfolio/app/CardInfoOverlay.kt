@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -161,6 +162,7 @@ private fun PositionedCardLabel(
             )
         }
     } else Modifier
+    val toggleLabel = stringResource(R.string.topbar_toggle_balance)
     Box(
         Modifier
             .onSizeChanged { size = it }
@@ -173,7 +175,7 @@ private fun PositionedCardLabel(
             .then(drag)
             .then(
                 if (onClick != null) Modifier.clickable(
-                    onClickLabel = "切换余额显示",
+                    onClickLabel = toggleLabel,
                     onClick = onClick,
                 ) else Modifier
             )

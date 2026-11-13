@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +79,7 @@ internal fun PresetCardFace(name: String, category: String, modifier: Modifier =
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(42.dp))
                 Text(
-                    category.ifBlank { "CARD" }.uppercase(),
+                    category.ifBlank { stringResource(R.string.card_preset_label) }.uppercase(),
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.5.sp,
                     color = onContainer.copy(alpha = 0.75f),
@@ -86,7 +87,7 @@ internal fun PresetCardFace(name: String, category: String, modifier: Modifier =
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    name.ifBlank { "未命名卡片" },
+                    name.ifBlank { stringResource(R.string.state_unnamed_card) },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = onContainer,

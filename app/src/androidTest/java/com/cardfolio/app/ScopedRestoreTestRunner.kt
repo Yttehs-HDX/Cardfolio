@@ -36,6 +36,7 @@ class ScopedRestoreTestRunner : AndroidJUnitRunner() {
         )) {
             "Only the designated isolated test classes are allowed"
         }
+        TestLocale.forceChinese(targetContext)
         super.onCreate(arguments)
     }
 }

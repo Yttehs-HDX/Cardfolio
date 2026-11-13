@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -54,11 +55,14 @@ fun WalletLayoutSwitcher(
     var drag by remember { mutableFloatStateOf(0f) }
     var direction by remember { mutableIntStateOf(1) }
     fun step(delta: Int) { direction = delta; latestChange(latestCurrent.step(delta).value) }
+    val nextStyle = stringResource(R.string.layout_next)
+    val previousStyle = stringResource(R.string.layout_previous)
+    val stateText = stringResource(R.string.layout_switcher_description, current.value)
     val buttonModifier = Modifier.testTag("layout-switcher").semantics {
-        stateDescription = "当前样式 ${current.value}；上下滑动切换，点击选择"
+        stateDescription = stateText
         customActions = listOf(
-            CustomAccessibilityAction("下一个样式") { step(1); true },
-            CustomAccessibilityAction("上一个样式") { step(-1); true }
+            CustomAccessibilityAction(nextStyle) { step(1); true },
+            CustomAccessibilityAction(previousStyle) { step(-1); true }
         )
     }.pointerInput(threshold) {
         var total = 0f
@@ -103,7 +107,7 @@ fun WalletLayoutSwitcher(
         }
     } else {
         Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("卡片样式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.layout_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box {
                 OutlinedButton(
                     modifier = buttonModifier,
@@ -144,7 +148,7 @@ private fun LayoutMenu(
                     )
                 },
                 trailingIcon = if (item == current) {
-                    ({ Icon(Icons.Default.Check, contentDescription = "当前样式", tint = MaterialTheme.colorScheme.primary) })
+                    ({ Icon(Icons.Default.Check, contentDescription = stringResource(R.string.state_current_style), tint = MaterialTheme.colorScheme.primary) })
                 } else null,
                 onClick = { onSelect(item) },
             )

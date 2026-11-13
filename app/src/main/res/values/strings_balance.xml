@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">Some accounts unavailable: %1$s</string>
+    <string name="balance_converted">Converted using exchange rates</string>
+    <string name="balance_missing_rate_original">Missing exchange rate; showing original currency</string>
+    <string name="balance_per_currency">Shown by currency</string>
+    <string name="balance_missing_rate_per_currency">Exchange rate unavailable; shown by currency</string>
+    <string name="balance_multi_currency_missing_rate">Multiple currencies (missing exchange rate)</string>
+    <string name="balance_multi_currency">Multiple currencies</string>
+    <string name="balance_missing_rate">Missing exchange rate</string>
+    <string name="balance_no_balance">No balance</string>
+    <string name="balance_partial_unavailable_total">Some accounts unavailable</string>
+    <string name="balance_rate_unavailable">Exchange rate unavailable</string>
+    <string name="balance_cache_incomplete">Cache may be incomplete</string>
+    <string name="balance_original_currency">Original currency %1$s</string>
+    <string name="balance_valuation_unavailable">Valuation unavailable</string>
+    <string name="remote_value_cash">Cash balance</string>
+    <string name="remote_value_cash_original">Original-currency cash balance</string>
+    <string name="remote_value_securities">Market value (excluding cash)</string>
+    <string name="remote_value_market">Market value</string>
+    <string name="remote_value_securities_unsupported">Market value is not supported yet</string>
+    <string name="remote_value_credit">Current amount owed</string>
+    <string name="remote_value_credit_unsupported">Current amount owed is not supported yet</string>
+</resources>

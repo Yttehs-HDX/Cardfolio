@@ -6,7 +6,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cardfolio.app.AppLocale
 import com.cardfolio.app.AppStorage
+import com.cardfolio.app.R
 import com.cardfolio.app.WalletDatabase
 import com.cardfolio.app.settings
 import java.io.File
@@ -64,7 +66,7 @@ internal class BackupViewModel @JvmOverloads constructor(
                 mutableState.update {
                     it.copy(
                         busy = false, readyToExport = true, exportCreatedAt = createdAt,
-                        message = if (password == null) "备份已验证，请选择保存位置。" else "加密备份已验证，请选择保存位置。"
+                        message = if (password == null) AppLocale.text(app, R.string.backup_prepared_plain) else AppLocale.text(app, R.string.backup_prepared_encrypted)
                     )
                 }
             } catch (failure: CancellationException) {
@@ -73,10 +75,10 @@ internal class BackupViewModel @JvmOverloads constructor(
             } catch (failure: Exception) {
                 archive?.delete(); directory?.delete()
                 val message = when (failure.message) {
-                    "Remote URL path is not supported" -> "备份暂不支持此远程地址的路径。为避免泄露凭据，未生成备份；原数据未修改。"
-                    "Remote URL has sensitive or unsupported components" -> "远程地址包含不受支持的身份信息或参数，未生成备份；原数据未修改。"
-                    "Image validation requires Android 9 or later" -> "当前 Android 版本无法验证卡面，未生成备份；原数据未修改。"
-                    else -> "备份准备失败，请检查卡面图片及远程连接配置。原数据未修改。"
+                    "Remote URL path is not supported" -> AppLocale.text(app, R.string.backup_error_remote_path)
+                    "Remote URL has sensitive or unsupported components" -> AppLocale.text(app, R.string.backup_error_remote_components)
+                    "Image validation requires Android 9 or later" -> AppLocale.text(app, R.string.backup_error_image_validation)
+                    else -> AppLocale.text(app, R.string.backup_error_prepare)
                 }
                 mutableState.update { it.copy(busy = false, message = message) }
             }
@@ -85,7 +87,7 @@ internal class BackupViewModel @JvmOverloads constructor(
 
     fun publish(uri: Uri) {
         val archive = exportFile ?: run {
-            mutableState.update { it.copy(message = "备份准备状态已丢失，请重新导出；所选位置可能存在空文件。") }
+            mutableState.update { it.copy(message = AppLocale.text(app, R.string.backup_error_state_lost)) }
             return
         }
         if (mutableState.value.busy) return
@@ -93,17 +95,17 @@ internal class BackupViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try {
                 PortableArchiveTransfer.publish(app, uri, archive)
-                mutableState.update { it.copy(busy = false, message = "备份已保存并校验。请妥善保管文件。") }
+                mutableState.update { it.copy(busy = false, message = AppLocale.text(app, R.string.backup_saved)) }
             } catch (failure: CancellationException) { throw failure }
             catch (failure: Exception) {
-                mutableState.update { it.copy(busy = false, message = "保存或校验失败，所选位置可能存在不完整文件。请重新选择位置。") }
+                mutableState.update { it.copy(busy = false, message = AppLocale.text(app, R.string.backup_save_failed)) }
             }
         }
     }
 
     fun restore() {
         val staged = stagedImport ?: run {
-            mutableState.update { it.copy(message = "请先选择并验证备份。") }
+            mutableState.update { it.copy(message = AppLocale.text(app, R.string.backup_choose_first)) }
             return
         }
         if (mutableState.value.busy) return
@@ -114,11 +116,11 @@ internal class BackupViewModel @JvmOverloads constructor(
                 staged.file.delete()
                 stagedImport = null
                 mutableState.update {
-                    it.copy(busy = false, preview = null, restored = true, message = result.warning ?: "恢复完成。")
+                    it.copy(busy = false, preview = null, restored = true, message = result.warning ?: AppLocale.text(app, R.string.backup_default_message))
                 }
             } catch (failure: CancellationException) { throw failure }
             catch (failure: Exception) {
-                mutableState.update { it.copy(busy = false, message = "恢复失败，现有数据未修改。请确认备份完整且版本兼容。") }
+                mutableState.update { it.copy(busy = false, message = AppLocale.text(app, R.string.backup_restore_failed)) }
             }
         }
     }
@@ -134,16 +136,16 @@ internal class BackupViewModel @JvmOverloads constructor(
                 val opened = PortableArchiveTransfer.openStaged(app, staged, null)
                 stagedImport = opened
                 if (opened.file != staged) staged.delete()
-                mutableState.update { it.copy(busy = false, preview = opened.preview, message = "备份内容已验证。") }
+                mutableState.update { it.copy(busy = false, preview = opened.preview, message = AppLocale.text(app, R.string.backup_prepared_plain)) }
             } catch (failure: PortableEncryption.PasswordRequiredException) {
                 pendingEncryptedImport = staged
-                mutableState.update { it.copy(busy = false, needsPassword = true, message = "此备份已加密，请输入密码。") }
+                mutableState.update { it.copy(busy = false, needsPassword = true, message = AppLocale.text(app, R.string.backup_needs_password)) }
             } catch (failure: CancellationException) {
                 staged?.delete()
                 throw failure
             } catch (failure: Exception) {
                 staged?.delete()
-                mutableState.update { it.copy(busy = false, message = "备份验证失败或格式不受支持，现有数据未修改。") }
+                mutableState.update { it.copy(busy = false, message = AppLocale.text(app, R.string.backup_verify_failed)) }
             }
         }
     }
@@ -159,7 +161,7 @@ internal class BackupViewModel @JvmOverloads constructor(
                 pendingEncryptedImport = null
                 stagedImport = opened
                 mutableState.update {
-                    it.copy(busy = false, needsPassword = false, preview = opened.preview, message = "加密备份已验证。")
+                    it.copy(busy = false, needsPassword = false, preview = opened.preview, message = AppLocale.text(app, R.string.backup_verified_encrypted))
                 }
             } catch (failure: CancellationException) {
                 throw failure
@@ -169,7 +171,7 @@ internal class BackupViewModel @JvmOverloads constructor(
                     it.copy(
                         busy = false,
                         needsPassword = true,
-                        message = if (wrong) "密码错误或备份已损坏，请重试。" else "备份验证失败或格式不受支持，现有数据未修改。"
+                        message = if (wrong) AppLocale.text(app, R.string.backup_wrong_password) else AppLocale.text(app, R.string.backup_verify_failed)
                     )
                 }
             }

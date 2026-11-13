@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="one">%1$d linked account</item>
+        <item quantity="other">%1$d linked accounts</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="one">%1$d profile</item>
+        <item quantity="other">%1$d profiles</item>
+    </plurals>
+    <plurals name="history_common_accounts">
+        <item quantity="one">Common-date total for %1$d account</item>
+        <item quantity="other">Common-date total for %1$d accounts</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="one">Skipped %1$d incomplete or unaligned date.</item>
+        <item quantity="other">Skipped %1$d incomplete or unaligned dates.</item>
+    </plurals>
+    <plurals name="history_skipped_suffix_plural">
+        <item quantity="one"> · skipped %1$d incomplete or unaligned date</item>
+        <item quantity="other"> · skipped %1$d incomplete or unaligned dates</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="one">%1$d transaction counts after the baseline; transactions at the snapshot instant are not counted twice.</item>
+        <item quantity="other">%1$d transactions count after the baseline; transactions at the snapshot instant are not counted twice.</item>
+    </plurals>
+</resources>

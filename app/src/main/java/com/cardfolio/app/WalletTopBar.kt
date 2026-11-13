@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -49,7 +50,7 @@ fun WalletTopBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.then(
                         if (onBalanceClick != null) Modifier.clickable(
-                            onClickLabel = "切换余额显示",
+                            onClickLabel = stringResource(R.string.topbar_toggle_balance),
                             onClick = onBalanceClick,
                         ) else Modifier
                     ).testTag("wallet-balance-subtitle"),
@@ -61,22 +62,22 @@ fun WalletTopBar(
         layoutAction()
         Box {
             IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Default.MoreVert, "更多操作")
+                Icon(Icons.Default.MoreVert, stringResource(R.string.topbar_more))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("切换卡包") },
+                    text = { Text(stringResource(R.string.profile_switch)) },
                     leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
                     onClick = { menuOpen = false; openProfiles() },
                 )
                 DropdownMenuItem(
-                    text = { Text("新建卡片") },
+                    text = { Text(stringResource(R.string.topbar_new_card)) },
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                     onClick = { menuOpen = false; addCard() },
                 )
                 if (onRefresh != null) {
                     DropdownMenuItem(
-                        text = { Text(if (refreshing) "正在刷新…" else "刷新余额") },
+                        text = { Text(stringResource(if (refreshing) R.string.topbar_refreshing else R.string.topbar_refresh_balance)) },
                         leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
                         trailingIcon = if (refreshing) {
                             { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
@@ -87,7 +88,7 @@ fun WalletTopBar(
                 }
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("设置") },
+                    text = { Text(stringResource(R.string.settings_title)) },
                     leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     onClick = { menuOpen = false; openSettings() },
                 )

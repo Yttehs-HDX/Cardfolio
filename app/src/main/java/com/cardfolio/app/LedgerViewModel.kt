@@ -17,11 +17,20 @@ import java.time.format.DateTimeFormatter
 
 private val timestampFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT)
 fun ledgerTime(value: Instant): String = timestampFormat.format(value.atZone(ZoneId.systemDefault()))
+
+/** Locale-aware timestamp for display; [ledgerTime] stays the canonical editable format. */
+fun ledgerDisplayTime(value: Instant): String {
+    val locale = java.util.Locale.getDefault()
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMdHm")
+    return DateTimeFormatter.ofPattern(pattern, locale).format(value.atZone(ZoneId.systemDefault()))
+}
+internal class InvalidLedgerTimeException : IllegalArgumentException("Local time does not exist or is ambiguous")
+
 internal fun parseLedgerTime(value: String): Instant {
     val local = LocalDateTime.parse(value.trim(), timestampFormat)
     val zone = ZoneId.systemDefault()
     val offsets = zone.rules.getValidOffsets(local)
-    require(offsets.size == 1) { "该本地时间不存在或不唯一，请选择其他时间" }
+    if (offsets.size != 1) throw InvalidLedgerTimeException()
     return local.toInstant(offsets.single())
 }
 
@@ -110,7 +119,7 @@ class LedgerViewModel(
         val kind = when (event) { is BalanceSnapshot -> LedgerKind.SNAPSHOT; is Transaction -> when (event.kind) { TransactionKind.INCOME -> LedgerKind.INCOME; TransactionKind.EXPENSE -> LedgerKind.EXPENSE; else -> LedgerKind.ADJUSTMENT } }
         val amount = try { if (kind == LedgerKind.EXPENSE) event.amount.negate() else event.amount }
         catch (e: MoneyOverflowException) { _state.update { it.copy(error = message(e)) }; return }
-        val text = java.math.BigDecimal.valueOf(amount.minorUnits, amount.scale).toPlainString()
+        val text = amount.formatInput(AppLocale.currentLocale(getApplication()))
         _state.update { it.copy(draft = LedgerDraft(event.id, kind, text, ledgerTime(event.occurredAt), when (event) { is BalanceSnapshot -> event.note; is Transaction -> event.description }), error = null) }
     }
     fun change(draft: LedgerDraft) { if (!state.value.saving) _state.update { it.copy(draft = draft) } }
@@ -126,8 +135,8 @@ class LedgerViewModel(
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
-                val amount = Money.parse(draft.amount.trim(), account.currencyCode)
-                require(draft.kind !in listOf(LedgerKind.INCOME, LedgerKind.EXPENSE) || amount.minorUnits > 0) { "收入和支出金额必须大于零" }
+                val amount = Money.parseLocalized(draft.amount.trim(), account.currencyCode, AppLocale.currentLocale(getApplication()))
+                require(draft.kind !in listOf(LedgerKind.INCOME, LedgerKind.EXPENSE) || amount.minorUnits > 0) { AppLocale.text(getApplication(), R.string.error_invalid_amount_positive) }
                 val value = if (draft.kind == LedgerKind.EXPENSE) amount.negate() else amount
                 val occurred = parseLedgerTime(draft.time)
                 if (draft.kind == LedgerKind.SNAPSHOT) {
@@ -140,7 +149,7 @@ class LedgerViewModel(
                     if (draft.id == null) repo.addTransaction(profileId, account.id, occurred, value, kind, description = draft.note)
                     else { requireNotNull(existing); repo.updateTransaction(profileId, account.id, draft.id, occurred, value, kind, existing.category, draft.note, existing.externalId, existing.transferGroupId) }
                 }
-                _state.update { it.copy(saving = false, draft = null, success = "已保存") }
+                _state.update { it.copy(saving = false, draft = null, success = AppLocale.text(getApplication(), R.string.ledger_saved)) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(saving = false, error = message(e)) } }
         }
     }
@@ -149,11 +158,18 @@ class LedgerViewModel(
         if (state.value.saving) return
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            try { when (event) { is BalanceSnapshot -> repo.deleteSnapshot(profileId, account.id, event.id); is Transaction -> repo.deleteTransaction(profileId, account.id, event.id) }; _state.update { it.copy(saving = false, success = "已撤销") } }
+            try { when (event) { is BalanceSnapshot -> repo.deleteSnapshot(profileId, account.id, event.id); is Transaction -> repo.deleteTransaction(profileId, account.id, event.id) }; _state.update { it.copy(saving = false, success = AppLocale.text(getApplication(), R.string.ledger_revoked)) } }
             catch (e: CancellationException) { throw e } catch (e: Exception) { _state.update { it.copy(saving = false, error = message(e)) } }
         }
     }
-    private fun message(e: Throwable): String = when (e) { is MoneyOverflowException -> "金额超出支持范围"; is MoneyParseException -> "金额格式或小数位不正确"; is java.time.DateTimeException -> "时间格式应为 yyyy-MM-dd HH:mm:ss"; else -> e.message ?: "操作失败" }
+    private fun message(e: Throwable): String = when (e) {
+        is MoneyOverflowException -> AppLocale.text(getApplication(), R.string.error_amount_out_of_range)
+        is MoneyParseException -> AppLocale.text(getApplication(), R.string.error_amount_format)
+        is InvalidLedgerTimeException -> AppLocale.text(getApplication(), R.string.ledger_error_time_invalid)
+        is java.time.DateTimeException -> AppLocale.text(getApplication(), R.string.error_time_format)
+        is IllegalArgumentException -> AppLocale.text(getApplication(), R.string.error_input_invalid)
+        else -> e.message ?: AppLocale.text(getApplication(), R.string.error_generic)
+    }
 
     private fun restoreState(): LedgerState = LedgerState(
         draft = restoreLedgerDraft(savedState),

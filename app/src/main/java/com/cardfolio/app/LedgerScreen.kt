@@ -21,7 +21,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cardfolio.app.finance.*
@@ -66,8 +68,8 @@ import kotlinx.coroutines.withContext
         ) {
             Scaffold(topBar = {
                 TopAppBar(
-                    title = { Text("余额与历史") },
-                    navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                    title = { Text(stringResource(R.string.ledger_title)) },
+                    navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } },
                 )
             }) { padding ->
                 LedgerHistoryPage(
@@ -93,9 +95,9 @@ import kotlinx.coroutines.withContext
                 ) {
                     Scaffold(topBar = {
                         TopAppBar(
-                            title = { Text("编辑记录") },
-                            navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
-                            actions = { TextButton(onClick = vm::save, enabled = !state.saving) { Text("保存") } },
+                            title = { Text(stringResource(R.string.ledger_edit_record)) },
+                            navigationIcon = { IconButton(onClick = { back() }, enabled = !state.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } },
+                            actions = { TextButton(onClick = vm::save, enabled = !state.saving) { Text(stringResource(R.string.action_save)) } },
                         )
                     }) { padding ->
                         LedgerDraftPage(
@@ -111,8 +113,8 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text("撤销记录？") }, text = { Text("撤销后余额会按剩余有效记录重新计算。") }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("确认撤销") } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text("取消") } }) }
-    state.error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text("操作失败") }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text("确定") } }) }
+    revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text(stringResource(R.string.ledger_revoke_title)) }, text = { Text(stringResource(R.string.ledger_revoke_body)) }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.ledger_confirm_revoke)) } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text(stringResource(R.string.action_cancel)) } }) }
+    state.error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.ledger_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -128,8 +130,14 @@ private fun LedgerHistoryPage(
     onQuery: () -> Unit,
     modifier: Modifier,
 ) {
-    val current by produceState<String?>(null, account, state.snapshots, state.transactions) {
-        value = withContext(Dispatchers.Default) { runCatching { BalanceCalculator.calculate(account, state.snapshots, state.transactions, Instant.now()).format() }.getOrElse { "余额不可用" } }
+    val accountContext = androidx.compose.ui.platform.LocalContext.current
+    val accountLocale = AppLocale.currentLocale(accountContext)
+    val current by produceState<String?>(null, account, state.snapshots, state.transactions, accountLocale) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                BalanceCalculator.calculate(account, state.snapshots, state.transactions, Instant.now()).format(accountLocale)
+            }.getOrElse { AppLocale.text(accountContext, R.string.ledger_balance_unavailable) }
+        }
     }
     val events = remember(state.snapshots, state.transactions) { (state.snapshots + state.transactions).sortedWith(compareByDescending<BalanceEvent> { it.occurredAt }.thenByDescending { it.recordedAt }.thenByDescending { it.id }) }
     LazyColumn(modifier.testTag("ledger-list"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,11 +151,11 @@ private fun LedgerHistoryPage(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(account.name, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (hideBalances) "余额已隐藏" else current ?: "加载中…",
+                        if (hideBalances) stringResource(R.string.state_balance_hidden) else current ?: stringResource(R.string.ledger_loading),
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     Text(
-                        if (account.archived) "已归档 · 仅可查看历史" else "当前余额",
+                        if (account.archived) stringResource(R.string.ledger_archived_only) else stringResource(R.string.ledger_current_balance),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -156,7 +164,7 @@ private fun LedgerHistoryPage(
         }
         item {
             if (account.archived) {
-                Text("账户已归档，只能查看历史。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.ledger_archived_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -165,7 +173,7 @@ private fun LedgerHistoryPage(
                     LedgerKind.entries.forEach { kind ->
                         AssistChip(
                             onClick = { onCreate(kind) },
-                            label = { Text(when (kind) { LedgerKind.SNAPSHOT -> "设置余额"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }) },
+                            label = { Text(stringResource(ledgerCreateLabelRes(kind))) },
                             leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                         )
                     }
@@ -180,18 +188,18 @@ private fun LedgerHistoryPage(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("查询历史余额", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ledger_query_history), style = MaterialTheme.typography.titleMedium)
                     DateTimeField(
                         value = state.queryTime,
-                        label = "历史时点",
-                        supporting = "本地时间：yyyy-MM-dd HH:mm:ss",
+                        label = stringResource(R.string.ledger_history_time),
+                        supporting = stringResource(R.string.ledger_local_time_pattern),
                         enabled = true,
                         onValueChange = onQueryTime,
                     )
-                    Button(onClick = onQuery, modifier = Modifier.fillMaxWidth()) { Text("查询余额") }
+                    Button(onClick = onQuery, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ledger_query_balance)) }
                     state.queryBalance?.let {
                         Text(
-                            if (hideBalances) "余额已隐藏" else "该时点余额：${it.format()}",
+                            if (hideBalances) stringResource(R.string.state_balance_hidden) else stringResource(R.string.ledger_balance_at, it.format()),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -201,7 +209,7 @@ private fun LedgerHistoryPage(
                 }
             }
         }
-        item { Text("历史记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
+        item { Text(stringResource(R.string.ledger_history_records), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
         if (state.loading) item { CircularProgressIndicator() }
         else if (events.isEmpty()) item {
             Column(
@@ -210,9 +218,9 @@ private fun LedgerHistoryPage(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
-                Text("还没有余额记录", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ledger_no_records), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "记录一次余额快照，或添加一笔收入或支出。",
+                    stringResource(R.string.ledger_no_records_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -226,13 +234,13 @@ private fun LedgerHistoryPage(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) { Column(Modifier.padding(16.dp)) {
-                val title = when (event) { is BalanceSnapshot -> "余额快照"; is Transaction -> when(event.kind) { TransactionKind.INCOME -> "收入"; TransactionKind.EXPENSE -> "支出"; TransactionKind.ADJUSTMENT -> "调整"; else -> event.kind.name } }
-                Text("$title · ${if (hideBalances) "••••" else event.amount.format()}${if (event.deletedAt != null) " · 已撤销" else ""}")
-                Text(ledgerTime(event.occurredAt))
+                val title = stringResource(ledgerRecordLabelRes(event))
+                Text(title + " · " + (if (hideBalances) "••••" else event.amount.format()) + (if (event.deletedAt != null) " · " + stringResource(R.string.ledger_revoked_badge) else ""))
+                Text(ledgerDisplayTime(event.occurredAt))
                 val note = when(event) { is BalanceSnapshot -> event.note; is Transaction -> event.description }
                 if (note.isNotBlank()) Text(note)
-                if (!editable && event.deletedAt == null) Text("此类记录暂不支持编辑")
-                if (event.deletedAt == null && !account.archived) Row { TextButton(onClick = { onEdit(event) }, enabled = editable && !state.saving) { Text("编辑") }; TextButton(onClick = { onRevoke(event) }, enabled = !state.saving) { Text("撤销") } }
+                if (!editable && event.deletedAt == null) Text(stringResource(R.string.ledger_unsupported_edit))
+                if (event.deletedAt == null && !account.archived) Row { TextButton(onClick = { onEdit(event) }, enabled = editable && !state.saving) { Text(stringResource(R.string.action_edit)) }; TextButton(onClick = { onRevoke(event) }, enabled = !state.saving) { Text(stringResource(R.string.ledger_revoke)) } }
             } }
         }
     }
@@ -249,22 +257,23 @@ private fun LedgerDraftPage(
     modifier: Modifier,
 ) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(when (draft.kind) { LedgerKind.SNAPSHOT -> "余额快照"; LedgerKind.INCOME -> "收入"; LedgerKind.EXPENSE -> "支出"; LedgerKind.ADJUSTMENT -> "调整" }, style = MaterialTheme.typography.titleLarge)
-        if (draft.kind == LedgerKind.SNAPSHOT) Text("快照是绝对余额，会改变后续余额的计算基准。最新快照之前及同一时间的交易不会重复计入；修改历史快照可能影响历史余额。")
-        OutlinedTextField(draft.amount, { onChange(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), visualTransformation = if (hideBalances) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, enabled = !state.saving, label = { Text("金额（${account.currencyCode}）") }, singleLine = true)
+        val locale = AppLocale.currentLocale(androidx.compose.ui.platform.LocalContext.current)
+        Text(stringResource(ledgerRecordLabelRes(draft.kind)), style = MaterialTheme.typography.titleLarge)
+        if (draft.kind == LedgerKind.SNAPSHOT) Text(stringResource(R.string.ledger_snapshot_help))
+        OutlinedTextField(draft.amount, { onChange(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), visualTransformation = if (hideBalances) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, enabled = !state.saving, label = { Text(stringResource(R.string.ledger_amount_label, account.currencyCode)) }, supportingText = { Text(stringResource(R.string.amount_locale_hint)) }, singleLine = true)
         DateTimeField(
             value = draft.time,
-            label = "生效时间",
-            supporting = "本地时间：yyyy-MM-dd HH:mm:ss",
+            label = stringResource(R.string.label_time),
+            supporting = stringResource(R.string.ledger_local_time_pattern),
             enabled = !state.saving,
             onValueChange = { onChange(draft.copy(time = it)) },
         )
-        OutlinedTextField(draft.note, { onChange(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("备注") })
+        OutlinedTextField(draft.note, { onChange(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text(stringResource(R.string.label_note)) })
         val preview by produceState<Pair<Money, Money>?>(null, draft, state.snapshots, state.transactions, account) {
             value = withContext(Dispatchers.Default) { runCatching {
                 val now = Instant.now()
                 val before = BalanceCalculator.calculate(account, state.snapshots, state.transactions, now)
-                val amount = Money.parse(draft.amount.trim(), account.currencyCode)
+                val amount = Money.parseLocalized(draft.amount.trim(), account.currencyCode, locale)
                 require(draft.kind !in listOf(LedgerKind.INCOME, LedgerKind.EXPENSE) || amount.minorUnits > 0)
                 val value = if (draft.kind == LedgerKind.EXPENSE) amount.negate() else amount
                 val time = parseLedgerTime(draft.time)
@@ -279,18 +288,52 @@ private fun LedgerDraftPage(
                 before to BalanceCalculator.calculate(account, snapshots, transactions, now)
             }.getOrNull() }
         }
-        if (!hideBalances) preview?.let { Text("当前余额：${it.first.format()} → 保存后：${it.second.format()}") }
-        val amount = runCatching { Money.parse(draft.amount.trim(), account.currencyCode) }.getOrNull()
-        if (!hideBalances && amount != null) Text(if (draft.kind == LedgerKind.SNAPSHOT) "设置的绝对余额：${amount.format()}" else "变动金额：${if (draft.kind == LedgerKind.EXPENSE) "−" else if (draft.kind == LedgerKind.INCOME) "+" else ""}${amount.format()}")
+        if (!hideBalances) preview?.let { Text(stringResource(R.string.ledger_current_after_preview, it.first.format(), it.second.format())) }
+        val amount = runCatching { Money.parseLocalized(draft.amount.trim(), account.currencyCode, locale) }.getOrNull()
+        if (!hideBalances && amount != null) Text(
+            if (draft.kind == LedgerKind.SNAPSHOT) {
+                stringResource(R.string.ledger_absolute_balance, amount.format())
+            } else {
+                stringResource(R.string.ledger_change_amount, (if (draft.kind == LedgerKind.EXPENSE) "−" else if (draft.kind == LedgerKind.INCOME) "+" else "") + amount.format())
+            }
+        )
         if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
 private val ledgerPickerFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
 
+@StringRes
+private fun ledgerCreateLabelRes(kind: LedgerKind): Int = when (kind) {
+    LedgerKind.SNAPSHOT -> R.string.ledger_set_balance
+    LedgerKind.INCOME -> R.string.ledger_income
+    LedgerKind.EXPENSE -> R.string.ledger_expense
+    LedgerKind.ADJUSTMENT -> R.string.ledger_adjustment
+}
+
+@StringRes
+private fun ledgerRecordLabelRes(kind: LedgerKind): Int = when (kind) {
+    LedgerKind.SNAPSHOT -> R.string.ledger_snapshot_title
+    LedgerKind.INCOME -> R.string.ledger_income
+    LedgerKind.EXPENSE -> R.string.ledger_expense
+    LedgerKind.ADJUSTMENT -> R.string.ledger_adjustment
+}
+
+@StringRes
+private fun ledgerRecordLabelRes(event: BalanceEvent): Int = when (event) {
+    is BalanceSnapshot -> R.string.ledger_snapshot_title
+    is Transaction -> ledgerRecordLabelRes(
+        when (event.kind) {
+            TransactionKind.INCOME -> LedgerKind.INCOME
+            TransactionKind.EXPENSE -> LedgerKind.EXPENSE
+            else -> LedgerKind.ADJUSTMENT
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateTimeField(
+internal fun DateTimeField(
     value: String,
     label: String,
     supporting: String,
@@ -311,7 +354,7 @@ private fun DateTimeField(
         supportingText = { Text(supporting) },
         trailingIcon = {
             IconButton(enabled = enabled, onClick = { pickingDate = true }) {
-                Icon(Icons.Default.EditCalendar, contentDescription = "选择日期和时间")
+                Icon(Icons.Default.EditCalendar, contentDescription = stringResource(R.string.ledger_choose_datetime))
             }
         },
         singleLine = true,
@@ -331,26 +374,30 @@ private fun DateTimeField(
                     onValueChange(ledgerPickerFormat.format(LocalDateTime.of(date, initial.toLocalTime())))
                     pickingDate = false
                     pickingTime = true
-                }) { Text("下一步") }
+                }) { Text(stringResource(R.string.ledger_next)) }
             },
-            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(stringResource(R.string.action_cancel)) } },
         ) { DatePicker(state = state) }
     }
     if (pickingTime) {
         val initial = current()
-        val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
+        val state = rememberTimePickerState(
+            initialHour = initial.hour,
+            initialMinute = initial.minute,
+            is24Hour = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current),
+        )
         AlertDialog(
             onDismissRequest = { pickingTime = false },
-            title = { Text("选择时间") },
+            title = { Text(stringResource(R.string.ledger_choose_time)) },
             text = { TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {
                     val date = current().toLocalDate()
                     onValueChange(ledgerPickerFormat.format(LocalDateTime.of(date, LocalTime.of(state.hour, state.minute))))
                     pickingTime = false
-                }) { Text("确定") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { pickingTime = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

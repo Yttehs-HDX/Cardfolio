@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">消费卡</string>
+    <string name="card_role_account">账户卡</string>
+    <string name="card_role_transit">交通卡</string>
+    <string name="card_category_debit">借记卡</string>
+    <string name="card_category_credit">信用卡</string>
+    <string name="card_category_prepaid">预付卡</string>
+    <string name="card_network_unionpay">银联</string>
+    <string name="card_network_transit_union">交通联合</string>
+    <string name="card_tier_classic">普卡</string>
+    <string name="card_tier_gold">金卡</string>
+    <string name="card_tier_platinum">白金卡</string>
+    <string name="card_tier_diamond">钻石卡</string>
+    <string name="metadata_kind_title">卡片类型</string>
+    <string name="metadata_kind_caption">可多选：刷卡展示、账户或出行。</string>
+    <string name="metadata_network_title">卡组织</string>
+    <string name="metadata_network_caption">可多选，也可留空。</string>
+    <string name="metadata_no_network">无卡组织</string>
+    <string name="metadata_tier_title">卡片等级</string>
+    <string name="metadata_tier_caption">每个卡组织单独设置；金色标记为高端等级。</string>
+    <string name="metadata_tier_unset">未设置</string>
+    <string name="metadata_custom_network_title">自定义卡组织</string>
+    <string name="metadata_custom_network_caption">没有在列表中的可手动填写。</string>
+    <string name="metadata_network_name">卡组织名称</string>
+    <string name="metadata_account_card_hint">账户卡通常没有卡组织；如果它也是银行卡或交通卡，请同时选择对应类型。</string>
+</resources>

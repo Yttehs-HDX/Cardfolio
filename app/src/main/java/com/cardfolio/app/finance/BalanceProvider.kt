@@ -1,5 +1,6 @@
 package com.cardfolio.app.finance
 
+import com.cardfolio.app.TextRef
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -11,9 +12,9 @@ data class AccountBalance(
     val accountName: String,
     val amount: Money?,
     val archived: Boolean = false,
-    val label: String? = null,
-    val note: String? = null,
-    val unavailable: String? = null,
+    val label: TextRef? = null,
+    val note: TextRef? = null,
+    val unavailable: TextRef? = null,
     val syncedAt: Long? = null,
     val dataTime: String? = null,
 )

@@ -1,5 +1,7 @@
 package com.cardfolio.app.finance
 
+import com.cardfolio.app.R
+import com.cardfolio.app.TextRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +30,7 @@ class ManualBalanceProvider(
                     account.id to balance(account, snapshots, transactions)
                 }.catch {
                     // The account can be deleted between the account list and event collection.
-                    emit(account.id to AccountBalance(account.id, account.name, null, account.archived, unavailable = "余额不可用"))
+                    emit(account.id to AccountBalance(account.id, account.name, null, account.archived, unavailable = TextRef.Resource(R.string.state_balance_unavailable)))
                 }
             }) { values ->
                 ProfileBalances(values.associate { (id, value) -> id to value })

@@ -15,6 +15,7 @@ class FreshRestoreTestRunner : AndroidJUnitRunner() {
             "com.cardfolio.app.backup.PinnedRegularFileTest",
             "com.cardfolio.app.backup.SandboxInPlaceRecoveryTest"
         )) { "Only designated restore tests are allowed" }
+        TestLocale.forceChinese(targetContext)
         super.onCreate(arguments)
     }
 }

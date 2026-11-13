@@ -84,31 +84,34 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
-      - name: Build release APK
+      - name: Build release APKs
         run: |
           ./gradlew --no-daemon --stacktrace \
+            -PcardfolioAbiSplits=true \
             -PcardfolioVersionName="$VERSION_NAME" \
             -PcardfolioVersionCode="$VERSION_CODE" \
             :app:testDebugUnitTest :app:assembleRelease
 
-      - name: Verify and package APK
+      - name: Verify and package APKs
         shell: bash
         run: |
           set -euo pipefail
-          apk="app/build/outputs/apk/release/app-release.apk"
-          if [[ ! -f "$apk" ]]; then
-            echo "::error::Expected signed APK at $apk. Check the signing secrets."
-            exit 1
-          fi
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$build_tools/apksigner" verify --print-certs "$apk"
-          badging="$("$build_tools/aapt2" dump badging "$apk")"
-          grep -F "versionCode='$VERSION_CODE'" <<<"$badging" > /dev/null
-          grep -F "versionName='$VERSION_NAME'" <<<"$badging" > /dev/null
           mkdir -p dist
-          name="Cardfolio-$GITHUB_REF_NAME"
-          cp "$apk" "dist/$name.apk"
-          (cd dist && sha256sum "$name.apk" > "$name.apk.sha256")
+          for abi in arm64-v8a armeabi-v7a x86 x86_64 universal; do
+            apk="app/build/outputs/apk/release/app-$abi-release.apk"
+            if [[ ! -f "$apk" ]]; then
+              echo "::error::Missing signed APK for $abi at $apk. Check the signing secrets."
+              exit 1
+            fi
+            "$build_tools/apksigner" verify --print-certs "$apk"
+            badging="$("$build_tools/aapt2" dump badging "$apk")"
+            grep -F "versionCode='$VERSION_CODE'" <<<"$badging" > /dev/null
+            grep -F "versionName='$VERSION_NAME'" <<<"$badging" > /dev/null
+            name="Cardfolio-$GITHUB_REF_NAME-$abi"
+            cp "$apk" "dist/$name.apk"
+            (cd dist && sha256sum "$name.apk" > "$name.apk.sha256")
+          done
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -119,5 +122,5 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/Cardfolio-${{ github.ref_name }}.apk
-            dist/Cardfolio-${{ github.ref_name }}.apk.sha256
+            dist/*.apk
+            dist/*.sha256

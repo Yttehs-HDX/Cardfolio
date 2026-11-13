@@ -53,13 +53,15 @@ class BalanceManagementPolicyTest {
         deletedAt = deletedAt,
     )
 
-    @Test fun writabilityFollowsProfileAndAccountSource() {
+    @Test fun writabilityFollowsProfileAccountSourceAndRemoteBinding() {
         assertTrue(BalanceManagementPolicy.canWrite(ProfileSource.MANUAL, ProfileSource.MANUAL, false))
-        assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.WEALTHFOLIO, ProfileSource.MANUAL, false))
+        assertTrue(BalanceManagementPolicy.canWrite(ProfileSource.WEALTHFOLIO, ProfileSource.MANUAL, false))
+        assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.WEALTHFOLIO, ProfileSource.MANUAL, false, cardRemoteBound = true))
         assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.MANUAL, ProfileSource.WEALTHFOLIO, false))
         assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.MANUAL, null, false))
         assertFalse(BalanceManagementPolicy.canWrite(null, ProfileSource.MANUAL, false))
         assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.MANUAL, ProfileSource.MANUAL, true))
+        assertFalse(BalanceManagementPolicy.canWrite(ProfileSource.WEALTHFOLIO, ProfileSource.MANUAL, true))
     }
 
     @Test fun amountsUseTheAccountsFractionDigits() {

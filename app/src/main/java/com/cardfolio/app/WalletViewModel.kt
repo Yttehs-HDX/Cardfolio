@@ -112,7 +112,18 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     }
     fun cancelBindingConflict() { _bindingConflict.value = null }
     val bindingCounts: StateFlow<Map<String, Int>?> = (if (isRemote) {
-        db.remoteDao().observeBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
+        // A card with a Wealthfolio binding shows the remote balance only. Local accounts fill in
+        // for cards that have no remote binding, so both sources share one visibility count.
+        combine(
+            db.remoteDao().observeBindings(profileId),
+            db.financeDao().observeProfileBindings(profileId),
+        ) { remote, local ->
+            val remoteCounts = remote.groupingBy { it.entryId }.eachCount()
+            val localCounts = local.groupingBy { it.entryId }.eachCount()
+            (remoteCounts.keys + localCounts.keys).associateWith { entryId ->
+                remoteCounts[entryId] ?: localCounts.getValue(entryId)
+            }
+        }
     } else {
         db.financeDao().observeProfileBindings(profileId).map { rows -> rows.groupingBy { it.entryId }.eachCount() }
     }).map<Map<String, Int>, Map<String, Int>?> { it }
@@ -255,12 +266,29 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val balanceProvider: com.cardfolio.app.finance.BalanceProvider =
         if (isRemote) com.cardfolio.app.wealthfolio.WealthfolioBalanceProvider(db.remoteDao()) { remoteRepo.refresh(it) }
         else com.cardfolio.app.finance.ManualBalanceProvider(financeAccounts, financeEvents)
-    private data class BindingRef(val entryId: String, val connectionId: String?, val accountId: String)
+    private val remoteBalanceProvider =
+        com.cardfolio.app.wealthfolio.WealthfolioBalanceProvider(db.remoteDao()) { remoteRepo.refresh(it) }
+    private val localBalanceProvider =
+        com.cardfolio.app.finance.ManualBalanceProvider(financeAccounts, financeEvents)
+    private data class BindingRef(
+        val entryId: String,
+        val connectionId: String?,
+        val accountId: String,
+        val remote: Boolean,
+    )
     private val bindingRefs: Flow<List<BindingRef>> =
-        if (isRemote) db.remoteDao().observeBindings(profileId).map { rows ->
-            rows.map { BindingRef(it.entryId, it.connectionId, it.accountId) }
+        if (isRemote) combine(
+            db.remoteDao().observeBindings(profileId).map { rows ->
+                rows.map { BindingRef(it.entryId, it.connectionId, it.accountId, remote = true) }
+            },
+            db.financeDao().observeProfileBindings(profileId).map { rows ->
+                rows.map { BindingRef(it.entryId, null, it.accountId, remote = false) }
+            },
+        ) { remote, local ->
+            val remoteEntries = remote.map { it.entryId }.toSet()
+            remote + local.filter { it.entryId !in remoteEntries }
         } else db.financeDao().observeProfileBindings(profileId).map { rows ->
-            rows.map { BindingRef(it.entryId, null, it.accountId) }
+            rows.map { BindingRef(it.entryId, null, it.accountId, remote = false) }
         }
     private val _remoteRefreshing = MutableStateFlow(false)
     val remoteRefreshing = _remoteRefreshing.asStateFlow()
@@ -287,31 +315,53 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     private val balanceReloads = MutableStateFlow(0)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val rawBalances: Flow<Map<String, List<CardBalancePart>>> = balanceReloads.flatMapLatest {
-        combine(balanceProvider.observe(profileId), bindingRefs) { balances, links ->
-            links.groupBy { it.entryId }.mapValues { (_, rows) ->
-                rows.sortedWith(compareBy({ it.accountId }, { it.connectionId.orEmpty() })).map { link ->
-                    val account = balances[link.accountId]
-                    val missingName = if (isRemote) AppLocale.text(getApplication(), R.string.wallet_remote_account_missing) else AppLocale.text(getApplication(), R.string.wallet_account_fallback)
-                    val missingUnavailable = if (isRemote) TextRef.Resource(R.string.wallet_remote_account_missing) else TextRef.Resource(R.string.wallet_account_missing)
-                    CardBalancePart(
-                        accountId = link.accountId,
-                        accountName = account?.accountName ?: missingName,
-                        amount = account?.amount,
-                        archived = account?.archived == true,
-                        label = account?.label,
-                        note = account?.note,
-                        unavailable = account?.unavailable ?: if (account == null) missingUnavailable else null,
-                        syncedAt = account?.syncedAt,
-                        dataTime = account?.dataTime,
-                        identity = AccountIdentity(
-                            source = if (isRemote) AccountSource.REMOTE else AccountSource.MANUAL,
-                            profileId = profileId,
-                            connectionId = link.connectionId,
-                            accountId = link.accountId,
-                        ),
-                    )
-                }
+        if (isRemote) {
+            combine(
+                remoteBalanceProvider.observe(profileId),
+                localBalanceProvider.observe(profileId),
+                bindingRefs,
+            ) { remote, local, links -> cardBalanceParts(links, remote, local) }
+        } else {
+            combine(localBalanceProvider.observe(profileId), bindingRefs) { local, links ->
+                cardBalanceParts(links, null, local)
             }
+        }
+    }
+
+    private fun cardBalanceParts(
+        links: List<BindingRef>,
+        remote: com.cardfolio.app.finance.ProfileBalances?,
+        local: com.cardfolio.app.finance.ProfileBalances,
+    ): Map<String, List<CardBalancePart>> = links.groupBy { it.entryId }.mapValues { (_, rows) ->
+        rows.sortedWith(compareBy({ it.accountId }, { it.connectionId.orEmpty() })).map { link ->
+            val account = (if (link.remote) remote else local)?.get(link.accountId)
+            val missingName = if (link.remote) {
+                AppLocale.text(getApplication(), R.string.wallet_remote_account_missing)
+            } else {
+                AppLocale.text(getApplication(), R.string.wallet_account_fallback)
+            }
+            val missingUnavailable = if (link.remote) {
+                TextRef.Resource(R.string.wallet_remote_account_missing)
+            } else {
+                TextRef.Resource(R.string.wallet_account_missing)
+            }
+            CardBalancePart(
+                accountId = link.accountId,
+                accountName = account?.accountName ?: missingName,
+                amount = account?.amount,
+                archived = account?.archived == true,
+                label = account?.label,
+                note = account?.note,
+                unavailable = account?.unavailable ?: if (account == null) missingUnavailable else null,
+                syncedAt = account?.syncedAt,
+                dataTime = account?.dataTime,
+                identity = AccountIdentity(
+                    source = if (link.remote) AccountSource.REMOTE else AccountSource.MANUAL,
+                    profileId = profileId,
+                    connectionId = link.connectionId,
+                    accountId = link.accountId,
+                ),
+            )
         }
     }
     val balanceState = combine(rawBalances, repo.cards, primaryCurrency, fxRatesState) { raw, cards, primary, rates ->

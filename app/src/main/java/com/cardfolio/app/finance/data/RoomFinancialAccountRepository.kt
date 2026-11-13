@@ -6,10 +6,12 @@ import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.AccountNotFoundException
 import com.cardfolio.app.finance.AccountCurrencyLockedException
+import com.cardfolio.app.finance.EntryNotInProfileException
 import com.cardfolio.app.finance.FinancialAccount
 import com.cardfolio.app.finance.FinancialAccountRepository
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.finance.ReadOnlyBalanceAccountException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -25,17 +27,17 @@ class RoomFinancialAccountRepository(
     private val clock: Clock = Clock.systemUTC()
 ) : FinancialAccountRepository {
     override fun observeAccounts(profileId: String): Flow<List<FinancialAccount>> = flow {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         emitAll(dao.observeAccounts(profileId).map { rows -> rows.map { it.toModel() } })
     }
 
     override suspend fun accounts(profileId: String): List<FinancialAccount> {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         return dao.accounts(profileId).map { it.toModel() }
     }
 
     override suspend fun account(profileId: String, accountId: String): FinancialAccount? {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         return dao.account(profileId, accountId)?.toModel()
     }
 
@@ -47,7 +49,7 @@ class RoomFinancialAccountRepository(
         currencyCode: String,
         note: String
     ): FinancialAccount = db.withTransaction {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         require(name.isNotBlank()) { "Account name must not be blank" }
         val currency = Money.zero(currencyCode).currencyCode
         val now = now()
@@ -68,8 +70,59 @@ class RoomFinancialAccountRepository(
         account
     }
 
+    /**
+     * Creates a local account and binds it to [entryId] in one transaction.
+     *
+     * A Wealthfolio profile may own a local ledger only while the card has no remote binding;
+     * the check runs inside the transaction so a remote binding cannot be introduced between the
+     * account insert and the card binding.
+     */
+    suspend fun createAccountAndBind(
+        profileId: String,
+        entryId: String,
+        name: String,
+        category: AccountCategory,
+        kind: AccountKind,
+        currencyCode: String,
+        note: String = "",
+    ): FinancialAccount = db.withTransaction {
+        val profileSource = dao.requireLedgerProfile(profileId)
+        require(name.isNotBlank()) { "Account name must not be blank" }
+        if (dao.entryMembership(profileId, entryId) == 0) {
+            throw EntryNotInProfileException(profileId, entryId)
+        }
+        if (profileSource == ProfileSource.WEALTHFOLIO && dao.remoteBindingCount(profileId, entryId) > 0) {
+            throw ReadOnlyBalanceAccountException(name)
+        }
+        val currency = Money.zero(currencyCode).currencyCode
+        val now = now()
+        val account = FinancialAccount(
+            id = UUID.randomUUID().toString(),
+            profileId = profileId,
+            name = name,
+            category = category,
+            kind = kind,
+            currencyCode = currency,
+            sourceType = ProfileSource.MANUAL,
+            archived = false,
+            createdAt = now,
+            updatedAt = now,
+            note = note
+        )
+        dao.insertAccount(account.toEntity())
+        dao.putBinding(
+            AccountBindingEntity(
+                profileId = profileId,
+                entryId = entryId,
+                accountId = account.id,
+                createdAt = now.toEpochMilli(),
+            )
+        )
+        account
+    }
+
     override suspend fun updateAccount(profileId: String, accountId: String, name: String, category: AccountCategory, kind: AccountKind, currencyCode: String, note: String): FinancialAccount = db.withTransaction {
-        val existing = dao.requireManualAccount(profileId, accountId)
+        val existing = dao.requireLocalLedgerAccount(profileId, accountId, write = true)
         require(name.isNotBlank()) { "Account name must not be blank" }
         Money.zero(currencyCode)
         if (currencyCode != existing.currencyCode && dao.eventCount(accountId) > 0) throw AccountCurrencyLockedException(accountId)
@@ -80,14 +133,14 @@ class RoomFinancialAccountRepository(
 
     override suspend fun restoreAccount(profileId: String, accountId: String) {
         db.withTransaction {
-            dao.requireManualProfile(profileId)
+            dao.requireLedgerProfile(profileId)
             if (dao.restoreAccount(profileId, accountId, now().toEpochMilli()) == 0) throw AccountNotFoundException(profileId, accountId)
         }
     }
 
     override suspend fun archiveAccount(profileId: String, accountId: String) {
         db.withTransaction {
-            dao.requireManualProfile(profileId)
+            dao.requireLedgerProfile(profileId)
             val archived = dao.archiveAccount(profileId, accountId, now().toEpochMilli())
             if (archived == 0) throw AccountNotFoundException(profileId, accountId)
         }
@@ -95,7 +148,7 @@ class RoomFinancialAccountRepository(
 
     override suspend fun deleteAccountAndLedger(profileId: String, accountId: String) {
         db.withTransaction {
-            dao.requireManualProfile(profileId)
+            dao.requireLedgerProfile(profileId)
             val account = dao.account(profileId, accountId)
                 ?: throw AccountNotFoundException(profileId, accountId)
             dao.deleteBindingsForAccount(profileId, account.id)

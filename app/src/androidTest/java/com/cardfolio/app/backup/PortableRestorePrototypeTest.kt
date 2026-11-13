@@ -124,6 +124,30 @@ class PortableRestorePrototypeTest {
         assertTrue(image.isFile)
     }
 
+    @Test fun localLedgerInsideAWealthfolioProfileIsAllowedWithoutARemoteBinding() = runBlocking {
+        val db = source.openHelper.writableDatabase
+        db.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p2','card2',1,1,0)")
+        db.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('local','p2','Local','BANK','ASSET','USD','MANUAL',0,1,2,'')")
+        db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p2','card2','local',1)")
+        db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
+
+        val preview = PortableRestorePrototype.preview(isolatedContext, archive())
+        assertEquals(2, preview.counts["financial_accounts"])
+        assertEquals(1, preview.counts["balance_snapshots"])
+    }
+
+    @Test fun localLedgerOnARemotelyBoundCardIsRejected() = runBlocking {
+        val db = source.openHelper.writableDatabase
+        db.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('local','p2','Local','BANK','ASSET','USD','MANUAL',0,1,2,'')")
+        db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p2','card1','local',1)")
+
+        try {
+            PortableRestorePrototype.preview(isolatedContext, archive())
+            fail("Local ledger on a remotely bound card was accepted")
+        } catch (_: Exception) {
+        }
+    }
+
     @Test fun cardWithoutImageExportsAnEmptyReferenceAndRestores() = runBlocking {
         source.openHelper.writableDatabase.execSQL(
             "INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('preset-face','','Crop',1.586,20,1,0,0)")

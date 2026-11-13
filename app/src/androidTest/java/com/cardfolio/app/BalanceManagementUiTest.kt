@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.cardfolio.app.finance.AccountCategory
 import com.cardfolio.app.finance.AccountKind
 import com.cardfolio.app.finance.Money
+import com.cardfolio.app.finance.ProfileSource
 import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
@@ -106,8 +107,8 @@ class BalanceManagementUiTest {
                         onBack = {},
                         onBind = {},
                         onManageBalance = { page = true },
-                        onEdit = {},
                         onToggleTotalInclusion = {},
+                        onEdit = {},
                         onRemove = {},
                         primaryCurrency = "USD",
                     )
@@ -182,5 +183,64 @@ class BalanceManagementUiTest {
         assertEquals("已保存，余额已更新", vm.state.value.success)
         assertEquals("Wallet", vm.state.value.accounts.single().name)
         assertEquals("USD", vm.state.value.accounts.single().currencyCode)
+    }
+
+    @Test fun wealthfolioCardWithoutRemoteBindingCreatesLocalLedger() {
+        val remoteProfile = "remote-$profileId"
+        val remoteFace = "face-$remoteProfile"
+        val remoteEntry = "card-$remoteProfile"
+        runBlocking {
+            db.walletDao().insertProfile(Profile(remoteProfile, "Remote balance test", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            db.walletDao().save(
+                FaceEntity(remoteFace, "", "Crop", 1.586f, 20),
+                EntryEntity(
+                    id = remoteEntry,
+                    faceId = remoteFace,
+                    name = "Unbound remote card",
+                    description = "",
+                    category = "",
+                ),
+                isNew = true,
+                profileId = remoteProfile,
+            )
+        }
+        val remoteCard = DisplayCard(
+            WalletEntry(remoteEntry, remoteFace, "Unbound remote card", "", ""),
+            CardFace(remoteFace, ""),
+        )
+        val vm = BalanceManagementViewModel(app, remoteProfile, SavedStateHandle(), db)
+        compose.setContent {
+            MaterialTheme {
+                BalanceManagementScreen(
+                    card = remoteCard,
+                    profileId = remoteProfile,
+                    hideBalances = false,
+                    onBack = {},
+                    onRequestBind = {},
+                    vm = vm,
+                )
+            }
+        }
+        compose.waitUntil(15000) {
+            !vm.state.value.loading && vm.state.value.localLedgerAllowed && !vm.state.value.remoteBound
+        }
+        compose.onNodeWithText("本地账本 · 仅保存在本机").assertExists()
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag("balance-empty-create-account"))
+        compose.onNodeWithTag("balance-empty-create-account").performClick()
+        compose.onNodeWithTag("balance-account-name").performTextInput("Offline wallet")
+        compose.onNodeWithTag("balance-account-currency").performTextClearance()
+        compose.onNodeWithTag("balance-account-currency").performTextInput("USD")
+        compose.onNodeWithTag("balance-account-save").performClick()
+        compose.waitUntil(15000) {
+            vm.state.value.accounts.size == 1 &&
+                vm.state.value.accounts.single().writable &&
+                vm.state.value.selectedKey != null
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag("balance-add-snapshot"))
+        compose.onNodeWithTag("balance-add-snapshot").performClick()
+        compose.onNodeWithTag("balance-draft-amount").performScrollTo().performTextInput("66.66")
+        compose.onNodeWithTag("balance-draft-save").performClick()
+        compose.waitUntil(15000) { vm.state.value.accounts.single().balance == Money.parse("66.66", "USD") }
+        assertEquals("Offline wallet", vm.state.value.accounts.single().name)
     }
 }

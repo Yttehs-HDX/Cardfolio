@@ -28,7 +28,6 @@ import com.cardfolio.app.finance.Transaction
 import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.TransactionNotFoundException
 import com.cardfolio.app.finance.defaultCurrencyCode
-import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
 import com.cardfolio.app.finance.data.toModel
@@ -76,6 +75,10 @@ data class BalanceManagementState(
     val accounts: List<BalanceManagedAccount> = emptyList(),
     val bindableAccounts: List<FinancialAccount> = emptyList(),
     val manualProfile: Boolean = false,
+    /** A local account may be created and edited for the current card. */
+    val localLedgerAllowed: Boolean = false,
+    /** The current card already reads a Wealthfolio account, which wins over any local ledger. */
+    val remoteBound: Boolean = false,
     val selectedKey: String? = null,
     val mode: BalanceManagementMode = BalanceManagementMode.SNAPSHOT,
     val snapshots: List<BalanceSnapshot> = emptyList(),
@@ -140,8 +143,9 @@ internal fun persistBalanceEntryDraft(savedState: SavedStateHandle, draft: Balan
 /**
  * Backing state for the card detail → balance-management page.
  *
- * Accounts are discovered from their real binding source. Manual accounts are writable through
- * [RoomBalanceEventRepository]; remote cache rows are read-only and never converted into a local
+ * Accounts are discovered from their real binding source. Local accounts are writable through
+ * [RoomBalanceEventRepository] inside a manual profile, or inside a Wealthfolio profile while the
+ * card has no remote binding. Remote cache rows are read-only and never converted into a local
  * ledger. Displayed balances come from [com.cardfolio.app.finance.BalanceCalculator], so snapshots
  * and later transactions keep the same time and rounding rules as the rest of the app.
  */
@@ -159,7 +163,6 @@ class BalanceManagementViewModel(
     private val remoteDao = db.remoteDao()
     private val accounts = RoomFinancialAccountRepository(db, financeDao)
     private val events = RoomBalanceEventRepository(db, financeDao)
-    private val bindings = RoomAccountBindingRepository(db, financeDao, events)
 
     private val entryId = MutableStateFlow(savedState.get<String>(BALANCE_ENTRY_KEY))
     private val selectedKey = MutableStateFlow(savedState.get<String>(BALANCE_SELECTED_KEY))
@@ -175,8 +178,8 @@ class BalanceManagementViewModel(
         .distinctUntilChanged()
 
     /**
-     * Manual bindings are read with the raw DAO so a legacy manual account inside a remote
-     * profile is still shown (read-only) instead of disappearing behind a profile-type guard.
+     * Local bindings are read with the raw DAO so a local account stays visible after its card is
+     * bound to Wealthfolio; it becomes read-only instead of disappearing behind a guard.
      */
     private val manualRows: kotlinx.coroutines.flow.Flow<List<BalanceManagedAccount>> = entryId
         .filterNotNull()
@@ -300,28 +303,46 @@ class BalanceManagementViewModel(
     private data class PageRows(
         val entryId: String?,
         val profileSource: ProfileSource?,
+        val remoteBound: Boolean,
         val accounts: List<BalanceManagedAccount>,
         val bindableAccounts: List<FinancialAccount>,
     )
 
+    private val remoteBound: kotlinx.coroutines.flow.Flow<Boolean> = entryId
+        .filterNotNull()
+        .distinctUntilChanged()
+        .flatMapLatest { id -> remoteDao.observeBindingsForEntry(profileId, id).map { it.isNotEmpty() } }
+        .catch { failure ->
+            if (failure is CancellationException) throw failure
+            emit(false)
+        }
+
     private val pageRows: StateFlow<PageRows> = reloads.flatMapLatest {
         entryId.flatMapLatest { id ->
-            combine(profileSource, manualRows, remoteRows, bindableAccounts) { source, manual, remote, bindable ->
+            combine(profileSource, manualRows, remoteRows, bindableAccounts, remoteBound) { source, manual, remote, bindable, bound ->
                 PageRows(
                     entryId = id,
                     profileSource = source,
-                    accounts = (manual + remote).map {
-                        it.copy(writable = BalanceManagementPolicy.canWrite(source, it.source, it.archived))
+                    remoteBound = bound,
+                    accounts = (if (bound) remote + manual else manual + remote).map {
+                        it.copy(
+                            writable = BalanceManagementPolicy.canWrite(
+                                source,
+                                it.source,
+                                it.archived,
+                                cardRemoteBound = bound,
+                            )
+                        )
                     },
                     bindableAccounts = bindable,
                 )
             }.catch { failure ->
                 if (failure is CancellationException) throw failure
                 _state.update { it.copy(loading = false, error = readable(failure)) }
-                emit(PageRows(id, null, emptyList(), emptyList()))
+                emit(PageRows(id, null, false, emptyList(), emptyList()))
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, PageRows(null, null, emptyList(), emptyList()))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PageRows(null, null, false, emptyList(), emptyList()))
 
     private val remoteSource: StateFlow<BalanceRemoteSource?> = remoteDao.observeConnection(profileId)
         .map { connection ->
@@ -370,6 +391,9 @@ class BalanceManagementViewModel(
                             accounts = rows.accounts,
                             bindableAccounts = rows.bindableAccounts,
                             manualProfile = rows.profileSource == ProfileSource.MANUAL,
+                            localLedgerAllowed = rows.profileSource == ProfileSource.MANUAL ||
+                                (rows.profileSource == ProfileSource.WEALTHFOLIO && !rows.remoteBound),
+                            remoteBound = rows.remoteBound,
                             selectedKey = selected,
                             remoteSource = remote,
                             draft = if (draftClosed) null else current.draft,
@@ -427,6 +451,8 @@ class BalanceManagementViewModel(
                 accounts = emptyList(),
                 bindableAccounts = emptyList(),
                 manualProfile = false,
+                localLedgerAllowed = false,
+                remoteBound = false,
                 selectedKey = null,
                 mode = BalanceManagementMode.SNAPSHOT,
                 snapshots = emptyList(),
@@ -645,7 +671,7 @@ class BalanceManagementViewModel(
     }
 
     fun startCreateAccount() {
-        if (!_state.value.manualProfile || _state.value.saving || _state.value.draft != null) return
+        if (!_state.value.localLedgerAllowed || _state.value.saving || _state.value.draft != null) return
         _state.update {
             it.copy(
                 accountDraft = BalanceAccountDraft(
@@ -675,8 +701,8 @@ class BalanceManagementViewModel(
         _state.update { it.copy(saving = true, error = null, success = null) }
         viewModelScope.launch {
             try {
-                require(pageRows.value.profileSource == ProfileSource.MANUAL) {
-                    AppLocale.text(getApplication(), R.string.bm_remote_profile_no_manual)
+                require(pageRows.value.localLedgerAllowed) {
+                    AppLocale.text(getApplication(), R.string.bm_remote_bound_local_blocked)
                 }
                 require(financeDao.entryMembership(profileId, cardEntryId) != 0) {
                     AppLocale.text(getApplication(), R.string.bm_card_removed_retry)
@@ -684,20 +710,13 @@ class BalanceManagementViewModel(
                 require(draft.name.isNotBlank()) { AppLocale.text(getApplication(), R.string.account_error_name_required) }
                 val currency = draft.currency.trim().uppercase(Locale.ROOT)
                 Money.zero(currency)
-                val account = accounts.createAccount(
+                val account = accounts.createAccountAndBind(
                     profileId = profileId,
+                    entryId = cardEntryId,
                     name = draft.name.trim(),
                     category = draft.category,
                     kind = AccountKind.ASSET,
                     currencyCode = currency,
-                )
-                val existing = bindings.bindingsForEntry(profileId, cardEntryId).map { it.accountId }.toSet()
-                val displayCurrency = walletDao.displayCurrency(profileId, cardEntryId)
-                bindings.setBindings(
-                    profileId = profileId,
-                    entryId = cardEntryId,
-                    accountIds = existing + account.id,
-                    displayCurrency = displayCurrency,
                 )
                 selectedKey.value = manualAccountKey(account.id)
                 pendingSelection.value = manualAccountKey(account.id)
@@ -744,6 +763,7 @@ class BalanceManagementViewModel(
             accountSource = row.source,
             archived = row.archived,
             accountName = row.name,
+            cardRemoteBound = pageRows.value.remoteBound,
         )
         true
     } catch (e: ReadOnlyBalanceAccountException) {

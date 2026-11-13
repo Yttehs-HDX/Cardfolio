@@ -30,6 +30,21 @@ abstract class FinanceDao {
     @Query("SELECT sourceType FROM profiles WHERE id = :profileId")
     abstract suspend fun profileSourceType(profileId: String): String?
 
+    @Query(
+        "SELECT COUNT(*) FROM remote_bindings r " +
+            "INNER JOIN remote_selection s ON s.profileId = r.profileId AND s.connectionId = r.connectionId " +
+            "WHERE r.profileId = :profileId AND r.entryId = :entryId"
+    )
+    abstract suspend fun remoteBindingCount(profileId: String, entryId: String): Int
+
+    @Query(
+        "SELECT COUNT(*) FROM remote_bindings r " +
+            "INNER JOIN remote_selection s ON s.profileId = r.profileId AND s.connectionId = r.connectionId " +
+            "INNER JOIN account_bindings b ON b.profileId = r.profileId AND b.entryId = r.entryId " +
+            "WHERE b.profileId = :profileId AND b.accountId = :accountId"
+    )
+    abstract suspend fun remoteBindingsForLocalAccount(profileId: String, accountId: String): Int
+
     @Query("SELECT COUNT(*) FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId")
     abstract suspend fun entryMembership(profileId: String, entryId: String): Int
 

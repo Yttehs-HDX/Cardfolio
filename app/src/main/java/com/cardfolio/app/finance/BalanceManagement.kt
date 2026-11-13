@@ -67,8 +67,10 @@ data class BalanceLedger(
 /**
  * Rules shared by the balance-management page and its write path.
  *
- * A manual account is writable only inside a manual profile and while it is not archived. The
- * check is repeated at the business entry, so hiding UI controls is not the only protection.
+ * A local manual account is writable in a manual profile, or in a Wealthfolio profile while the
+ * card has no remote binding ([cardRemoteBound]). Once a card is bound to Wealthfolio the local
+ * records stay visible as read-only history. The check is repeated at the business entry, so
+ * hiding UI controls is not the only protection.
  */
 object BalanceManagementPolicy {
     class AmountRequiredException : IllegalArgumentException("Amount required")
@@ -79,17 +81,22 @@ object BalanceManagementPolicy {
         profileSource: ProfileSource?,
         accountSource: ProfileSource?,
         archived: Boolean,
-    ): Boolean = profileSource == ProfileSource.MANUAL &&
-        accountSource == ProfileSource.MANUAL &&
-        !archived
+        cardRemoteBound: Boolean = false,
+    ): Boolean = accountSource == ProfileSource.MANUAL &&
+        !archived &&
+        (
+            profileSource == ProfileSource.MANUAL ||
+                (profileSource == ProfileSource.WEALTHFOLIO && !cardRemoteBound)
+            )
 
     fun requireWritable(
         profileSource: ProfileSource?,
         accountSource: ProfileSource?,
         archived: Boolean,
         accountName: String,
+        cardRemoteBound: Boolean = false,
     ) {
-        if (!canWrite(profileSource, accountSource, archived)) {
+        if (!canWrite(profileSource, accountSource, archived, cardRemoteBound)) {
             throw ReadOnlyBalanceAccountException(accountName)
         }
     }

@@ -449,6 +449,10 @@ Room v4 在 `financial_accounts` 增加非空 `note`，v3→v4 迁移保留账�
 
 时间以设备本地时区输入，格式为 `yyyy-MM-dd HH:mm:ss`。歧义或不存在的本地时间会被拒绝。账本草稿由 ViewModel 保留，并已通过 `SavedStateHandle` 在进程终止后恢复。
 
+### Wealthfolio 卡包中的本地账本
+
+Wealthfolio Profile 中未绑定远程账户的卡片可以创建本地 Manual 账户，并用同一套快照与交易账本管理余额。本地账户创建与卡片绑定在同一事务内完成；Repository 在写入前检查当前选中连接是否已为该卡片绑定远程账户。远程绑定存在时，本地账本保留并可读，但新增、修改和撤销均被拒绝，卡面余额与总额优先使用远程账户。后续绑定远程账户后若要继续编辑，需要先解除该卡片的远程绑定。本地账本随 `.cardfolio` 备份导出，恢复校验只拒绝当前选中连接上同时存在远程绑定的卡片。
+
 ## Phase 2.2.3：已实现（记录）
 
 Room v5 为 profile_entries 增加默认关闭的 showBalance，v4→v5 保留已有数据。默认 Profile 的余额展示由 ViewModel 批量订阅账户、绑定和事件，并通过 BalanceCalculator 计算；渲染组件不访问数据库。DataStore 保存全局隐藏偏好，隐藏优先于单卡设置。Android 13 及以上禁用最近任务截图；旧版在展示金融页面或余额时启用 FLAG_SECURE。

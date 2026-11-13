@@ -8,7 +8,7 @@ import com.cardfolio.app.finance.ArchivedAccountException
 import com.cardfolio.app.finance.BalanceManagementPolicy
 import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.ManualBalanceProvider
-import com.cardfolio.app.finance.ManualProfileRequiredException
+import com.cardfolio.app.finance.ReadOnlyBalanceAccountException
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.MoneyParseException
 import com.cardfolio.app.finance.ProfileSource
@@ -16,6 +16,8 @@ import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import com.cardfolio.app.wealthfolio.RemoteBindingEntity
+import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -125,24 +127,57 @@ class BalanceManagementLedgerTest {
         assertEquals(listOf("card"), bindings.bindings("p", account.id).map { it.entryId })
     }
 
-    @Test fun remoteProfileRejectsLocalLedgerWrites() = runBlocking {
+    @Test fun wealthfolioProfileAllowsLocalLedgerUntilTheCardIsRemotelyBound() = runBlocking {
         db.walletDao().insertProfile(Profile("remote", "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
-        assertThrows<ManualProfileRequiredException> {
-            events.addSnapshot("remote", "remote-account", now, Money.parse("1.00", "USD"))
+        createEntry("remote", "card")
+        val account = accounts.createAccountAndBind(
+            "remote",
+            "card",
+            "Local cash",
+            com.cardfolio.app.finance.AccountCategory.BANK,
+            com.cardfolio.app.finance.AccountKind.ASSET,
+            "USD",
+        )
+        events.addSnapshot("remote", account.id, now.minusSeconds(60), Money.parse("20.00", "USD"))
+        assertEquals(Money.parse("20.00", "USD"), events.balance("remote", account.id, now))
+
+        db.remoteDao().insertConnection(
+            RemoteConnectionEntity(
+                id = "connection",
+                profileId = "remote",
+                url = "https://example.invalid",
+                remoteProfileId = "profile",
+                skipTls = false,
+                syncedAt = null,
+                truncated = false,
+            )
+        )
+        db.remoteDao().putBinding(RemoteBindingEntity("remote", "card", "connection", "remote-account"))
+
+        assertThrows<ReadOnlyBalanceAccountException> {
+            events.addSnapshot("remote", account.id, now, Money.parse("30.00", "USD"))
         }
-        assertThrows<ManualProfileRequiredException> {
+        assertThrows<ReadOnlyBalanceAccountException> {
             events.addTransaction(
                 "remote",
-                "remote-account",
+                account.id,
                 now,
                 Money.parse("1.00", "USD"),
                 TransactionKind.INCOME,
             )
         }
-        assertThrows<ManualProfileRequiredException> {
-            accounts.createAccount("remote", "Local", com.cardfolio.app.finance.AccountCategory.BANK, com.cardfolio.app.finance.AccountKind.ASSET, "USD")
+        assertThrows<ReadOnlyBalanceAccountException> {
+            accounts.createAccountAndBind(
+                "remote",
+                "card",
+                "Blocked",
+                com.cardfolio.app.finance.AccountCategory.BANK,
+                com.cardfolio.app.finance.AccountKind.ASSET,
+                "USD",
+            )
         }
-        Unit
+        // The remote binding wins, but the local history is still readable.
+        assertEquals(Money.parse("20.00", "USD"), events.balance("remote", account.id, now))
     }
 
     @Test fun archivedAccountKeepsHistoryButRejectsNewEntries() = runBlocking {

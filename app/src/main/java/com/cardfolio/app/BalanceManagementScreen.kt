@@ -163,12 +163,20 @@ fun BalanceManagementScreen(
                         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.bm_back_detail)) }
                     },
                     actions = {
-                        if (state.manualProfile) {
+                        if (state.localLedgerAllowed) {
                             IconButton(
                                 onClick = vm::startCreateAccount,
                                 enabled = !state.saving && state.draft == null,
                                 modifier = Modifier.testTag("balance-create-account"),
-                            ) { Icon(Icons.Default.Add, stringResource(R.string.bm_new_manual_account)) }
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    stringResource(
+                                        if (state.manualProfile) R.string.bm_new_manual_account
+                                        else R.string.bm_new_local_account
+                                    ),
+                                )
+                            }
                         }
                     },
                 )
@@ -222,6 +230,7 @@ fun BalanceManagementScreen(
     state.accountDraft?.let { draft ->
         AccountCreateDialog(
             draft = draft,
+            localInRemoteProfile = !state.manualProfile,
             error = state.error,
             saving = state.saving,
             onChange = vm::changeAccountDraft,
@@ -357,6 +366,14 @@ private fun BalancePage(
                                 text = stringResource(R.string.bm_archived_body),
                             )
                         }
+                    } else if (state.remoteBound) {
+                        item {
+                            Notice(
+                                icon = Icons.Default.Lock,
+                                title = stringResource(R.string.bm_local_paused_title),
+                                text = stringResource(R.string.bm_local_paused_body),
+                            )
+                        }
                     } else if (selected.writable) {
                         item {
                             AddActions(
@@ -443,7 +460,11 @@ private fun PageHeader(card: DisplayCard, state: BalanceManagementState) {
             Column(Modifier.weight(1f)) {
                 Text(card.entry.name.ifBlank { stringResource(R.string.state_unnamed_card) }, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (state.manualProfile) stringResource(R.string.bm_manual_mode) else stringResource(R.string.bm_remote_mode),
+                    when {
+                        state.manualProfile -> stringResource(R.string.bm_manual_mode)
+                        state.remoteBound -> stringResource(R.string.bm_remote_mode)
+                        else -> stringResource(R.string.bm_local_remote_mode)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -768,32 +789,46 @@ private fun EmptyAccounts(
         Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
         Text(stringResource(R.string.bm_empty_unbound_title), style = MaterialTheme.typography.titleLarge)
         Text(
-            if (state.manualProfile) {
-                stringResource(R.string.bm_empty_unbound_manual)
-            } else {
-                stringResource(R.string.bm_empty_unbound_remote)
+            when {
+                state.manualProfile -> stringResource(R.string.bm_empty_unbound_manual)
+                state.localLedgerAllowed -> stringResource(R.string.bm_empty_unbound_local_remote)
+                else -> stringResource(R.string.bm_empty_unbound_remote)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (state.manualProfile) {
+        if (state.localLedgerAllowed) {
             Button(onClick = onCreateAccount, modifier = Modifier.testTag("balance-empty-create-account")) {
-                Text(stringResource(R.string.bm_new_manual_account))
-            }
-            if (state.bindableAccounts.isNotEmpty()) {
-                OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-account")) {
-                    Text(stringResource(R.string.bm_choose_existing))
-                }
-            } else {
                 Text(
-                    stringResource(R.string.bm_no_bindable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(
+                        if (state.manualProfile) R.string.bm_new_manual_account
+                        else R.string.bm_new_local_account
+                    )
                 )
             }
+            if (state.manualProfile) {
+                if (state.bindableAccounts.isNotEmpty()) {
+                    OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-account")) {
+                        Text(stringResource(R.string.bm_choose_existing))
+                    }
+                } else {
+                    Text(
+                        stringResource(R.string.bm_no_bindable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-remote")) {
+                    Text(stringResource(R.string.bm_bind_remote))
+                }
+            }
             Text(
-                stringResource(R.string.bm_create_hint),
+                stringResource(
+                    if (state.manualProfile) R.string.bm_create_hint
+                    else R.string.bm_create_local_hint
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1142,6 +1177,7 @@ private fun BalanceDraftScaffold(
 @Composable
 private fun AccountCreateDialog(
     draft: BalanceAccountDraft,
+    localInRemoteProfile: Boolean,
     error: String?,
     saving: Boolean,
     onChange: (BalanceAccountDraft) -> Unit,
@@ -1151,7 +1187,14 @@ private fun AccountCreateDialog(
     var picker by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.bm_create_account_title)) },
+        title = {
+            Text(
+                stringResource(
+                    if (localInRemoteProfile) R.string.bm_create_local_account_title
+                    else R.string.bm_create_account_title
+                )
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1186,7 +1229,10 @@ private fun AccountCreateDialog(
                     }
                 }
                 Text(
-                    stringResource(R.string.bm_create_bind_hint),
+                    stringResource(
+                        if (localInRemoteProfile) R.string.bm_create_local_bind_hint
+                        else R.string.bm_create_bind_hint
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

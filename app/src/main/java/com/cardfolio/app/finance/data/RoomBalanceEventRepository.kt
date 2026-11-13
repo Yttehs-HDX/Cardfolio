@@ -27,17 +27,17 @@ class RoomBalanceEventRepository(
     private val clock: Clock = Clock.systemUTC()
 ) : BalanceEventRepository {
     override fun observeSnapshots(profileId: String, accountId: String): Flow<List<BalanceSnapshot>> = flow {
-        dao.requireManualAccount(profileId, accountId)
+        dao.requireLocalLedgerAccount(profileId, accountId, write = false)
         emitAll(dao.observeSnapshots(accountId).map { rows -> rows.map { it.toModel() } })
     }
 
     override fun observeTransactions(profileId: String, accountId: String): Flow<List<Transaction>> = flow {
-        dao.requireManualAccount(profileId, accountId)
+        dao.requireLocalLedgerAccount(profileId, accountId, write = false)
         emitAll(dao.observeTransactions(accountId).map { rows -> rows.map { it.toModel() } })
     }
 
     override suspend fun balance(profileId: String, accountId: String, at: Instant): Money = db.withTransaction {
-        val account = dao.requireManualAccount(profileId, accountId).toModel()
+        val account = dao.requireLocalLedgerAccount(profileId, accountId, write = false).toModel()
         val snapshots = dao.snapshots(accountId).map { it.toModel() }
         val transactions = dao.transactions(accountId).map { it.toModel() }
         BalanceCalculator.calculate(account, snapshots, transactions, at)
@@ -51,7 +51,7 @@ class RoomBalanceEventRepository(
         description: String,
         note: String
     ): BalanceSnapshot = db.withTransaction {
-        val account = dao.requireManualAccount(profileId, accountId)
+        val account = dao.requireLocalLedgerAccount(profileId, accountId, write = true)
         account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val now = now()
@@ -73,7 +73,7 @@ class RoomBalanceEventRepository(
     }
 
     override suspend fun updateSnapshot(profileId: String, accountId: String, snapshotId: String, occurredAt: Instant, amount: Money, description: String, note: String): BalanceSnapshot = db.withTransaction {
-        val account = dao.requireManualAccount(profileId, accountId)
+        val account = dao.requireLocalLedgerAccount(profileId, accountId, write = true)
         account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
@@ -86,7 +86,7 @@ class RoomBalanceEventRepository(
 
     override suspend fun deleteSnapshot(profileId: String, accountId: String, snapshotId: String) {
         db.withTransaction {
-            dao.requireManualAccount(profileId, accountId).requireActive()
+            dao.requireLocalLedgerAccount(profileId, accountId, write = true).requireActive()
             val existing = dao.snapshot(accountId, snapshotId) ?: throw SnapshotNotFoundException(accountId, snapshotId)
             if (existing.deletedAt == null) {
                 val now = now().toEpochMilli()
@@ -106,7 +106,7 @@ class RoomBalanceEventRepository(
         externalId: String?,
         transferGroupId: String?
     ): Transaction = db.withTransaction {
-        val account = dao.requireManualAccount(profileId, accountId)
+        val account = dao.requireLocalLedgerAccount(profileId, accountId, write = true)
         account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val now = now()
@@ -143,7 +143,7 @@ class RoomBalanceEventRepository(
         externalId: String?,
         transferGroupId: String?
     ): Transaction = db.withTransaction {
-        val account = dao.requireManualAccount(profileId, accountId)
+        val account = dao.requireLocalLedgerAccount(profileId, accountId, write = true)
         account.requireActive()
         requireAccountCurrency(account.currencyCode, amount)
         val existing = dao.transaction(accountId, transactionId)
@@ -169,7 +169,7 @@ class RoomBalanceEventRepository(
 
     override suspend fun deleteTransaction(profileId: String, accountId: String, transactionId: String) {
         db.withTransaction {
-            dao.requireManualAccount(profileId, accountId).requireActive()
+            dao.requireLocalLedgerAccount(profileId, accountId, write = true).requireActive()
             val existing = dao.transaction(accountId, transactionId)
                 ?: throw TransactionNotFoundException(accountId, transactionId)
             if (existing.deletedAt != null) return@withTransaction

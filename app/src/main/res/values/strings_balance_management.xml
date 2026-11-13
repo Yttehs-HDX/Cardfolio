@@ -3,6 +3,7 @@
     <string name="bm_title">Balance management</string>
     <string name="bm_back_detail">Back to card details</string>
     <string name="bm_new_manual_account">New manual account</string>
+    <string name="bm_new_local_account">New local account</string>
     <string name="bm_discard_title">Discard unsaved balance record?</string>
     <string name="bm_discard_body">Going back will lose the current amount, time and description.</string>
     <string name="bm_discard">Discard</string>
@@ -17,6 +18,8 @@
     <string name="bm_archived_body">Archived accounts keep history but are read-only. Restore the account to set balances or record transactions.</string>
     <string name="bm_readonly_title">Read-only account</string>
     <string name="bm_readonly_body">This manual account belongs to another profile or its source does not allow writes. Only history can be viewed.</string>
+    <string name="bm_local_paused_title">Local ledger paused</string>
+    <string name="bm_local_paused_body">This card is now bound to a Wealthfolio account, whose remote balance takes precedence. The local records are kept read-only; unbind the remote account to edit them again.</string>
     <string name="bm_snapshot_records">Snapshot records</string>
     <string name="bm_transaction_records">Transaction records</string>
     <string name="bm_remote_title">Wealthfolio management · read-only</string>
@@ -25,6 +28,7 @@
     <string name="bm_footer">Accounts are shown independently in their original currencies and are never added across currencies. Entry and saving also use only that account’s currency.</string>
     <string name="bm_manual_mode">Manual account balances</string>
     <string name="bm_remote_mode">Wealthfolio remote balances</string>
+    <string name="bm_local_remote_mode">Local ledger · stays on this device</string>
     <string name="bm_unbound">Not bound</string>
     <string name="bm_archived_suffix"> · Archived</string>
     <string name="bm_readonly_suffix"> · Read-only</string>
@@ -51,9 +55,11 @@
     <string name="bm_empty_unbound_title">No account bound yet</string>
     <string name="bm_empty_unbound_manual">You record manual account balances. Create or choose an account to set a snapshot or enter transactions.</string>
     <string name="bm_empty_unbound_remote">This profile is managed by Wealthfolio. Bind a remote account before reading balances.</string>
+    <string name="bm_empty_unbound_local_remote">This card is not bound to a Wealthfolio account. Create a local account to record balances here without uploading anything.</string>
     <string name="bm_choose_existing">Choose an existing account</string>
     <string name="bm_no_bindable">There are no other manual accounts available to bind.</string>
     <string name="bm_create_hint">A new account is bound to this card immediately; currency is stored per account.</string>
+    <string name="bm_create_local_hint">The local ledger is stored on this device and never sent to Wealthfolio. Binding a Wealthfolio account later makes it read-only.</string>
     <string name="bm_bind_remote">Bind remote account</string>
     <string name="bm_bind_remote_hint">Read-only page: no write request is sent to Wealthfolio, and the remote cache is never turned into an editable ledger.</string>
     <string name="bm_empty_no_snapshot">No snapshots yet</string>
@@ -92,14 +98,17 @@
     <string name="bm_future_snapshot">This snapshot is in the future; it becomes the baseline only at that time.</string>
     <string name="bm_snapshot_note">A snapshot is an absolute balance; transactions at the same instant are not counted twice. A later snapshot becomes the new baseline.</string>
     <string name="bm_create_account_title">New manual account</string>
+    <string name="bm_create_local_account_title">New local account</string>
     <string name="bm_currency_hint">The account currency determines balance decimal places and cannot change after ledger records exist.</string>
     <string name="bm_create_bind_hint">The account is bound to this card immediately; balances are recorded in the account’s original currency.</string>
+    <string name="bm_create_local_bind_hint">The account and its ledger stay on this device; balances are recorded in the account’s original currency and are never uploaded.</string>
     <string name="bm_create_and_bind">Create and bind</string>
     <string name="bm_draft_closed">The account was archived or its source changed, so the draft was closed</string>
     <string name="bm_account_changed">The account changed. Reopen the balance record.</string>
     <string name="bm_saved">Saved; balance updated</string>
     <string name="bm_revoked_success">Revoked; balance recalculated</string>
     <string name="bm_remote_profile_no_manual">This profile is managed by Wealthfolio and cannot create local manual accounts</string>
+    <string name="bm_remote_bound_local_blocked">This card is bound to a Wealthfolio account; unbind it before creating or editing a local ledger</string>
     <string name="bm_card_removed_retry">The card was removed from the profile. Go back and try again.</string>
     <string name="bm_account_created">Manual account created and bound to this card</string>
 </resources>

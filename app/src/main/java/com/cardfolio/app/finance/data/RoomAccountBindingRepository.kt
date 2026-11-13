@@ -14,6 +14,8 @@ import com.cardfolio.app.finance.BalanceEventRepository
 import com.cardfolio.app.finance.FinancialAccount
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.ProfileBalanceSummary
+import com.cardfolio.app.finance.ProfileSource
+import com.cardfolio.app.finance.ReadOnlyBalanceAccountException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -29,22 +31,22 @@ class RoomAccountBindingRepository(
     private val clock: Clock = Clock.systemUTC()
 ) : AccountBindingRepository {
     override fun observeBinding(profileId: String, entryId: String): Flow<AccountBinding?> = flow {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         emitAll(dao.observeBinding(profileId, entryId).map { it?.toModel() })
     }
 
     override suspend fun binding(profileId: String, entryId: String): AccountBinding? {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         return dao.binding(profileId, entryId)?.toModel()
     }
 
     override fun observeBindings(profileId: String, entryId: String): Flow<List<AccountBinding>> = flow {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         emitAll(dao.observeBindings(profileId, entryId).map { rows -> rows.map { it.toModel() } })
     }
 
     override suspend fun bindingsForEntry(profileId: String, entryId: String): List<AccountBinding> {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         return dao.bindingsForEntry(profileId, entryId).map { it.toModel() }
     }
 
@@ -55,9 +57,14 @@ class RoomAccountBindingRepository(
         displayCurrency: String?,
         confirmedConflicts: Set<AccountIdentity>,
     ): List<AccountBinding> = db.withTransaction {
-        dao.requireManualProfile(profileId)
+        val profileSource = dao.requireLedgerProfile(profileId)
         if (dao.entryMembership(profileId, entryId) == 0) {
             throw EntryNotInProfileException(profileId, entryId)
+        }
+        if (profileSource == ProfileSource.WEALTHFOLIO && accountIds.isNotEmpty() &&
+            dao.remoteBindingCount(profileId, entryId) > 0
+        ) {
+            throw ReadOnlyBalanceAccountException(entryId)
         }
         val existing = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.toSet()
         val selected = accountIds.toSortedSet()
@@ -98,17 +105,17 @@ class RoomAccountBindingRepository(
     }
 
     override suspend fun bindings(profileId: String, accountId: String): List<AccountBinding> {
-        dao.requireManualAccount(profileId, accountId)
+        dao.requireLocalLedgerAccount(profileId, accountId, write = false)
         return dao.bindings(profileId, accountId).map { it.toModel() }
     }
 
     override suspend fun boundAccounts(profileId: String): List<FinancialAccount> {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         return dao.boundAccounts(profileId).map { it.toModel() }
     }
 
     override suspend fun summary(profileId: String, at: Instant): Map<String, Money> = db.withTransaction {
-        dao.requireManualProfile(profileId)
+        dao.requireLedgerProfile(profileId)
         val accounts = dao.boundAccounts(profileId).map { it.toModel() }
         val active = accounts.distinctBy { it.id }.filterNot { it.archived }
         val balances = active.associate { account ->

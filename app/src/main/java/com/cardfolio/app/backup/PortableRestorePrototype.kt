@@ -691,7 +691,8 @@ internal object PortableRestorePrototype {
         }
         accounts.values.forEach { row ->
             val profile = requireNotNull(profiles[row.string("profileId")])
-            require(profile.string("sourceType") == ProfileSource.MANUAL.name)
+            // A Wealthfolio profile may also hold local accounts for cards without a remote binding.
+            require(profile.string("sourceType") in ProfileSource.entries.map { it.name })
             require(row.string("sourceType") == ProfileSource.MANUAL.name && row.string("name").isNotBlank())
             require(row.string("category") in AccountCategory.entries.map { it.name })
             require(row.string("kind") in AccountKind.entries.map { it.name })
@@ -732,6 +733,18 @@ internal object PortableRestorePrototype {
             val connection = row.string("connectionId")
             require((profile to row.string("entryId")) in memberships)
             require(connections[connection]?.string("profileId") == profile)
+        }
+        val selectedConnection = rows.getValue("remote_selection")
+            .associate { it.string("profileId") to it.string("connectionId") }
+        rows.getValue("account_bindings").forEach { row ->
+            val profile = row.string("profileId")
+            if (profiles.getValue(profile).string("sourceType") == ProfileSource.WEALTHFOLIO.name) {
+                require(rows.getValue("remote_bindings").none { remote ->
+                    remote.string("profileId") == profile &&
+                        remote.string("entryId") == row.string("entryId") &&
+                        remote.string("connectionId") == selectedConnection[profile]
+                }) { "Local ledger cannot share a card with the selected remote binding" }
+            }
         }
     }
 

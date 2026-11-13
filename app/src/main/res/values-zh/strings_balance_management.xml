@@ -3,6 +3,7 @@
     <string name="bm_title">余额管理</string>
     <string name="bm_back_detail">返回卡片详情</string>
     <string name="bm_new_manual_account">新建手动账户</string>
+    <string name="bm_new_local_account">新建本地账户</string>
     <string name="bm_discard_title">放弃未保存的余额记录？</string>
     <string name="bm_discard_body">返回将丢失当前金额、时间和说明。</string>
     <string name="bm_discard">放弃</string>
@@ -17,6 +18,8 @@
     <string name="bm_archived_body">归档账户保留历史，只能查看；恢复账户后才能继续设置余额或记账。</string>
     <string name="bm_readonly_title">只读账户</string>
     <string name="bm_readonly_body">该手动账户属于其他卡包或当前来源不允许写入，只能查看历史余额。</string>
+    <string name="bm_local_paused_title">本地账本已暂停</string>
+    <string name="bm_local_paused_body">这张卡片已绑定 Wealthfolio 账户，远程余额优先显示。本地记录会保留但只能查看；解除远程绑定后可以继续编辑。</string>
     <string name="bm_snapshot_records">快照记录</string>
     <string name="bm_transaction_records">交易记录</string>
     <string name="bm_remote_title">Wealthfolio 管理 · 只读</string>
@@ -25,6 +28,7 @@
     <string name="bm_footer">各账户按原币种独立显示，不跨币种相加；录入和保存也只使用该账户的币种。</string>
     <string name="bm_manual_mode">手动账户余额</string>
     <string name="bm_remote_mode">Wealthfolio 远程余额</string>
+    <string name="bm_local_remote_mode">本地账本 · 仅保存在本机</string>
     <string name="bm_unbound">未绑定</string>
     <string name="bm_archived_suffix"> · 已归档</string>
     <string name="bm_readonly_suffix"> · 只读</string>
@@ -51,9 +55,11 @@
     <string name="bm_empty_unbound_title">尚未绑定账户</string>
     <string name="bm_empty_unbound_manual">手动账户的余额由你记录：创建或选择一个账户后，即可设置快照或录入交易。</string>
     <string name="bm_empty_unbound_remote">当前卡包由 Wealthfolio 管理；绑定远程账户后才能读取余额。</string>
+    <string name="bm_empty_unbound_local_remote">这张卡片尚未绑定 Wealthfolio 账户。可以创建本地账户记录余额，不会上传任何数据。</string>
     <string name="bm_choose_existing">选择已有账户</string>
     <string name="bm_no_bindable">当前没有其他可绑定的手动账户。</string>
     <string name="bm_create_hint">新建账户会立即绑定到这张卡片；币种按账户单独保存。</string>
+    <string name="bm_create_local_hint">本地账本只保存在本机，不会发送到 Wealthfolio；以后绑定 Wealthfolio 账户时，本地账本会转为只读。</string>
     <string name="bm_bind_remote">绑定远程账户</string>
     <string name="bm_bind_remote_hint">只读页面：不会向 Wealthfolio 发送写入请求，也不会把远程缓存转换成可编辑账本。</string>
     <string name="bm_empty_no_snapshot">还没有快照</string>
@@ -91,14 +97,17 @@
     <string name="bm_future_snapshot">该快照时间晚于现在，保存后要等到该时间才会成为计算基准。</string>
     <string name="bm_snapshot_note">快照是绝对余额；同一时刻的交易不会重复计入。更晚的快照会成为新的计算基准。</string>
     <string name="bm_create_account_title">新建手动账户</string>
+    <string name="bm_create_local_account_title">新建本地账户</string>
     <string name="bm_currency_hint">账户币种决定余额的小数位；有账本记录后不能更改。</string>
     <string name="bm_create_bind_hint">账户会立即绑定到当前卡片；余额按账户币种原币记录。</string>
+    <string name="bm_create_local_bind_hint">账户和账本只保存在本机；余额按账户币种原币记录，不会上传到 Wealthfolio。</string>
     <string name="bm_create_and_bind">创建并绑定</string>
     <string name="bm_draft_closed">账户已归档或来源已更改，草稿已关闭</string>
     <string name="bm_account_changed">账户已更改，请重新打开余额记录</string>
     <string name="bm_saved">已保存，余额已更新</string>
     <string name="bm_revoked_success">已撤销，余额已重新计算</string>
     <string name="bm_remote_profile_no_manual">当前卡包由 Wealthfolio 管理，不能创建本地手动账户</string>
+    <string name="bm_remote_bound_local_blocked">这张卡片已绑定 Wealthfolio 账户；请先解除绑定，再创建或编辑本地账本</string>
     <string name="bm_card_removed_retry">卡片已从卡包移除，请返回后重试</string>
     <string name="bm_account_created">已创建手动账户并绑定到当前卡片</string>
 </resources>

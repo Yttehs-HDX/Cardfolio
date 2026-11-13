@@ -13,7 +13,7 @@ import com.cardfolio.app.finance.DuplicateBindingException
 import com.cardfolio.app.finance.CurrencyMismatchException
 import com.cardfolio.app.finance.InvalidCurrencyException
 import com.cardfolio.app.finance.ManualBalanceProvider
-import com.cardfolio.app.finance.ManualProfileRequiredException
+import com.cardfolio.app.finance.ReadOnlyBalanceAccountException
 import com.cardfolio.app.finance.Money
 import com.cardfolio.app.finance.ProfileBalances
 import com.cardfolio.app.finance.ProfileSource
@@ -21,6 +21,8 @@ import com.cardfolio.app.finance.TransactionKind
 import com.cardfolio.app.finance.data.RoomAccountBindingRepository
 import com.cardfolio.app.finance.data.RoomBalanceEventRepository
 import com.cardfolio.app.finance.data.RoomFinancialAccountRepository
+import com.cardfolio.app.wealthfolio.RemoteBindingEntity
+import com.cardfolio.app.wealthfolio.RemoteConnectionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -394,7 +396,7 @@ class FinanceRepositoryTest {
         assertEquals(emptyMap<String, Money>(), bindings.summary("p", day(31)))
     }
 
-    @Test fun manualOnlyProfileRejectsAccountsLedgerBindingsAndSummary() = runBlocking {
+    @Test fun wealthfolioProfileLocalLedgerPausesWhenTheCardGetsARemoteBinding() = runBlocking {
         createProfile("p")
         createEntry("p", "entry")
         val account = createAccount("p", "Checking")
@@ -402,28 +404,43 @@ class FinanceRepositoryTest {
         bindings.bind("p", "entry", account.id)
         setProfileSource("p", ProfileSource.WEALTHFOLIO)
 
-        assertThrows<ManualProfileRequiredException> {
-            accounts.createAccount("p", "Remote", AccountCategory.BANK, AccountKind.ASSET, "USD")
+        // The card has no remote binding, so its local ledger stays readable and writable.
+        assertEquals(Money.parse("100.00", "USD"), events.balance("p", account.id, day(31)))
+        assertEquals(account.id, accounts.account("p", account.id)?.id)
+        assertEquals(1, accounts.observeAccounts("p").first().size)
+        assertEquals(1, events.observeTransactions("p", account.id).first().size)
+        assertNotNull(bindings.binding("p", "entry"))
+        assertNotNull(bindings.boundAccounts("p").firstOrNull())
+        postTransaction("p", account.id, day(2), Money.parse("1.00", "USD"))
+        val extra = accounts.createAccount("p", "Unbound local", AccountCategory.BANK, AccountKind.ASSET, "USD")
+        assertEquals(2, accounts.accounts("p").size)
+
+        db.remoteDao().insertConnection(
+            RemoteConnectionEntity(
+                id = "connection",
+                profileId = "p",
+                url = "https://example.invalid",
+                remoteProfileId = "profile",
+                skipTls = false,
+                syncedAt = null,
+                truncated = false,
+            )
+        )
+        db.remoteDao().putBinding(RemoteBindingEntity("p", "entry", "connection", "remote-account"))
+
+        assertThrows<ReadOnlyBalanceAccountException> {
+            postTransaction("p", account.id, day(3), Money.parse("1.00", "USD"))
         }
-        assertThrows<ManualProfileRequiredException> { accounts.accounts("p") }
-        assertThrows<ManualProfileRequiredException> { accounts.account("p", account.id) }
-        assertThrows<ManualProfileRequiredException> { accounts.observeAccounts("p").first() }
-        assertThrows<ManualProfileRequiredException> {
-            postTransaction("p", account.id, day(2), Money.parse("1.00", "USD"))
+        assertThrows<ReadOnlyBalanceAccountException> {
+            events.addSnapshot("p", account.id, day(3), Money.parse("1.00", "USD"))
         }
-        assertThrows<ManualProfileRequiredException> {
-            events.addSnapshot("p", account.id, day(2), Money.parse("1.00", "USD"))
+        assertThrows<ReadOnlyBalanceAccountException> { bindings.bind("p", "entry", account.id) }
+        assertThrows<ReadOnlyBalanceAccountException> {
+            accounts.createAccountAndBind("p", "entry", "Blocked", AccountCategory.BANK, AccountKind.ASSET, "USD")
         }
-        assertThrows<ManualProfileRequiredException> { events.balance("p", account.id, day(31)) }
-        assertThrows<ManualProfileRequiredException> { events.observeTransactions("p", account.id).first() }
-        assertThrows<ManualProfileRequiredException> { events.observeSnapshots("p", account.id).first() }
-        assertThrows<ManualProfileRequiredException> { bindings.bind("p", "entry", account.id) }
-        assertThrows<ManualProfileRequiredException> { bindings.binding("p", "entry") }
-        assertThrows<ManualProfileRequiredException> { bindings.boundAccounts("p") }
-        assertThrows<ManualProfileRequiredException> { bindings.summary("p", day(31)) }
-        assertThrows<ManualProfileRequiredException> { accounts.archiveAccount("p", account.id) }
-        assertThrows<ManualProfileRequiredException> { accounts.deleteAccountAndLedger("p", account.id) }
-        Unit
+        // Remote binding only pauses writes; the local history remains readable.
+        assertEquals(Money.parse("101.00", "USD"), events.balance("p", account.id, day(31)))
+        assertEquals(extra.id, accounts.account("p", extra.id)?.id)
     }
 
     @Test fun profileIsolationKeepsAccountsBindingsAndSummaryScoped() = runBlocking {

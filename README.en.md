@@ -35,7 +35,7 @@
   <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card editor">
 </p>
 
-<p align="center"><sub>Card details and the card-face editor · Demo data</sub></p>
+<p align="center"><sub>Card details and the card-face editor · Fictional demo data</sub></p>
 
 ## What it is
 
@@ -48,10 +48,10 @@ Cardfolio is an **offline-first, private card wallet for Android**. It brings ca
 ## Features
 
 ### Card-face workbench
-Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the account name and balance shown on the face.
+Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the card name and balance shown on the face.
 
 ### Three ways to browse
-Switch between Stack, Grid and Carousel at any time. Each profile keeps its own layout, card order and balance visibility. Carousel uses dots to show the current position and moves at most one card per gesture.
+Switch between Stack, Grid and Carousel at any time. Each profile keeps its own layout, card order and balance visibility. On phones, Grid stays at one column; tablets and unfolded foldables add columns automatically based on width. Carousel uses dots to show the current position and moves at most one card per gesture.
 
 ### Multiple profiles and a card library
 Create separate profiles for different purposes, such as everyday, travel or collection, each with its own name, ordering and visible cards. Removing a card from a profile keeps it in the library, where you can add it back or delete it permanently. The library can be searched by name, provider, category or description.

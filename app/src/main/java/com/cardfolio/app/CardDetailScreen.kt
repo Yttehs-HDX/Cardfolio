@@ -290,14 +290,12 @@ private fun CardInfoSection(
                 val category = entry.category.trim()
                 SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_none) }, muted = category.isBlank())
                 SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_none) }, muted = provider.isBlank())
-                if (CardRole.PAYMENT in entry.cardKind.roles) {
-                    SpecRow(
-                        stringResource(R.string.detail_spend_currencies),
-                        if (supportedCurrencies.isEmpty()) stringResource(R.string.state_none)
-                        else supportedCurrencies.sorted().joinToString(" · "),
-                        muted = supportedCurrencies.isEmpty(),
-                    )
-                }
+                SpecRow(
+                    stringResource(R.string.detail_spend_currencies),
+                    if (supportedCurrencies.isEmpty()) stringResource(R.string.state_none)
+                    else supportedCurrencies.sorted().joinToString(" · "),
+                    muted = supportedCurrencies.isEmpty(),
+                )
                 SpecRow(stringResource(R.string.detail_card_type), entry.cardKind.displayLabel())
                 if (showsNetwork) SpecRow(stringResource(R.string.detail_network), network?.let { cardNetworkLabel(it) } ?: stringResource(R.string.state_none), muted = network == null)
                 if (showsTier) {

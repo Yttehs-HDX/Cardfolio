@@ -433,7 +433,7 @@ class WalletRepository(private val context: Context, private val dao: WalletDao,
         dao.setSupportedCurrencies(
             profileId,
             entry.id,
-            encodeCurrencyCodes(if (CardRole.PAYMENT in kind.roles) resolvedSupported else emptySet()),
+            encodeCurrencyCodes(resolvedSupported),
         )
         dao.setDisplayCurrency(profileId, entry.id, resolvedDisplay)
         if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) {

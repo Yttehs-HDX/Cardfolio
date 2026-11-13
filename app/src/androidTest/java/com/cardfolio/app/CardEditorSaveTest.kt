@@ -125,6 +125,18 @@ class CardEditorSaveTest {
         compose.onNodeWithText("关闭").performClick()
     }
 
+    @Test fun spendCurrencyStaysAvailableOnAccountOnlyCards() {
+        compose.setContent {
+            MaterialTheme {
+                CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> })
+            }
+        }
+        // PAYMENT -> BOTH -> ACCOUNT, so the card is no longer a pure payment card.
+        compose.onNodeWithText("账户卡").performScrollTo().performClick()
+        compose.onNodeWithText("消费卡").performScrollTo().performClick()
+        compose.onNodeWithTag("editor-spend-currencies").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun metadataAndOverlayStyleAreCaptured() {
         var capturedKind: CardKind? = null
         var capturedNetwork: String? = null

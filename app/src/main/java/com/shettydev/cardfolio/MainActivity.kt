@@ -515,7 +515,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     val angle by animateFloatAsState(if (isFlipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
     val presetOnContainer = if (card.face.imagePath.isBlank()) presetFaceColors(card.entry.name).onContainer else MaterialTheme.colorScheme.onPrimaryContainer
     fun setFlipped(value: Boolean) { if (flipped == null) internalFlipped = value else onFlipChange?.invoke(value) }
-    Surface(modifier.aspectRatio(card.face.ratio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = LocalCardElevation.current, color = MaterialTheme.colorScheme.primaryContainer) {
+    Surface(modifier.aspectRatio(BankCardAspectRatio).graphicsLayer { rotationY = angle; cameraDistance = 12f * density }, shape = RoundedCornerShape(card.face.corner.dp), shadowElevation = LocalCardElevation.current, color = MaterialTheme.colorScheme.primaryContainer) {
         Box(Modifier.fillMaxSize()) {
             if (angle <= 90f) {
                 Box(Modifier.fillMaxSize()) {
@@ -523,7 +523,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     else FaceImage(File(card.face.imagePath), if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY), highResolution = highResolution)
                     if (balance != null) {
                         CardInfoOverlay(
-                            accountName = balance.accountName,
+                            cardName = card.entry.name,
                             amountText = balance.amountDisplay(),
                             settings = card.face.overlay,
                             textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
@@ -586,7 +586,6 @@ private val NetworkTiersSaver = mapSaver(
     var image by rememberSaveable(existing?.entry?.id) { mutableStateOf<Uri?>(null) }
     var clearImage by rememberSaveable(existing?.entry?.id) { mutableStateOf(false) }
     var fit by rememberSaveable(existing?.entry?.id) { mutableStateOf(existing?.face?.fit ?: "Crop") }
-    var ratio by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.ratio ?: 1.586f) }
     var corner by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf((existing?.face?.corner ?: 20).toFloat()) }
     var zoom by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.zoom ?: 1f) }
     var cropX by rememberSaveable(existing?.entry?.id) { mutableFloatStateOf(existing?.face?.offsetX ?: 0f) }
@@ -630,7 +629,7 @@ private val NetworkTiersSaver = mapSaver(
         spendCurrencyAuto != (existing?.spendCurrencyAuto ?: true) ||
         displayCurrency != initialDisplayCurrency ||
         image != null || (clearImage && existing?.face?.imagePath?.isNotEmpty() == true) || fit != (existing?.face?.fit ?: "Crop") ||
-        ratio != (existing?.face?.ratio ?: 1.586f) || corner != (existing?.face?.corner ?: 20).toFloat() ||
+        corner != (existing?.face?.corner ?: 20).toFloat() ||
         zoom != (existing?.face?.zoom ?: 1f) || cropX != (existing?.face?.offsetX ?: 0f) || cropY != (existing?.face?.offsetY ?: 0f) ||
         overlay != initialOverlay
     fun requestCancel(): Boolean {
@@ -657,7 +656,7 @@ private val NetworkTiersSaver = mapSaver(
                         onClick = {
                             if (isSaving) return@FilledTonalButton
                             localSaving = true
-                            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, ratio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
+                            save(name.trim(), description.trim(), provider.trim(), category, image, clearImage, fit, BankCardAspectRatio, corner.toInt(), crop, overlay, cardKind, network.trim().takeIf { it.isNotEmpty() }, networkTiers, supportedCurrencies, spendCurrencyAuto, displayCurrency.takeIf { it.isNotBlank() }) { localSaving = false }
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
@@ -673,7 +672,6 @@ private val NetworkTiersSaver = mapSaver(
             val editorScroll = rememberScrollState()
             val numberLocale = AppLocale.currentLocale(LocalContext.current)
             val percentFormat = java.text.NumberFormat.getPercentInstance(numberLocale).apply { maximumFractionDigits = 0 }
-            val ratioFormat = java.text.NumberFormat.getNumberInstance(numberLocale).apply { maximumFractionDigits = 2 }
             Column(
                 Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll()
                     .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -694,7 +692,7 @@ private val NetworkTiersSaver = mapSaver(
                 }
                 val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }?.let(::File)
                 val previewOnPreset = model == null
-                val previewName = previewBalance?.accountName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.label_account_name)
+                val previewName = name.ifBlank { stringResource(R.string.state_unnamed_card) }
                 val previewDescription = stringResource(R.string.editor_card_preview)
                 val previewAmount = previewBalance?.amountDisplay() ?: java.text.NumberFormat.getNumberInstance(AppLocale.currentLocale(LocalContext.current)).apply {
                     minimumFractionDigits = 2
@@ -731,7 +729,7 @@ private val NetworkTiersSaver = mapSaver(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
-                            Modifier.fillMaxWidth().widthIn(max = 440.dp).aspectRatio(ratio)
+                            Modifier.fillMaxWidth().widthIn(max = 440.dp).aspectRatio(BankCardAspectRatio)
                                 .shadow(10.dp, RoundedCornerShape(corner.dp))
                                 .clip(RoundedCornerShape(corner.dp))
                                 .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -739,7 +737,7 @@ private val NetworkTiersSaver = mapSaver(
                             if (model != null) FaceImage(model, previewDescription, fit, crop, highResolution = true) { updateCrop(it) }
                             else PresetCardFace(name, cardCategoryLabel(category), Modifier.fillMaxSize(), previewDescription)
                             CardInfoOverlay(
-                                accountName = previewName,
+                                cardName = previewName,
                                 amountText = previewAmount,
                                 settings = overlay,
                                 textColor = if (previewBalance == null) previewTextColor.copy(alpha = 0.55f) else previewTextColor,
@@ -761,18 +759,11 @@ private val NetworkTiersSaver = mapSaver(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(if (model == null) R.string.editor_preset_face else R.string.editor_image_face),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                stringResource(R.string.editor_ratio_value, ratioFormat.format(ratio.toDouble())),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            stringResource(if (model == null) R.string.editor_preset_face else R.string.editor_image_face),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Spacer(Modifier.height(10.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1077,28 +1068,6 @@ private val NetworkTiersSaver = mapSaver(
                     title = stringResource(R.string.editor_layout_title),
                     caption = stringResource(R.string.editor_layout_caption),
                 ) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            1.586f to R.string.editor_ratio_standard,
-                            1f to R.string.editor_ratio_square,
-                            1.8f to R.string.editor_ratio_wide,
-                        ).forEach { (value, labelRes) ->
-                            FilterChip(
-                                selected = ratio == value,
-                                onClick = { ratio = value },
-                                label = { Text(stringResource(labelRes)) },
-                            )
-                        }
-                    }
-                    EditorSlider(
-                        label = stringResource(R.string.editor_aspect_ratio),
-                        valueText = ratioFormat.format(ratio.toDouble()),
-                        value = ratio,
-                        range = 1f..2f,
-                        onValueChange = { ratio = it.coerceIn(1f, 2f) },
-                        onReset = { ratio = 1.586f },
-                        resetDescription = stringResource(R.string.editor_reset_value, stringResource(R.string.editor_aspect_ratio)),
-                    )
                     EditorSlider(
                         label = stringResource(R.string.editor_corner_title),
                         valueText = stringResource(R.string.editor_corner_value, corner.toInt()),

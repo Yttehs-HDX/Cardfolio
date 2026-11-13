@@ -24,7 +24,7 @@ class CardBalanceInteractionTest {
             MaterialTheme {
                 Box(Modifier.size(320.dp, 200.dp)) {
                     CardInfoOverlay(
-                        accountName = "Card",
+                        cardName = "Card",
                         amountText = "1,234.56",
                         settings = CardOverlaySettings(),
                         textColor = Color.Black,

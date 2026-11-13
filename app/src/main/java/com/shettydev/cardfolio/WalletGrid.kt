@@ -10,7 +10,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+
+private val GridCellMinWidth = 160.dp
+private val LargeScreenMinWidth = 600.dp
 
 @Composable
 fun WalletGrid(
@@ -19,9 +24,18 @@ fun WalletGrid(
     content: @Composable (DisplayCard) -> Unit
 ) {
     val state = rememberLazyGridState()
+    // Phones stay single-column; tablets and unfolded foldables get adaptive columns.
+    val windowWidth = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    }
+    val columns = if (windowWidth >= LargeScreenMinWidth) {
+        GridCells.Adaptive(GridCellMinWidth)
+    } else {
+        GridCells.Fixed(1)
+    }
     Box(Modifier.fillMaxSize().walletTopFade(blurEnabled = state.isScrollInProgress)) {
         LazyVerticalGrid(
-            GridCells.Adaptive(160.dp),
+            columns,
             modifier = modifier,
             state = state,
             contentPadding = PaddingValues(top = WalletTopFadeHeight, bottom = 32.dp),

@@ -34,7 +34,7 @@
     <string name="editor_type_caption">卡片類型、卡組織、等級與幣種</string>
     <string name="editor_image_title">圖片</string>
     <string name="editor_layout_title">卡面與版式</string>
-    <string name="editor_layout_caption">裁切方式、比例與圓角</string>
+    <string name="editor_layout_caption">裁切方式與圓角</string>
     <string name="editor_preset_face">預設卡面</string>
     <string name="editor_image_face">圖片卡面</string>
     <string name="editor_use_preset">使用預設卡面</string>
@@ -68,11 +68,6 @@
     <string name="editor_preview_hidden">餘額已全域隱藏；預覽會使用佔位文字。</string>
     <string name="editor_preview_unbound">尚未綁定帳戶；預覽會使用佔位文字。</string>
     <string name="editor_bind_hint">需先綁定帳戶並開啟「顯示卡片餘額」，帳戶資訊才會顯示在卡包中。</string>
-    <string name="editor_aspect_ratio">卡片長寬比</string>
-    <string name="editor_ratio_standard">標準</string>
-    <string name="editor_ratio_square">正方形</string>
-    <string name="editor_ratio_wide">寬版</string>
-    <string name="editor_ratio_value">比例 %1$s</string>
     <string name="editor_corner_title">圓角半徑</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">借記卡、信用卡或預付卡；可留空。</string>

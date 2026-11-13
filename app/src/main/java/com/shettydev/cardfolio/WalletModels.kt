@@ -3,6 +3,9 @@ package com.shettydev.cardfolio
 import com.shettydev.cardfolio.finance.ProfileSource
 import java.util.Locale
 
+/** ISO/IEC 7810 ID-1 ratio (85.60 × 53.98 mm); cards always render at this shape. */
+const val BankCardAspectRatio = 1.586f
+
 /** Positions are fractions of the movable area: 0 = left/top, 1 = right/bottom. */
 data class CardOverlaySettings(
     val showAccountName: Boolean = true,

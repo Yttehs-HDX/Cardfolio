@@ -214,6 +214,39 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             check(dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount))
         }
     }
+    suspend fun updateConnection(profileId: String, connectionId: String, url: String, skipTls: Boolean, credential: String?, proof: String?) = withContext(Dispatchers.IO) {
+        val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
+        if (selected.connection.id != connectionId) throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
+        val connection = selected.connection
+        val serverUrl = url.trim()
+        val updated = connection.copy(url = serverUrl, skipTls = skipTls)
+        val stored = secrets.load(connectionId) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
+        val restProof = if (connection.authMode == "REST") runCatching {
+            JsonParser.parseString(stored).asJsonObject.get("proof")?.takeUnless { it.isJsonNull }?.asString
+        }.getOrNull() else null
+        val effectiveCredential = if (credential.isNullOrBlank()) stored else when (connection.authMode) {
+            "REST" -> restSecret(credential, proof ?: restProof)
+            else -> credential
+        }
+        require(effectiveCredential.isNotBlank()) { AppLocale.text(context, R.string.remote_error_token_required_short) }
+        val result = read(updated, effectiveCredential)
+        db.withTransaction {
+            val now = dao.selected(profileId)
+            if (now?.connection?.id != connectionId || now.generation != selected.generation) throw CancellationException("Connection changed")
+            val duplicate = dao.listConnectionIds(profileId).any { existing ->
+                existing != connectionId && dao.connectionById(profileId, existing)?.let {
+                    it.url == serverUrl && it.remoteProfileId == updated.remoteProfileId && it.authMode == updated.authMode
+                } == true
+            }
+            require(!duplicate) { AppLocale.text(context, if (updated.authMode == "REST") R.string.remote_error_rest_profile_exists else R.string.remote_error_profile_exists) }
+            if (effectiveCredential != stored) secrets.save(connectionId, effectiveCredential)
+            check(dao.updateConnectionLocation(profileId, connectionId, serverUrl, skipTls) == 1)
+            // Reads started against the old address must not write their cache.
+            check(dao.updateSelection(profileId, connectionId) == 1)
+            val page = result.asAccountPage()
+            check(dao.replaceCache(updated, result.entities(connectionId), System.currentTimeMillis(), !page.isComplete, selected.generation + 1, page.originalCount))
+        }
+    }
     suspend fun select(profileId: String, connectionId: String) = db.withTransaction {
         require(dao.selectConnection(profileId, connectionId)) { AppLocale.text(context, R.string.remote_error_profile_not_in_wallet) }
     }

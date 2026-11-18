@@ -38,6 +38,11 @@
     <string name="remote_truncated_count"> (total: %1$d)</string>
     <string name="remote_choose_profile">Elegir perfil remoto</string>
     <string name="remote_reauth">Volver a autenticar</string>
+    <string name="remote_edit_connection">Editar conexión</string>
+    <string name="remote_edit_connection_help">La nueva dirección se prueba antes de guardar. Deja una credencial vacía para conservar la actual; las vinculaciones de tarjetas no cambian.</string>
+    <string name="remote_edit_token_keep">Nuevo token de solo lectura (déjalo vacío para conservar el actual)</string>
+    <string name="remote_edit_password_keep">Nueva contraseña del servidor (déjala vacía para conservar la actual)</string>
+    <string name="remote_edit_proof_keep">Nueva contraseña de perfil o código de recuperación (déjalo vacío para conservar el actual)</string>
     <string name="remote_no_cached_accounts">No hay cuentas en caché</string>
     <string name="remote_cache_badge">Caché</string>
     <string name="remote_account_read">Lectura de la cuenta: %1$s</string>

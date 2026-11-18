@@ -38,6 +38,11 @@
     <string name="remote_truncated_count"> (총 %1$d)</string>
     <string name="remote_choose_profile">원격 프로필 선택</string>
     <string name="remote_reauth">다시 인증</string>
+    <string name="remote_edit_connection">연결 편집</string>
+    <string name="remote_edit_connection_help">저장 전에 새 주소를 확인합니다. 자격 증명을 비워 두면 현재 값이 유지되며 카드 연결은 변경되지 않습니다.</string>
+    <string name="remote_edit_token_keep">새 읽기 전용 토큰 (비워 두면 현재 값 유지)</string>
+    <string name="remote_edit_password_keep">새 서버 비밀번호 (비워 두면 현재 값 유지)</string>
+    <string name="remote_edit_proof_keep">새 프로필 비밀번호 또는 복구 코드 (비워 두면 현재 값 유지)</string>
     <string name="remote_no_cached_accounts">캐시된 계정이 없습니다</string>
     <string name="remote_cache_badge">캐시</string>
     <string name="remote_account_read">계정 읽기: %1$s</string>

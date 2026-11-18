@@ -372,6 +372,139 @@ class RemoteDataTest {
         assertEquals("20", remote.observeAccounts("c2").first().single().value)
     }
 
+    @Test fun editingRestAddressReusesStoredCredentialAndKeepsBindings() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-${System.nanoTime()}"; val profile = "p-$id"
+        val stored = """{"password":"synthetic-password","proof":"synthetic-proof"}"""
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            wallet.save(CardFace("f-$id", "/missing").toEntity(), WalletEntry("e-$id", "f-$id", "Card", "", "").toEntity(), true, profile)
+            val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST", displayName = "Remote")
+            remote.insertConnection(connection)
+            store.save(id, stored)
+            remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+                assertEquals("https://new.invalid", url)
+                assertEquals("11111111-1111-4111-8111-111111111111", profileId)
+                assertEquals("synthetic-password", password)
+                assertEquals("synthetic-proof", proof)
+                assertTrue(skipTls)
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            repo.bind(profile, "e-$id", "same")
+            repo.updateConnection(profile, id, " https://new.invalid ", true, null, null)
+            val updated = remote.connection(profile)!!
+            assertEquals("https://new.invalid", updated.url)
+            assertTrue(updated.skipTls)
+            assertTrue(updated.syncedAt!! > 100)
+            assertEquals("20", remote.observeAccounts(id).first().single().value)
+            assertEquals("same", remote.observeBinding(profile, "e-$id").first()!!.accountId)
+            assertEquals(stored, store.load(id))
+        } finally { store.delete(id) }
+    }
+
+    @Test fun failedConnectionEditKeepsAddressCacheSecretAndBinding() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-fail-${System.nanoTime()}"; val profile = "p-$id"
+        val stored = """{"password":"synthetic-password","proof":"synthetic-proof"}"""
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            wallet.save(CardFace("f-$id", "/missing").toEntity(), WalletEntry("e-$id", "f-$id", "Card", "", "").toEntity(), true, profile)
+            val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST")
+            remote.insertConnection(connection)
+            store.save(id, stored)
+            remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ -> throw WealthfolioException(WealthfolioException.Reason.NETWORK) })
+            repo.bind(profile, "e-$id", "same")
+            try {
+                repo.updateConnection(profile, id, "https://new.invalid", true, "rotated-password", null)
+                fail("expected network failure")
+            } catch (e: WealthfolioException) {
+                assertEquals(WealthfolioException.Reason.NETWORK, e.reason)
+            }
+            val unchanged = remote.connection(profile)!!
+            assertEquals("https://old.invalid", unchanged.url)
+            assertFalse(unchanged.skipTls)
+            assertEquals(100L, unchanged.syncedAt)
+            assertEquals("10", remote.observeAccounts(id).first().single().value)
+            assertEquals("same", remote.observeBinding(profile, "e-$id").first()!!.accountId)
+            assertEquals(stored, store.load(id))
+        } finally { store.delete(id) }
+    }
+
+    @Test fun editingConnectionRotatesTheStoredCredential() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-rotate-${System.nanoTime()}"; val profile = "p-$id"
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST")
+            remote.insertConnection(connection)
+            store.save(id, """{"password":"old-password","proof":"old-proof"}""")
+            remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+                assertEquals("https://new.invalid", url)
+                assertEquals("11111111-1111-4111-8111-111111111111", profileId)
+                assertEquals("new-password", password)
+                assertEquals("new-proof", proof)
+                assertFalse(skipTls)
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            repo.updateConnection(profile, id, "https://new.invalid", false, "new-password", "new-proof")
+            assertEquals("""{"password":"new-password","proof":"new-proof"}""", store.load(id))
+            assertEquals("https://new.invalid", remote.connection(profile)!!.url)
+            assertEquals("20", remote.observeAccounts(id).first().single().value)
+        } finally { store.delete(id) }
+    }
+
+    @Test fun duplicateConnectionLocationIsRejected() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-dup-${System.nanoTime()}"; val otherId = "edit-dup-other-${System.nanoTime()}"
+        val profile = "p-$id"; val remoteId = "11111111-1111-4111-8111-111111111111"
+        val stored = """{"password":"synthetic-password","proof":"synthetic-proof"}"""
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            val current = RemoteConnectionEntity(id, profile, "https://current.invalid", remoteId, false, null, false, authMode = "REST")
+            val other = RemoteConnectionEntity(otherId, profile, "https://taken.invalid", remoteId, false, null, false, authMode = "REST")
+            remote.insertConnection(current); remote.insertConnection(other)
+            store.save(id, stored)
+            remote.replaceCache(current, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            val failure = try {
+                repo.updateConnection(profile, id, "https://taken.invalid", false, null, null)
+                throw AssertionError("duplicate location accepted")
+            } catch (e: IllegalArgumentException) { e }
+            assertEquals(AppLocale.text(context, R.string.remote_error_rest_profile_exists), failure.message)
+            assertEquals("https://current.invalid", remote.connection(profile)!!.url)
+            assertEquals("10", remote.observeAccounts(id).first().single().value)
+            assertEquals(stored, store.load(id))
+        } finally { store.delete(id); store.delete(otherId) }
+    }
+
+    @Test fun refreshStartedBeforeAddressEditIsDiscarded() = runBlocking {
+        val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-race-${System.nanoTime()}"; val profile = "p-$id"
+        try {
+            db.walletDao().insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            remote.insertConnection(RemoteConnectionEntity(id, profile, "https://old.invalid", "remote", false, null, false))
+            store.save(id, "old-token")
+            remote.replaceCache(remote.connection(profile)!!, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val started = CompletableDeferred<Unit>(); val response = CompletableDeferred<McpAccounts>()
+            val repo = RemoteRepository(context, db, readAccounts = { url, _, _, _ ->
+                if (url == "https://old.invalid") { started.complete(Unit); response.await() }
+                else McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, null)), false, "test")
+            })
+            val stale = async { try { repo.refresh(profile); false } catch (_: CancellationException) { true } }
+            started.await()
+            repo.updateConnection(profile, id, "https://new.invalid", false, null, null)
+            response.complete(McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("999"), "现金余额", null, null)), false, "test"))
+            assertTrue(stale.await())
+            assertEquals("https://new.invalid", remote.connection(profile)!!.url)
+            assertEquals("20", remote.observeAccounts(id).first().single().value)
+        } finally { store.delete(id) }
+    }
+
     @Test fun reopenedDatabaseRetainsStaleCacheAndBinding() = runBlocking {
         val name = "remote-reopen-${System.nanoTime()}.db"
         fun open() = Room.databaseBuilder(context, WalletDatabase::class.java, name).build()

@@ -92,7 +92,7 @@ import com.shettydev.cardfolio.WalletViewModel
     error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.remote_connection_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable fun RemoteAccountsScreen(profileId: String, back: () -> Unit, hideBalances: Boolean, active: Boolean = true, vm: RemoteViewModel = viewModel(key = "remote:$profileId")) {
     val connection by remember(profileId) { vm.connection(profileId) }.collectAsStateWithLifecycle(initialValue = null)
     val accounts by remember(profileId) { vm.accounts(profileId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -101,10 +101,16 @@ import com.shettydev.cardfolio.WalletViewModel
     val refreshedProfile by vm.refreshedProfile.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val addedConnection by vm.addedConnection.collectAsStateWithLifecycle()
+    val updatedConnection by vm.updatedConnection.collectAsStateWithLifecycle()
     var reauth by remember { mutableStateOf(false) }; var token by remember { mutableStateOf("") }
     var chooseProfile by remember { mutableStateOf(false) }
     var addProfile by rememberSaveable { mutableStateOf(false) }
     var deletingConnection by remember { mutableStateOf<RemoteConnectionEntity?>(null) }
+    var editingConnection by remember { mutableStateOf(false) }
+    var editUrl by rememberSaveable { mutableStateOf("") }
+    var editSkipTls by rememberSaveable { mutableStateOf(false) }
+    var editCredential by remember { mutableStateOf("") }
+    var editProof by remember { mutableStateOf("") }
     var pendingSelection by rememberSaveable { mutableStateOf<String?>(null) }
     var remoteId by rememberSaveable { mutableStateOf("") }
     var newUrl by rememberSaveable { mutableStateOf("") }
@@ -123,6 +129,16 @@ import com.shettydev.cardfolio.WalletViewModel
     }
     LaunchedEffect(connection?.id, busy, error) {
         if (pendingSelection != null && (connection?.id == pendingSelection || (!busy && error != null))) pendingSelection = null
+    }
+    LaunchedEffect(updatedConnection) {
+        updatedConnection?.let {
+            editingConnection = false
+            editUrl = ""
+            editSkipTls = false
+            editCredential = ""
+            editProof = ""
+            vm.consumeUpdatedConnection()
+        }
     }
     val visibleAccounts = if (pendingSelection == null) accounts.filter { it.connectionId == connection?.id } else emptyList()
     val canLeave = !busy && pendingSelection == null
@@ -220,8 +236,15 @@ import com.shettydev.cardfolio.WalletViewModel
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(onClick = { chooseProfile = true }, enabled = !busy) { Text(stringResource(R.string.remote_choose_profile)) }
+                            OutlinedButton(onClick = {
+                                editUrl = connection?.url.orEmpty()
+                                editSkipTls = connection?.skipTls == true
+                                editCredential = ""
+                                editProof = ""
+                                editingConnection = true
+                            }, enabled = !busy && connection != null) { Text(stringResource(R.string.remote_edit_connection)) }
                             OutlinedButton(onClick = { reauth = true }, enabled = !busy) { Text(stringResource(R.string.remote_reauth)) }
                         }
                     }
@@ -312,6 +335,19 @@ import com.shettydev.cardfolio.WalletViewModel
         pendingSelection = ""
         if (newRestMode) selectedRestProfile?.let { vm.addRestProfile(profileId, newUrl, it, newPassword, newProof.ifEmpty { null }, newSkipTls) } else vm.addRemoteProfile(profileId, newUrl, remoteId, newToken, newSkipTls)
     }) { Text(stringResource(R.string.remote_test_select)) } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; newPassword = ""; newProof = ""; addProfile = false }) { Text(stringResource(R.string.action_cancel)) } })
+    if (editingConnection) AlertDialog(onDismissRequest = { if (!busy) { editingConnection = false; editCredential = ""; editProof = "" } }, title = { Text(stringResource(R.string.remote_edit_connection)) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.remote_edit_connection_help))
+            OutlinedTextField(editUrl, { editUrl = it }, label = { Text(stringResource(R.string.remote_server_url)) }, enabled = !busy, singleLine = true)
+            OutlinedTextField(editCredential, { editCredential = it }, label = { Text(stringResource(if (connection?.authMode == "REST") R.string.remote_edit_password_keep else R.string.remote_edit_token_keep)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            if (connection?.authMode == "REST") OutlinedTextField(editProof, { editProof = it }, label = { Text(stringResource(R.string.remote_edit_proof_keep)) }, enabled = !busy, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(editSkipTls, { editSkipTls = it }, enabled = !busy); Text(stringResource(R.string.remote_skip_tls)) }
+            if (editSkipTls) Text(stringResource(R.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }, confirmButton = { TextButton(enabled = !busy && editUrl.isNotBlank(), onClick = {
+        connection?.let { vm.updateConnection(profileId, it.id, editUrl, editSkipTls, editCredential.ifBlank { null }, editProof.ifBlank { null }) }
+    }) { Text(stringResource(R.string.remote_validate_save)) } }, dismissButton = { TextButton(enabled = !busy, onClick = { editingConnection = false; editCredential = ""; editProof = "" }) { Text(stringResource(R.string.action_cancel)) } })
     if (reauth) AlertDialog(onDismissRequest = { reauth = false; token = ""; reauthProof = "" }, title = { Text(stringResource(R.string.remote_reauth_title)) }, text = { Column {
         OutlinedTextField(token, { token = it }, label = { Text(stringResource(if (connection?.authMode == "REST") R.string.remote_server_password else R.string.remote_readonly_token)) }, visualTransformation = PasswordVisualTransformation())
         if (connection?.authMode == "REST") OutlinedTextField(reauthProof, { reauthProof = it }, label = { Text(stringResource(R.string.remote_profile_proof_optional)) }, visualTransformation = PasswordVisualTransformation())

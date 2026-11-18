@@ -38,6 +38,11 @@
     <string name="remote_truncated_count"> (共 %1$d)</string>
     <string name="remote_choose_profile">選擇遠端卡包</string>
     <string name="remote_reauth">重新驗證</string>
+    <string name="remote_edit_connection">編輯連線</string>
+    <string name="remote_edit_connection_help">儲存前會驗證新網址。憑據留空則保留目前值；卡片綁定不受影響。</string>
+    <string name="remote_edit_token_keep">新的唯讀權杖（留空則保留目前值）</string>
+    <string name="remote_edit_password_keep">新的伺服器密碼（留空則保留目前值）</string>
+    <string name="remote_edit_proof_keep">新的卡包密碼或復原碼（留空則保留目前值）</string>
     <string name="remote_no_cached_accounts">沒有快取帳戶</string>
     <string name="remote_cache_badge">快取</string>
     <string name="remote_account_read">帳戶讀取：%1$s</string>

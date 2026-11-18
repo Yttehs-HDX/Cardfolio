@@ -50,6 +50,7 @@ abstract class RemoteDao {
         return updateSelection(profileId, connectionId) == 1
     }
     @Query("UPDATE remote_connections SET syncedAt = :at, truncated = :truncated, originalCount = :originalCount, lastFailure = NULL WHERE id = :id") abstract suspend fun updateSync(id: String, at: Long, truncated: Boolean, originalCount: Int? = null)
+    @Query("UPDATE remote_connections SET url = :url, skipTls = :skipTls WHERE profileId = :profileId AND id = :id") abstract suspend fun updateConnectionLocation(profileId: String, id: String, url: String, skipTls: Boolean): Int
     @Query("UPDATE remote_connections SET lastFailure = :failure WHERE id = :id AND syncedAt IS :expectedSync AND EXISTS (SELECT 1 FROM remote_selection s WHERE s.profileId = remote_connections.profileId AND s.connectionId = remote_connections.id AND (:expectedGeneration IS NULL OR s.generation = :expectedGeneration))") abstract suspend fun recordFailure(id: String, failure: String, expectedSync: Long?, expectedGeneration: Long? = null)
     @Query("DELETE FROM remote_connections WHERE id = :id") abstract suspend fun deleteConnection(id: String)
     @Query("SELECT * FROM remote_accounts WHERE connectionId = :connectionId ORDER BY name, accountId") abstract fun observeAccounts(connectionId: String): Flow<List<RemoteAccountEntity>>

@@ -8,6 +8,7 @@
     <string name="profile_name_placeholder">예: 내 지갑</string>
     <string name="profile_create">프로필 만들기</string>
     <string name="profile_connect_wealthfolio">Wealthfolio 연결</string>
+    <string name="profile_restore_backup">백업에서 복원</string>
     <string name="profile_dialog_title">프로필</string>
     <string name="profile_backup_restore">백업 및 복원</string>
     <string name="profile_current_subtitle">%1$s · 현재 프로필</string>

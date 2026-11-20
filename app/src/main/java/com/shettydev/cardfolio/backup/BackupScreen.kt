@@ -45,6 +45,7 @@ internal fun BackupScreen(
     openImport: (Uri) -> Unit,
     restore: () -> Unit = {},
     unlockImport: (String) -> Unit = {},
+    restoreOnly: Boolean = false,
     handleBack: Boolean = true,
     close: () -> Unit
 ) {
@@ -64,7 +65,7 @@ internal fun BackupScreen(
     }
     val screen: @Composable () -> Unit = {
         Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.settings_backup)) }, navigationIcon = {
+        TopAppBar(title = { Text(stringResource(if (restoreOnly) R.string.profile_restore_backup else R.string.settings_backup)) }, navigationIcon = {
             IconButton(enabled = !state.busy, onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
         })
     }) { padding ->
@@ -77,13 +78,13 @@ internal fun BackupScreen(
             ) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.backup_replace_warning)) },
-                    supportingContent = { Text(stringResource(R.string.settings_uninstall_warning)) },
+                    supportingContent = { if (!restoreOnly) Text(stringResource(R.string.settings_uninstall_warning)) },
                     leadingContent = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 )
             }
 
-            Card(
+            if (!restoreOnly) Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

@@ -8,6 +8,7 @@
     <string name="profile_name_placeholder">例如：我的卡包</string>
     <string name="profile_create">建立卡包</string>
     <string name="profile_connect_wealthfolio">連接 Wealthfolio</string>
+    <string name="profile_restore_backup">從備份還原</string>
     <string name="profile_dialog_title">卡包</string>
     <string name="profile_backup_restore">備份與還原</string>
     <string name="profile_current_subtitle">%1$s · 目前卡包</string>

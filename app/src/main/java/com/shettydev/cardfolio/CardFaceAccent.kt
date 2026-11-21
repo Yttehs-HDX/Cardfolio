@@ -28,6 +28,13 @@ internal data class FaceAccentPalette(
     val secondary: Color,
     val tertiary: Color,
     val onPrimary: Color,
+    val surface: Color,
+)
+
+/** The generated palette plus the card's base tone; [background] may be null on decode failure. */
+internal data class FacePaletteData(
+    val seeds: List<FaceColorSeed>,
+    val background: FaceColorSeed?,
 )
 
 /**
@@ -95,52 +102,106 @@ internal fun harmonizedAccent(seed: FaceColorSeed, role: Color, harmonizeHue: Fl
     return Color.hsl(hue, saturation, lightness)
 }
 
+/** The card's base tone, averaged from the outer 20% so the artwork does not win. */
+internal fun faceBackgroundSeed(pixels: IntArray, width: Int, height: Int): FaceColorSeed? {
+    if (width <= 0 || height <= 0 || pixels.size < width * height) return null
+    val borderX = max(1, width / 5)
+    val borderY = max(1, height / 5)
+    var red = 0.0
+    var green = 0.0
+    var blue = 0.0
+    var count = 0
+    for (y in 0 until height) {
+        val edgeRow = y < borderY || y >= height - borderY
+        for (x in 0 until width) {
+            if (!edgeRow && x >= borderX && x < width - borderX) continue
+            val pixel = pixels[y * width + x]
+            if (((pixel ushr 24) and 0xFF) < 128) continue
+            red += (pixel shr 16) and 0xFF
+            green += (pixel shr 8) and 0xFF
+            blue += pixel and 0xFF
+            count++
+        }
+    }
+    if (count == 0) return null
+    val r = (red / count / 255f).toFloat()
+    val g = (green / count / 255f).toFloat()
+    val b = (blue / count / 255f).toFloat()
+    val high = max(r, max(g, b))
+    val low = min(r, min(g, b))
+    val delta = high - low
+    if (delta < 1e-4f) return FaceColorSeed(0f, 0f, count.toDouble())
+    val lightness = (high + low) / 2f
+    val saturation = if (lightness > 0.5f) delta / (2f - high - low) else delta / (high + low)
+    val hue = when (high) {
+        r -> ((g - b) / delta + if (g < b) 6f else 0f)
+        g -> (b - r) / delta + 2f
+        else -> (r - g) / delta + 4f
+    } / 6f * 360f
+    return FaceColorSeed(hue, saturation, count.toDouble())
+}
+
+/** Tints the current theme's surface role with the card's base hue; the tone stays Material. */
+internal fun materialSurface(seed: FaceColorSeed, roleSurface: Color, harmonizeHue: Float): Color {
+    val hue = blendHue(seed.hue, harmonizeHue, HARMONIZE)
+    val saturation = (seed.saturation * 0.5f).coerceIn(0.06f, 0.24f)
+    val lightness = lightnessFor(hue, saturation, roleSurface.luminance())
+    return Color.hsl(hue, saturation, lightness)
+}
+
 /** Black or white, whichever has the larger WCAG contrast against [background]. */
 internal fun contrastContentColor(background: Color): Color =
     if (background.luminance() > 0.179f) Color.Black else Color.White
 
 internal object CardFaceAccentCache {
-    private val cache = LruCache<String, List<FaceColorSeed>>(8)
+    private val cache = LruCache<String, FacePaletteData>(8)
 
-    suspend fun seeds(path: String): List<FaceColorSeed> = withContext(Dispatchers.IO) {
+    suspend fun palette(path: String): FacePaletteData? = withContext(Dispatchers.IO) {
         val file = File(path)
-        if (!file.isFile) return@withContext emptyList()
+        if (!file.isFile) return@withContext null
         val key = "${file.path}:${file.lastModified()}"
         cache.get(key)?.let { return@withContext it }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext emptyList()
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         var sample = 1
         while (bounds.outWidth / sample > MAX_SAMPLE_SIDE || bounds.outHeight / sample > MAX_SAMPLE_SIDE) sample *= 2
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = BitmapFactory.decodeFile(path, options) ?: return@withContext emptyList()
+        val bitmap = BitmapFactory.decodeFile(path, options) ?: return@withContext null
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val data = FacePaletteData(
+            seeds = faceColorSeeds(pixels),
+            background = faceBackgroundSeed(pixels, bitmap.width, bitmap.height),
+        )
         bitmap.recycle()
-        faceColorSeeds(pixels).also { cache.put(key, it) }
+        cache.put(key, data)
+        data
     }
 
     private const val MAX_SAMPLE_SIDE = 96
 }
 
-/** Null while the image is decoding or when the face has no vivid colour to offer. */
+/** Null while the image is decoding or when the face has no colour or base tone to offer. */
 @Composable
 internal fun rememberFaceAccentPalette(imagePath: String?): FaceAccentPalette? {
     if (imagePath.isNullOrBlank()) return null
-    val seeds by produceState<List<FaceColorSeed>?>(initialValue = null, imagePath) {
-        value = CardFaceAccentCache.seeds(imagePath)
+    val data by produceState<FacePaletteData?>(initialValue = null, imagePath) {
+        value = CardFaceAccentCache.palette(imagePath)
     }
-    val current = seeds?.takeIf { it.isNotEmpty() } ?: return null
+    val current = data ?: return null
+    if (current.seeds.isEmpty() && current.background == null) return null
     val scheme = MaterialTheme.colorScheme
     val harmonizeHue = scheme.primary.hslHue()
-    return remember(current, scheme.primary, scheme.secondary, scheme.tertiary) {
-        val primary = harmonizedAccent(current[0], scheme.primary, harmonizeHue)
-        val secondary = current.getOrNull(1)?.let { harmonizedAccent(it, scheme.secondary, harmonizeHue) } ?: scheme.secondary
-        val tertiary = current.getOrNull(2)?.let { harmonizedAccent(it, scheme.tertiary, harmonizeHue) } ?: scheme.tertiary
-        FaceAccentPalette(primary, secondary, tertiary, contrastContentColor(primary))
+    return remember(current, scheme.primary, scheme.secondary, scheme.tertiary, scheme.surfaceContainerLow) {
+        val primary = current.seeds.getOrNull(0)?.let { harmonizedAccent(it, scheme.primary, harmonizeHue) } ?: scheme.primary
+        val secondary = current.seeds.getOrNull(1)?.let { harmonizedAccent(it, scheme.secondary, harmonizeHue) } ?: scheme.secondary
+        val tertiary = current.seeds.getOrNull(2)?.let { harmonizedAccent(it, scheme.tertiary, harmonizeHue) } ?: scheme.tertiary
+        val surface = current.background?.let { materialSurface(it, scheme.surfaceContainerLow, harmonizeHue) } ?: scheme.surfaceContainerLow
+        FaceAccentPalette(primary, secondary, tertiary, contrastContentColor(primary), surface)
     }
 }
 

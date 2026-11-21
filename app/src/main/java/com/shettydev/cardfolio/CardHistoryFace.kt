@@ -92,23 +92,19 @@ internal fun CardHistoryBack(
 ) {
     val preset = presetFaceColors(entry.name)
     val face = rememberFaceAccentPalette(faceImagePath)
-    val container = if (face != null) MaterialTheme.colorScheme.surfaceContainerLow else preset.container
+    val container = face?.surface ?: preset.container
     val onColor = if (face != null) MaterialTheme.colorScheme.onSurface else preset.onContainer
     val muted = onColor.copy(alpha = 0.66f)
     val primary = face?.primary ?: preset.accent
     val secondary = face?.secondary ?: preset.accent
     val tertiary = face?.tertiary ?: preset.accent
     val onPrimary = face?.onPrimary ?: preset.onAccent
+    val accents = if (face != null) listOf(primary, secondary, tertiary) else listOf(preset.accent)
     val locale = AppLocale.currentLocale(LocalContext.current)
     BoxWithConstraints(
         modifier.background(
             Brush.linearGradient(
-                listOf(
-                    container,
-                    lerp(container, primary, 0.16f),
-                    lerp(container, secondary, 0.12f),
-                    lerp(container, tertiary, 0.10f),
-                )
+                listOf(container, lerp(container, primary, 0.06f))
             )
         )
     ) {
@@ -153,6 +149,7 @@ internal fun CardHistoryBack(
                         container = container,
                         primary = primary,
                         secondary = secondary,
+                        accents = accents,
                         onPrimary = onPrimary,
                         compact = compact,
                         locale = locale,
@@ -350,6 +347,7 @@ private fun HistoryReady(
     container: Color,
     primary: Color,
     secondary: Color,
+    accents: List<Color>,
     onPrimary: Color,
     compact: Boolean,
     locale: Locale,
@@ -471,6 +469,7 @@ private fun HistoryReady(
         HistoryChart(
             points = series.points,
             currency = series.currency,
+            accents = accents,
             primary = primary,
             surfaceColor = container,
             selectedIndex = index,
@@ -553,6 +552,7 @@ private fun HistoryChip(text: String, selected: Boolean, accent: Color, onAccent
 private fun HistoryChart(
     points: List<HistoryPoint>,
     currency: String,
+    accents: List<Color>,
     primary: Color,
     surfaceColor: Color,
     selectedIndex: Int,
@@ -666,7 +666,12 @@ private fun HistoryChart(
             close()
         }
         drawPath(fill, fillBrush)
-        drawPath(path, primary, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val lineBrush = Brush.linearGradient(
+            accents,
+            start = Offset.Zero,
+            end = Offset(size.width, 0f),
+        )
+        drawPath(path, lineBrush, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
         val selected = points[selectedIndex.coerceIn(0, points.lastIndex)]
         val sx = x(selected.date)

@@ -47,6 +47,23 @@ class CardFaceAccentTest {
         assertTrue("yellow should not turn green, got ${accent.red}/${accent.green}/${accent.blue}", accent.red > accent.blue && accent.green > accent.blue)
     }
 
+    @Test fun backgroundComesFromTheBorderAverage() {
+        val width = 10
+        val height = 10
+        val pixels = IntArray(width * height) { 0xFF336699.toInt() }
+        for (y in 2..7) for (x in 2..7) pixels[y * width + x] = 0xFFFF0000.toInt()
+        val seed = faceBackgroundSeed(pixels, width, height)!!
+        assertTrue("expected the blue border tone, got ${seed.hue}", seed.hue in 180f..240f)
+        assertTrue(seed.saturation > 0.3f)
+    }
+
+    @Test fun surfaceToneMatchesTheMaterialRole() {
+        val role = Color(0xFF141218)
+        val surface = materialSurface(FaceColorSeed(120f, 0.6f, 1.0), role, 200f)
+        assertEquals(role.luminance(), surface.luminance(), 0.02f)
+        assertTrue(surface.green >= surface.red && surface.green >= surface.blue)
+    }
+
     @Test fun contentColourPicksTheHigherContrast() {
         val light = Color(0xFF88C0FF)
         val dark = Color(0xFF1A237E)

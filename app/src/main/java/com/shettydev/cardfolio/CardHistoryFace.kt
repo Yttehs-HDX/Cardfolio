@@ -548,6 +548,12 @@ private fun HistoryChip(text: String, selected: Boolean, accent: Color, onAccent
     )
 }
 
+internal fun lineGradientColors(accents: List<Color>, fallback: Color): List<Color> = when {
+    accents.size >= 2 -> accents
+    accents.size == 1 -> listOf(accents.first(), accents.first())
+    else -> listOf(fallback, fallback)
+}
+
 @Composable
 private fun HistoryChart(
     points: List<HistoryPoint>,
@@ -667,7 +673,7 @@ private fun HistoryChart(
         }
         drawPath(fill, fillBrush)
         val lineBrush = Brush.linearGradient(
-            accents,
+            lineGradientColors(accents, primary),
             start = Offset.Zero,
             end = Offset(size.width, 0f),
         )

@@ -64,6 +64,12 @@ class CardFaceAccentTest {
         assertTrue(surface.green >= surface.red && surface.green >= surface.blue)
     }
 
+    @Test fun lineGradientAlwaysHasAtLeastTwoColors() {
+        assertEquals(2, lineGradientColors(listOf(Color.Red), Color.Blue).size)
+        assertEquals(3, lineGradientColors(listOf(Color.Red, Color.Green, Color.Blue), Color.Black).size)
+        assertEquals(2, lineGradientColors(emptyList(), Color.Black).size)
+    }
+
     @Test fun contentColourPicksTheHigherContrast() {
         val light = Color(0xFF88C0FF)
         val dark = Color(0xFF1A237E)

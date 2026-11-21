@@ -29,8 +29,8 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         WealthfolioMcpClient(url, profile, token, skipTls).accounts()
     }, private val readRestAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
         WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
-    }, private val readRestHistory: suspend (String, String, String, String?, Boolean, Map<String, String>, LocalDate, LocalDate) -> List<RemoteAccountHistory> = { url, profile, password, proof, skipTls, accounts, start, end ->
-        WealthfolioClient.create(url, skipTls).history(password, profile, proof, accounts, start, end)
+    }, private val readRestHistory: suspend (String, String, String, String, String?, Boolean, Map<String, String>, LocalDate, LocalDate) -> List<RemoteAccountHistory> = { connectionId, url, profile, password, proof, skipTls, accounts, start, end ->
+        RemoteSessionStore.shared.history(connectionId, url, skipTls, password, profile, proof, accounts, start, end)
     }, private val secrets: CredentialStore = AppStorage.secrets(context)) {
     private val dao = db.remoteDao()
     private fun restSecret(password: String, proof: String?) = JsonObject().apply {
@@ -164,6 +164,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
         val proof = secret.get("proof")?.takeUnless { it.isJsonNull }?.asString
         val result = readRestHistory(
+            connectionId,
             connection.url,
             connection.remoteProfileId,
             password,
@@ -213,6 +214,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             val page = result.asAccountPage()
             check(dao.replaceCache(connection, result.entities(connection.id), System.currentTimeMillis(), !page.isComplete, selected.generation, page.originalCount))
         }
+        RemoteSessionStore.shared.invalidate(connection.id)
     }
     suspend fun updateConnection(profileId: String, connectionId: String, url: String, skipTls: Boolean, credential: String?, proof: String?) = withContext(Dispatchers.IO) {
         val selected = dao.selected(profileId) ?: throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_missing))
@@ -249,6 +251,8 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             val page = result.asAccountPage()
             check(dao.replaceCache(updated, result.entities(connectionId), System.currentTimeMillis(), !page.isComplete, selected.generation + 1, page.originalCount))
         }
+        // A session opened against the old address or credential must not be reused.
+        RemoteSessionStore.shared.invalidate(connectionId)
     }
     suspend fun select(profileId: String, connectionId: String) = db.withTransaction {
         require(dao.selectConnection(profileId, connectionId)) { AppLocale.text(context, R.string.remote_error_profile_not_in_wallet) }
@@ -261,6 +265,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
             if (dao.connection(profileId)?.id == connectionId) check(dao.selectConnection(profileId, remaining.first()))
             dao.deleteConnection(connectionId)
         }
+        RemoteSessionStore.shared.invalidate(connectionId)
         try { secrets.delete(connectionId) }
         catch (failure: CancellationException) { throw failure }
         catch (failure: Exception) { throw IllegalStateException(AppLocale.text(context, R.string.remote_error_connection_deleted_cleanup), failure) }

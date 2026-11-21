@@ -16,7 +16,7 @@ import java.time.LocalDate
 
 class WealthfolioHistoryTest {
     private lateinit var server: MockWebServer
-    private val historyRequests = mutableListOf<RecordedRequest>()
+    private val historyRequests = java.util.Collections.synchronizedList(mutableListOf<RecordedRequest>())
     private var accountResponse: (String) -> String = { id -> defaultRows(id) }
     private var historyStatus = 200
 
@@ -63,10 +63,11 @@ class WealthfolioHistoryTest {
     }
 
     private fun load(ids: Map<String, String> = mapOf("a" to "USD", "b" to "USD", "c" to "EUR")) = runBlocking {
-        client().history(
+        client().openSession(
             password = "password",
             profileId = "p1",
             profilePassword = null,
+        ).history(
             accountCurrencies = ids,
             startDate = LocalDate.of(2025, 12, 1),
             endDate = LocalDate.of(2026, 1, 2),

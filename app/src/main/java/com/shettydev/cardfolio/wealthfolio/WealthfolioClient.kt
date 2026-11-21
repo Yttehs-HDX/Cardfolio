@@ -1,7 +1,6 @@
 package com.shettydev.cardfolio.wealthfolio
 
 import androidx.annotation.StringRes
-import android.util.Log
 import com.shettydev.cardfolio.R
 import com.shettydev.cardfolio.wealthfolio.RemoteInputException
 import com.google.gson.JsonArray
@@ -9,6 +8,9 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -117,11 +119,9 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    Log.w("CfRemote", "${call.request().url.encodedPath} failed: ${e.javaClass.simpleName}: ${e.message}")
                     continuation.resumeWith(Result.failure(mapError(e)))
                 }
                 override fun onResponse(call: Call, response: Response) {
-                    if (!response.isSuccessful) Log.w("CfRemote", "${call.request().url.encodedPath} -> ${response.code}")
                     val result = try {
                         Result.success(response.use {
                             if (!it.isSuccessful) throw WealthfolioException(when (it.code) {
@@ -202,34 +202,36 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
             }
         }
     }
-    /**
-     * Reads `GET /api/v1/valuations/history` once per account. `startDate` and `endDate` are
-     * inclusive; each row is that account's stored daily valuation in its own currency.
-     * [accountCurrencies] supplies the cached currency for an account with no rows.
-     */
-    suspend fun history(
-        password: String,
-        profileId: String,
-        profilePassword: String?,
-        accountCurrencies: Map<String, String>,
-        startDate: LocalDate,
-        endDate: LocalDate,
-    ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
-        require(!endDate.isBefore(startDate)) { "Invalid valuation date range" }
-        require(accountCurrencies.isNotEmpty() && accountCurrencies.keys.all { it.isNotBlank() }) { "Missing account ids" }
-        val ids = accountCurrencies.keys.sorted()
-        val scope = unlockScope(password, profileId, profilePassword)
-        ids.map { accountId ->
-            val rows = arrayResponse(
-                "api/v1/valuations/history",
-                scope,
-                listOf(
-                    "accountId" to accountId,
-                    "startDate" to startDate.toString(),
-                    "endDate" to endDate.toString(),
-                ),
-            )
-            parse { RemoteHistoryParser.parse(accountId, accountCurrencies.getValue(accountId), rows) }
+    /** Authenticates once and unlocks [profileId]; reuse the session for many reads. */
+    suspend fun openSession(password: String, profileId: String, profilePassword: String?): WealthfolioSession = withContext(Dispatchers.IO) {
+        ScopeSession(unlockScope(password, profileId, profilePassword))
+    }
+
+    private inner class ScopeSession(private val scope: String) : WealthfolioSession {
+        override suspend fun history(
+            accountCurrencies: Map<String, String>,
+            startDate: LocalDate,
+            endDate: LocalDate,
+        ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
+            require(!endDate.isBefore(startDate)) { "Invalid valuation date range" }
+            require(accountCurrencies.isNotEmpty() && accountCurrencies.keys.all { it.isNotBlank() }) { "Missing account ids" }
+            val ids = accountCurrencies.keys.sorted()
+            coroutineScope {
+                ids.map { accountId ->
+                    async {
+                        val rows = arrayResponse(
+                            "api/v1/valuations/history",
+                            scope,
+                            listOf(
+                                "accountId" to accountId,
+                                "startDate" to startDate.toString(),
+                                "endDate" to endDate.toString(),
+                            ),
+                        )
+                        parse { RemoteHistoryParser.parse(accountId, accountCurrencies.getValue(accountId), rows) }
+                    }
+                }.awaitAll()
+            }
         }
     }
 

@@ -29,7 +29,7 @@ class CardHistoryTest {
     private fun history(id: String, currency: String, vararg points: RemoteValuationPoint) =
         RemoteAccountHistory(id, currency, points.toList())
 
-    @Test fun sameCurrencyAccountsSumOnlyCommonCompleteDates() {
+    @Test fun sameCurrencyAccountsSumEveryDateWithAnyCompleteValuation() {
         val result = aggregateCardHistory(
             listOf(
                 history("a", "USD", point("2026-01-01", "100"), point("2026-01-02", "110")),
@@ -42,10 +42,34 @@ class CardHistoryTest {
         assertEquals("USD", series.currency)
         assertEquals(2, series.accountCount)
         assertTrue(series.aggregated)
-        assertEquals(listOf(LocalDate.parse("2026-01-02")), series.points.map { it.date })
-        assertEquals(BigDecimal("160"), series.points.single().total)
+        assertEquals(
+            listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")),
+            series.points.map { it.date },
+        )
+        assertEquals(listOf(BigDecimal("100"), BigDecimal("160"), BigDecimal("60")), series.points.map { it.total })
         assertEquals(2, series.skippedDates)
         assertEquals(42L, result.fetchedAt)
+    }
+
+    @Test fun sparseAccountDoesNotCollapseTheOtherAccountsCurve() {
+        val result = aggregateCardHistory(
+            listOf(
+                history(
+                    "a", "CNY",
+                    point("2026-01-01", "100"),
+                    point("2026-01-02", "110"),
+                    point("2026-01-03", "120"),
+                ),
+                history("b", "CNY", point("2026-01-03", "5")),
+            ),
+            year,
+            7L,
+        )
+        val series = result.series.single()
+        assertEquals(2, series.accountCount)
+        assertEquals(3, series.points.size)
+        assertEquals(listOf(BigDecimal("100"), BigDecimal("110"), BigDecimal("125")), series.points.map { it.total })
+        assertEquals(2, series.skippedDates)
     }
 
     @Test fun differentCurrenciesAreNeverAddedTogether() {

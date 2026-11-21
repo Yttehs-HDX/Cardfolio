@@ -545,6 +545,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                         onRangeChange = onHistoryRange,
                         onRetry = onHistoryRetry,
                         modifier = Modifier.fillMaxSize(),
+                        faceImagePath = card.face.imagePath,
                     )
                 }
             }

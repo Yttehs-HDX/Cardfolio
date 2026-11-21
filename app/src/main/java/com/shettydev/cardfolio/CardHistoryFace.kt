@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -75,8 +76,9 @@ import kotlin.math.max
  * time. Mixed currencies are separate chips; multiple accounts in one currency are labelled as a
  * common-date sum. Unsupported sources explain why instead of drawing a placeholder curve.
  *
- * The chart, selection chips and range-start change use the strong accent from the card's own
- * Material tonal family, so the back follows dynamic color instead of hard-coded hues.
+ * The chart, selection chips and range-start change use the strong accent of this reverse side.
+ * A card with a face image derives that accent from the image itself; a preset face keeps the
+ * tonal family chosen by its name. The accent never touches the front of the card.
  */
 @Composable
 internal fun CardHistoryBack(
@@ -87,16 +89,20 @@ internal fun CardHistoryBack(
     onRangeChange: (HistoryRange) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    faceImagePath: String? = null,
 ) {
-    val palette = presetFaceColors(entry.name)
-    val onColor = palette.onContainer
+    val preset = presetFaceColors(entry.name)
+    val imageAccent = rememberCardFaceAccent(faceImagePath)
+    val container = if (imageAccent != null) MaterialTheme.colorScheme.surfaceContainerLow else preset.container
+    val onColor = if (imageAccent != null) MaterialTheme.colorScheme.onSurface else preset.onContainer
     val muted = onColor.copy(alpha = 0.66f)
-    val accent = palette.accent
+    val accent = imageAccent ?: preset.accent
+    val onAccent = if (imageAccent != null) accent.contentColorOn() else preset.onAccent
     val locale = AppLocale.currentLocale(LocalContext.current)
     BoxWithConstraints(
         modifier.background(
             Brush.linearGradient(
-                listOf(palette.container, lerp(palette.container, accent, 0.10f))
+                listOf(container, lerp(container, accent, 0.10f))
             )
         )
     ) {
@@ -115,7 +121,7 @@ internal fun CardHistoryBack(
                 color = onColor,
                 muted = muted,
                 accent = accent,
-                onAccent = palette.onAccent,
+                onAccent = onAccent,
                 compact = compact,
                 showTitle = !narrow,
                 showRanges = !hidden,
@@ -145,9 +151,9 @@ internal fun CardHistoryBack(
                         preferredCurrency = preferredCurrency,
                         color = onColor,
                         muted = muted,
-                        container = palette.container,
+                        container = container,
                         accent = accent,
-                        onAccent = palette.onAccent,
+                        onAccent = onAccent,
                         compact = compact,
                         locale = locale,
                     )
@@ -688,3 +694,5 @@ private fun formatReadTime(epochMillis: Long, locale: Locale): String {
     return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern(pattern, locale))
 }
+
+private fun Color.contentColorOn(): Color = if (luminance() > 0.42f) Color.Black else Color.White

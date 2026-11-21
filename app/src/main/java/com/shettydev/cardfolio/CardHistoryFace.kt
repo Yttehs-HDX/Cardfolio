@@ -76,8 +76,9 @@ import kotlin.math.max
  * common-date sum. Unsupported sources explain why instead of drawing a placeholder curve.
  *
  * The chart, selection chips and range-start change use the strong accent of this reverse side.
- * A card with a face image derives that accent from the image itself; a preset face keeps the
- * tonal family chosen by its name. The accent never touches the front of the card.
+ * A card with a face image derives that accent from the image itself and supplies the reverse
+ * surface tone from its base; a preset face keeps the tonal family chosen by its name. The accent
+ * never touches the front of the card.
  */
 @Composable
 internal fun CardHistoryBack(

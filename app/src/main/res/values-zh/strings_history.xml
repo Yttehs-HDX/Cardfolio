@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3月</string>
     <string name="history_range_year">1年</string>
     <string name="history_balance">历史余额</string>
-    <string name="history_hidden_detail">关闭「隐藏余额」后可查看历史曲线。</string>
+
     <string name="history_idle_detail">轻点读取 Wealthfolio 历史估值。</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">点击翻回</string>

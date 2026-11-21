@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3M</string>
     <string name="history_range_year">1Y</string>
     <string name="history_balance">Balance history</string>
-    <string name="history_hidden_detail">Turn off Hide balances to view the history chart.</string>
+
     <string name="history_idle_detail">Tap to read Wealthfolio valuation history.</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">Tap to flip back</string>

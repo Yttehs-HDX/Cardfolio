@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3M</string>
     <string name="history_range_year">1A</string>
     <string name="history_balance">Historial de saldo</string>
-    <string name="history_hidden_detail">Desactiva Ocultar saldos para ver el gráfico del historial.</string>
+
     <string name="history_idle_detail">Toca para leer el historial de valoración de Wealthfolio.</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">Toca para volver</string>

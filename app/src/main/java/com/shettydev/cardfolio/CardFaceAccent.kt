@@ -20,8 +20,9 @@ import kotlin.math.min
 internal data class FaceColorSeed(val hue: Float, val saturation: Float, val weight: Double)
 
 /**
- * Accents for the reverse of a card. [primary] drives interaction, [secondary] sentiment, and
- * [tertiary] ambient tints; all three appear in the chart line gradient.
+ * Colours for the reverse of a card. [primary] drives the chart and selection, [secondary]
+ * sentiment, [tertiary] the flip hint; all three form the chart line gradient, and [surface]
+ * carries the card's base tone.
  */
 internal data class FaceAccentPalette(
     val primary: Color,
@@ -91,7 +92,7 @@ internal fun faceColorSeeds(pixels: IntArray, limit: Int = 3): List<FaceColorSee
 
 /**
  * Keeps the card's hue but borrows the Material role's tone and chroma discipline: the hue is
- * pulled 30% toward the app's primary, the saturation is blended with the role's, and the
+ * pulled 12% toward the app's primary, the saturation is blended with the role's, and the
  * lightness is solved so the relative luminance matches the role. This keeps the accent readable
  * on the current surface instead of producing a raw saturated colour.
  */

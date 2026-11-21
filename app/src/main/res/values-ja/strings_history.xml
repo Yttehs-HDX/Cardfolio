@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3か月</string>
     <string name="history_range_year">1年</string>
     <string name="history_balance">残高履歴</string>
-    <string name="history_hidden_detail">「残高を隠す」をオフにすると履歴グラフを表示できます。</string>
+
     <string name="history_idle_detail">タップしてWealthfolioの評価額履歴を読み取ります。</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">タップして戻す</string>

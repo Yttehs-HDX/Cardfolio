@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3개월</string>
     <string name="history_range_year">1년</string>
     <string name="history_balance">잔액 기록</string>
-    <string name="history_hidden_detail">잔액 숨기기를 끄면 기록 차트를 볼 수 있습니다.</string>
+
     <string name="history_idle_detail">탭하여 Wealthfolio 평가 기록을 읽습니다.</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">탭하여 되돌리기</string>

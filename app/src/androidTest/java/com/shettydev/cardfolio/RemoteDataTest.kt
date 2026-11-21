@@ -372,6 +372,60 @@ class RemoteDataTest {
         assertEquals("20", remote.observeAccounts("c2").first().single().value)
     }
 
+    @Test fun editingRestConnectionAcceptsNewCredentialAfterRestore() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-restore-${System.nanoTime()}"; val profile = "p-$id"
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            wallet.save(CardFace("f-$id", "/missing").toEntity(), WalletEntry("e-$id", "f-$id", "Card", "", "").toEntity(), true, profile)
+            val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST", displayName = "Remote")
+            remote.insertConnection(connection)
+            remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+                assertEquals("https://new.invalid", url)
+                assertEquals("11111111-1111-4111-8111-111111111111", profileId)
+                assertEquals("new-password", password)
+                assertEquals("new-proof", proof)
+                assertTrue(skipTls)
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            repo.bind(profile, "e-$id", "same")
+            assertNull(store.load(id))
+            repo.updateConnection(profile, id, "https://new.invalid", true, "new-password", "new-proof")
+            val updated = remote.connection(profile)!!
+            assertEquals("https://new.invalid", updated.url)
+            assertTrue(updated.skipTls)
+            assertTrue(updated.syncedAt!! > 100)
+            assertEquals("20", remote.observeAccounts(id).first().single().value)
+            assertEquals("same", remote.observeBinding(profile, "e-$id").first()!!.accountId)
+            assertEquals("""{"password":"new-password","proof":"new-proof"}""", store.load(id))
+        } finally { store.delete(id) }
+    }
+
+    @Test fun editingRestConnectionWithoutStoredCredentialRequiresPassword() = runBlocking {
+        val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
+        val id = "edit-nosecret-${System.nanoTime()}"; val profile = "p-$id"
+        var reads = 0
+        try {
+            wallet.insertProfile(Profile(profile, "Remote", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST")
+            remote.insertConnection(connection)
+            remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
+            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
+                reads++
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            })
+            val failure = try {
+                repo.updateConnection(profile, id, "https://new.invalid", true, null, null)
+                throw AssertionError("missing password accepted")
+            } catch (e: RemoteInputException) { e }
+            assertEquals(R.string.remote_error_password_required, failure.messageRes)
+            assertEquals("https://old.invalid", remote.connection(profile)!!.url)
+            assertEquals(0, reads)
+            assertNull(store.load(id))
+        } finally { store.delete(id) }
+    }
+
     @Test fun editingRestAddressReusesStoredCredentialAndKeepsBindings() = runBlocking {
         val wallet = db.walletDao(); val remote = db.remoteDao(); val store = SecretStore(context)
         val id = "edit-${System.nanoTime()}"; val profile = "p-$id"

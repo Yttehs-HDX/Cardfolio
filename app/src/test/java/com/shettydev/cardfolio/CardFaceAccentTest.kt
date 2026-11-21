@@ -1,7 +1,8 @@
 package com.shettydev.cardfolio
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,27 +11,54 @@ class CardFaceAccentTest {
 
     @Test fun vividMajorityWinsOverMinority() {
         val pixels = IntArray(100) { index -> if (index < 70) 0xFF0000FF.toInt() else 0xFFFF0000.toInt() }
-        val accent = accentFromPixels(pixels)!!
-        assertTrue("expected a blue accent, got red=${accent.red} blue=${accent.blue}", accent.blue > accent.red)
-        assertTrue(accent.alpha > 0.99f)
+        val seeds = faceColorSeeds(pixels)
+        assertEquals(2, seeds.size)
+        assertTrue("expected the blue hue first, got ${seeds[0].hue}", seeds[0].hue in 180f..300f)
+        assertTrue("expected the red hue second, got ${seeds[1].hue}", seeds[1].hue < 45f || seeds[1].hue > 330f)
     }
 
-    @Test fun darkColourKeepsItsHueAndIsLiftedForTheDarkBack() {
-        val accent = accentFromPixels(pixels(0xFF400000.toInt()))!!
-        assertTrue("expected the red hue to survive", accent.red > accent.green && accent.red > accent.blue)
-        assertTrue("expected a readable lightness", accent.luminance() > 0.05f)
-        assertTrue("expected a readable lightness", accent.luminance() < 0.85f)
-    }
-
-    @Test fun the2233BlueBeatsItsYellow() {
-        val pixels = IntArray(100) { index -> if (index < 60) 0xFF38C1E1.toInt() else 0xFFEECF6F.toInt() }
-        val accent = accentFromPixels(pixels)!!
-        assertTrue("expected the blue logo bucket", accent.blue > accent.red)
+    @Test fun threeDistinctColoursAreAllKept() {
+        val pixels = IntArray(100) { index ->
+            when {
+                index < 50 -> 0xFF0000FF.toInt()
+                index < 80 -> 0xFFFFD700.toInt()
+                else -> 0xFFFF0000.toInt()
+            }
+        }
+        val seeds = faceColorSeeds(pixels)
+        assertEquals(3, seeds.size)
+        assertEquals(3, seeds.map { (it.hue / 30f).toInt() }.distinct().size)
     }
 
     @Test fun greyTransparentAndEmptyPixelsHaveNoAccent() {
-        assertNull(accentFromPixels(pixels(0xFF808080.toInt())))
-        assertNull(accentFromPixels(pixels(0x00000000)))
-        assertNull(accentFromPixels(IntArray(0)))
+        assertTrue(faceColorSeeds(pixels(0xFF808080.toInt())).isEmpty())
+        assertTrue(faceColorSeeds(pixels(0x00000000)).isEmpty())
+        assertTrue(faceColorSeeds(IntArray(0)).isEmpty())
+    }
+
+    @Test fun harmonizedAccentMatchesTheRoleLuminance() {
+        val role = Color(0xFF3F51B5)
+        val accent = harmonizedAccent(FaceColorSeed(200f, 0.8f, 1.0), role, 260f)
+        assertEquals(role.luminance(), accent.luminance(), 0.02f)
+    }
+
+    @Test fun warmCardHueStaysWarmAfterHarmonizing() {
+        val accent = harmonizedAccent(FaceColorSeed(45f, 0.8f, 1.0), Color(0xFF3F51B5), 220f)
+        assertTrue("yellow should not turn green, got ${accent.red}/${accent.green}/${accent.blue}", accent.red > accent.blue && accent.green > accent.blue)
+    }
+
+    @Test fun contentColourPicksTheHigherContrast() {
+        val light = Color(0xFF88C0FF)
+        val dark = Color(0xFF1A237E)
+        assertEquals(Color.Black, contrastContentColor(light))
+        assertEquals(Color.White, contrastContentColor(dark))
+        assertTrue(contrast(light, Color.Black) > contrast(light, Color.White))
+        assertTrue(contrast(dark, Color.White) > contrast(dark, Color.Black))
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val high = maxOf(a.luminance(), b.luminance())
+        val low = minOf(a.luminance(), b.luminance())
+        return (high + 0.05f) / (low + 0.05f)
     }
 }

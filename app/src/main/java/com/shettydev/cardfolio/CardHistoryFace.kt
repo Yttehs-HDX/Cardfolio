@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -92,17 +91,24 @@ internal fun CardHistoryBack(
     faceImagePath: String? = null,
 ) {
     val preset = presetFaceColors(entry.name)
-    val imageAccent = rememberCardFaceAccent(faceImagePath)
-    val container = if (imageAccent != null) MaterialTheme.colorScheme.surfaceContainerLow else preset.container
-    val onColor = if (imageAccent != null) MaterialTheme.colorScheme.onSurface else preset.onContainer
+    val face = rememberFaceAccentPalette(faceImagePath)
+    val container = if (face != null) MaterialTheme.colorScheme.surfaceContainerLow else preset.container
+    val onColor = if (face != null) MaterialTheme.colorScheme.onSurface else preset.onContainer
     val muted = onColor.copy(alpha = 0.66f)
-    val accent = imageAccent ?: preset.accent
-    val onAccent = if (imageAccent != null) accent.contentColorOn() else preset.onAccent
+    val primary = face?.primary ?: preset.accent
+    val secondary = face?.secondary ?: preset.accent
+    val tertiary = face?.tertiary ?: preset.accent
+    val onPrimary = face?.onPrimary ?: preset.onAccent
     val locale = AppLocale.currentLocale(LocalContext.current)
     BoxWithConstraints(
         modifier.background(
             Brush.linearGradient(
-                listOf(container, lerp(container, accent, 0.10f))
+                listOf(
+                    container,
+                    lerp(container, primary, 0.16f),
+                    lerp(container, secondary, 0.12f),
+                    lerp(container, tertiary, 0.10f),
+                )
             )
         )
     ) {
@@ -120,8 +126,8 @@ internal fun CardHistoryBack(
                 state = state,
                 color = onColor,
                 muted = muted,
-                accent = accent,
-                onAccent = onAccent,
+                accent = primary,
+                onAccent = onPrimary,
                 compact = compact,
                 showTitle = !narrow,
                 showRanges = true,
@@ -136,17 +142,18 @@ internal fun CardHistoryBack(
                         color = onColor,
                         muted = muted,
                     )
-                    is CardHistoryUiState.Loading -> HistoryLoading(onColor, muted, accent)
-                    is CardHistoryUiState.Unsupported -> HistoryUnsupported(state, onColor, muted, accent)
-                    is CardHistoryUiState.Error -> HistoryError(state.message, onColor, muted, accent, onRetry)
+                    is CardHistoryUiState.Loading -> HistoryLoading(onColor, muted, primary)
+                    is CardHistoryUiState.Unsupported -> HistoryUnsupported(state, onColor, muted, primary)
+                    is CardHistoryUiState.Error -> HistoryError(state.message, onColor, muted, primary, onRetry)
                     is CardHistoryUiState.Ready -> HistoryReady(
                         state = state,
                         preferredCurrency = preferredCurrency,
                         color = onColor,
                         muted = muted,
                         container = container,
-                        accent = accent,
-                        onAccent = onAccent,
+                        primary = primary,
+                        secondary = secondary,
+                        onPrimary = onPrimary,
                         compact = compact,
                         locale = locale,
                         hidden = hidden,
@@ -173,7 +180,7 @@ internal fun CardHistoryBack(
                 Text(
                     stringResource(R.string.history_flip_back),
                     style = MaterialTheme.typography.labelSmall,
-                    color = muted,
+                    color = tertiary,
                     maxLines = 1,
                 )
             }
@@ -341,8 +348,9 @@ private fun HistoryReady(
     color: Color,
     muted: Color,
     container: Color,
-    accent: Color,
-    onAccent: Color,
+    primary: Color,
+    secondary: Color,
+    onPrimary: Color,
     compact: Boolean,
     locale: Locale,
     hidden: Boolean,
@@ -366,7 +374,7 @@ private fun HistoryReady(
             muted = muted,
         )
         if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, accent, onAccent, color) { selectedCurrency = it }
+            CurrencyChips(currencies, activeCurrency, primary, onPrimary, color) { selectedCurrency = it }
         }
         return
     }
@@ -393,7 +401,7 @@ private fun HistoryReady(
     val changeColor = change?.let { value ->
         when {
             value.signum() == 0 -> muted
-            value.signum() > 0 -> accent
+            value.signum() > 0 -> secondary
             else -> MaterialTheme.colorScheme.error
         }
     } ?: muted
@@ -463,7 +471,7 @@ private fun HistoryReady(
         HistoryChart(
             points = series.points,
             currency = series.currency,
-            lineColor = accent,
+            primary = primary,
             surfaceColor = container,
             selectedIndex = index,
             onSelect = { selectedIndex = it },
@@ -482,7 +490,7 @@ private fun HistoryReady(
             }
         }
         if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, accent, onAccent, color) { selectedCurrency = it }
+            CurrencyChips(currencies, activeCurrency, primary, onPrimary, color) { selectedCurrency = it }
         }
     }
 }
@@ -545,7 +553,7 @@ private fun HistoryChip(text: String, selected: Boolean, accent: Color, onAccent
 private fun HistoryChart(
     points: List<HistoryPoint>,
     currency: String,
-    lineColor: Color,
+    primary: Color,
     surfaceColor: Color,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
@@ -570,8 +578,8 @@ private fun HistoryChart(
             lastLabel,
         )
     }
-    val fillBrush = remember(lineColor) {
-        Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), Color.Transparent))
+    val fillBrush = remember(primary) {
+        Brush.verticalGradient(listOf(primary.copy(alpha = 0.24f), Color.Transparent))
     }
     Canvas(
         modifier
@@ -615,32 +623,32 @@ private fun HistoryChart(
             3.dp.toPx() + (1f - ((value.toFloat() - low) / valueSpan)) * vertical
 
         drawLine(
-            lineColor.copy(alpha = 0.09f),
+            primary.copy(alpha = 0.09f),
             Offset(0f, 3.dp.toPx() + vertical / 3f),
             Offset(size.width, 3.dp.toPx() + vertical / 3f),
             1.dp.toPx(),
         )
         drawLine(
-            lineColor.copy(alpha = 0.09f),
+            primary.copy(alpha = 0.09f),
             Offset(0f, 3.dp.toPx() + vertical * 2f / 3f),
             Offset(size.width, 3.dp.toPx() + vertical * 2f / 3f),
             1.dp.toPx(),
         )
-        drawLine(lineColor.copy(alpha = 0.14f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+        drawLine(primary.copy(alpha = 0.14f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
 
         if (points.size == 1) {
             val center = Offset(size.width / 2f, y(points.single().total))
             val inset = 8.dp.toPx()
             drawLine(
-                lineColor.copy(alpha = 0.30f),
+                primary.copy(alpha = 0.30f),
                 Offset(inset, center.y),
                 Offset(size.width - inset, center.y),
                 1.5.dp.toPx(),
                 cap = StrokeCap.Round,
             )
-            drawCircle(lineColor.copy(alpha = 0.16f), 10.dp.toPx(), center)
+            drawCircle(primary.copy(alpha = 0.16f), 10.dp.toPx(), center)
             drawCircle(surfaceColor.copy(alpha = 0.92f), 6.dp.toPx(), center)
-            drawCircle(lineColor, 4.dp.toPx(), center)
+            drawCircle(primary, 4.dp.toPx(), center)
             drawCircle(surfaceColor, 1.6.dp.toPx(), center)
             return@Canvas
         }
@@ -658,14 +666,14 @@ private fun HistoryChart(
             close()
         }
         drawPath(fill, fillBrush)
-        drawPath(path, lineColor, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, primary, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
         val selected = points[selectedIndex.coerceIn(0, points.lastIndex)]
         val sx = x(selected.date)
         val sy = y(selected.total)
-        drawLine(lineColor.copy(alpha = 0.35f), Offset(sx, 0f), Offset(sx, size.height), 1.dp.toPx())
+        drawLine(primary.copy(alpha = 0.35f), Offset(sx, 0f), Offset(sx, size.height), 1.dp.toPx())
         drawCircle(surfaceColor.copy(alpha = 0.95f), 5.5.dp.toPx(), Offset(sx, sy))
-        drawCircle(lineColor, 3.5.dp.toPx(), Offset(sx, sy))
+        drawCircle(primary, 3.5.dp.toPx(), Offset(sx, sy))
         drawCircle(surfaceColor, 1.3.dp.toPx(), Offset(sx, sy))
     }
 }
@@ -697,5 +705,3 @@ private fun formatReadTime(epochMillis: Long, locale: Locale): String {
     return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern(pattern, locale))
 }
-
-private fun Color.contentColorOn(): Color = if (luminance() > 0.42f) Color.Black else Color.White

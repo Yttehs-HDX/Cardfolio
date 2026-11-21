@@ -220,13 +220,16 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         val connection = selected.connection
         val serverUrl = url.trim()
         val updated = connection.copy(url = serverUrl, skipTls = skipTls)
-        val stored = secrets.load(connectionId) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
-        val restProof = if (connection.authMode == "REST") runCatching {
+        val stored = secrets.load(connectionId)
+        val storedProof = if (connection.authMode == "REST" && stored != null) runCatching {
             JsonParser.parseString(stored).asJsonObject.get("proof")?.takeUnless { it.isJsonNull }?.asString
         }.getOrNull() else null
-        val effectiveCredential = if (credential.isNullOrBlank()) stored else when (connection.authMode) {
-            "REST" -> restSecret(credential, proof ?: restProof)
-            else -> credential
+        val effectiveCredential = when {
+            !credential.isNullOrBlank() && connection.authMode == "REST" -> restSecret(credential, proof ?: storedProof)
+            !credential.isNullOrBlank() -> credential
+            stored != null -> stored
+            connection.authMode == "REST" -> throw RemoteInputException(R.string.remote_error_password_required)
+            else -> throw RemoteInputException(R.string.remote_error_token_required)
         }
         require(effectiveCredential.isNotBlank()) { AppLocale.text(context, R.string.remote_error_token_required_short) }
         val result = read(updated, effectiveCredential)

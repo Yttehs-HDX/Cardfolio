@@ -24,6 +24,7 @@
     <string name="history_single_point">Nur ein vollständiger Bewertungstag</string>
     <string name="history_change_since_start">Veränderung seit Periodenbeginn: %1$s</string>
     <string name="history_chart_description">Saldoverlaufskurve, letzte %1$s, %2$s bis %3$s</string>
+    <string name="history_chart_description_hidden">Saldoverlaufskurve, Beträge ausgeblendet, %1$s bis %2$s</string>
     <string name="history_manual_unsupported_title">Manuelle Konten werden nicht unterstützt</string>
     <string name="history_no_connection_title">Wealthfolio nicht verbunden</string>
     <string name="history_unbound_title">Kein Remote-Konto verknüpft</string>

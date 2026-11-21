@@ -24,6 +24,7 @@
     <string name="history_single_point">该区间仅 1 个完整估值日</string>
     <string name="history_change_since_start">较区间起点 %1$s</string>
     <string name="history_chart_description">历史余额曲线，最新 %1$s，%2$s 至 %3$s</string>
+    <string name="history_chart_description_hidden">历史余额曲线，金额已隐藏，%1$s 至 %2$s</string>
     <string name="history_manual_unsupported_title">Manual 账户暂不支持</string>
     <string name="history_no_connection_title">尚未连接 Wealthfolio</string>
     <string name="history_unbound_title">未绑定远程账户</string>

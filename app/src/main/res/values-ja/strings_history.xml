@@ -24,6 +24,7 @@
     <string name="history_single_point">完全な評価日が1日のみです</string>
     <string name="history_change_since_start">期間開始からの変化：%1$s</string>
     <string name="history_chart_description">残高履歴のグラフ、最新 %1$s、%2$s〜%3$s</string>
+    <string name="history_chart_description_hidden">残高履歴のグラフ、金額は非表示、%1$s〜%2$s</string>
     <string name="history_manual_unsupported_title">手動アカウントはサポートされていません</string>
     <string name="history_no_connection_title">Wealthfolioに接続されていません</string>
     <string name="history_unbound_title">リモートアカウントが紐付けられていません</string>

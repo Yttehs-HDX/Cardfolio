@@ -124,19 +124,12 @@ internal fun CardHistoryBack(
                 onAccent = onAccent,
                 compact = compact,
                 showTitle = !narrow,
-                showRanges = !hidden,
+                showRanges = true,
                 onRangeChange = onRangeChange,
             )
             Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (hidden) {
-                    HistoryMessage(
-                        title = stringResource(R.string.state_balance_hidden),
-                        detail = stringResource(R.string.history_hidden_detail),
-                        color = onColor,
-                        muted = muted,
-                    )
-                } else when (state) {
+                when (state) {
                     CardHistoryUiState.Idle -> HistoryMessage(
                         title = stringResource(R.string.history_balance),
                         detail = stringResource(R.string.history_idle_detail),
@@ -156,6 +149,7 @@ internal fun CardHistoryBack(
                         onAccent = onAccent,
                         compact = compact,
                         locale = locale,
+                        hidden = hidden,
                     )
                 }
             }
@@ -351,6 +345,7 @@ private fun HistoryReady(
     onAccent: Color,
     compact: Boolean,
     locale: Locale,
+    hidden: Boolean,
 ) {
     val history = state.history
     val currencies = history.series.map { it.currency }
@@ -389,7 +384,7 @@ private fun HistoryReady(
         if (index == series.points.lastIndex) R.string.history_latest else R.string.history_selected
     )
     val change = historyChangeFraction(first.total, point.total)
-    val changeText = change
+    val changeText = if (hidden) null else change
         ?.takeIf { it.setScale(3, RoundingMode.HALF_EVEN).signum() != 0 }
         ?.let { fraction ->
             val percent = NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 }
@@ -422,7 +417,7 @@ private fun HistoryReady(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                formatHistoryAmount(point.total, series.currency, locale),
+                if (hidden) stringResource(R.string.state_balance_hidden) else formatHistoryAmount(point.total, series.currency, locale),
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = color,
                 fontWeight = FontWeight.SemiBold,
@@ -472,6 +467,7 @@ private fun HistoryReady(
             surfaceColor = container,
             selectedIndex = index,
             onSelect = { selectedIndex = it },
+            hidden = hidden,
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -553,6 +549,7 @@ private fun HistoryChart(
     surfaceColor: Color,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    hidden: Boolean,
     modifier: Modifier,
 ) {
     val firstDay = points.first().date.toEpochDay()
@@ -561,12 +558,18 @@ private fun HistoryChart(
     val datePattern = remember(locale) {
         DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMd"), locale)
     }
-    val description = stringResource(
-        R.string.history_chart_description,
-        formatHistoryAmount(points.last().total, currency, locale),
-        points.first().date.format(datePattern),
-        points.last().date.format(datePattern),
-    )
+    val firstLabel = points.first().date.format(datePattern)
+    val lastLabel = points.last().date.format(datePattern)
+    val description = if (hidden) {
+        stringResource(R.string.history_chart_description_hidden, firstLabel, lastLabel)
+    } else {
+        stringResource(
+            R.string.history_chart_description,
+            formatHistoryAmount(points.last().total, currency, locale),
+            firstLabel,
+            lastLabel,
+        )
+    }
     val fillBrush = remember(lineColor) {
         Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), Color.Transparent))
     }

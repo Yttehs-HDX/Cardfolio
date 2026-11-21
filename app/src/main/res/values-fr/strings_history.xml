@@ -24,6 +24,7 @@
     <string name="history_single_point">Un seul jour de valorisation complet</string>
     <string name="history_change_since_start">Variation depuis le début de la période : %1$s</string>
     <string name="history_chart_description">Courbe de l\'historique du solde, dernière %1$s, du %2$s au %3$s</string>
+    <string name="history_chart_description_hidden">Courbe de l\'historique du solde, montants masqués, du %1$s au %2$s</string>
     <string name="history_manual_unsupported_title">Les comptes manuels ne sont pas pris en charge</string>
     <string name="history_no_connection_title">Wealthfolio non connecté</string>
     <string name="history_unbound_title">Aucun compte distant associé</string>

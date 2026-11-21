@@ -24,6 +24,7 @@
     <string name="history_single_point">Only one complete valuation day</string>
     <string name="history_change_since_start">Change since range start: %1$s</string>
     <string name="history_chart_description">Balance history curve, latest %1$s, %2$s to %3$s</string>
+    <string name="history_chart_description_hidden">Balance history curve, amounts hidden, %1$s to %2$s</string>
     <string name="history_manual_unsupported_title">Manual accounts are not supported</string>
     <string name="history_no_connection_title">Wealthfolio not connected</string>
     <string name="history_unbound_title">No remote account bound</string>

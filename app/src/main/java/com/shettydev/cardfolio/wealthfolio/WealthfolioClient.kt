@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio.wealthfolio
 
 import androidx.annotation.StringRes
+import android.util.Log
 import com.shettydev.cardfolio.R
 import com.shettydev.cardfolio.wealthfolio.RemoteInputException
 import com.google.gson.JsonArray
@@ -116,9 +117,11 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
+                    Log.w("CfRemote", "${call.request().url.encodedPath} failed: ${e.javaClass.simpleName}: ${e.message}")
                     continuation.resumeWith(Result.failure(mapError(e)))
                 }
                 override fun onResponse(call: Call, response: Response) {
+                    if (!response.isSuccessful) Log.w("CfRemote", "${call.request().url.encodedPath} -> ${response.code}")
                     val result = try {
                         Result.success(response.use {
                             if (!it.isSuccessful) throw WealthfolioException(when (it.code) {

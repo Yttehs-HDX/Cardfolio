@@ -29,6 +29,8 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         WealthfolioMcpClient(url, profile, token, skipTls).accounts()
     }, private val readRestAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
         WealthfolioClient.create(url, skipTls).accounts(password, profile, proof)
+    }, private val readRestAccountsSession: suspend (String, String, String, String, String?, Boolean) -> List<RemoteAccount> = { connectionId, url, profile, password, proof, skipTls ->
+        RemoteSessionStore.shared.accounts(connectionId, url, skipTls, password, profile, proof)
     }, private val readRestHistory: suspend (String, String, String, String, String?, Boolean, Map<String, String>, LocalDate, LocalDate) -> List<RemoteAccountHistory> = { connectionId, url, profile, password, proof, skipTls, accounts, start, end ->
         RemoteSessionStore.shared.history(connectionId, url, skipTls, password, profile, proof, accounts, start, end)
     }, private val secrets: CredentialStore = AppStorage.secrets(context)) {
@@ -36,13 +38,17 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
     private fun restSecret(password: String, proof: String?) = JsonObject().apply {
         addProperty("password", password); if (!proof.isNullOrEmpty()) addProperty("proof", proof)
     }.toString()
-    private suspend fun read(connection: RemoteConnectionEntity, credential: String): McpAccounts = when (connection.authMode) {
+    private suspend fun read(connection: RemoteConnectionEntity, credential: String, useSession: Boolean = false): McpAccounts = when (connection.authMode) {
         "MCP" -> readAccounts(connection.url, connection.remoteProfileId, credential, connection.skipTls)
         "REST" -> {
             val secret = try { JsonParser.parseString(credential).asJsonObject } catch (_: Exception) { throw WealthfolioException(WealthfolioException.Reason.AUTH) }
             val password = secret.get("password")?.takeUnless { it.isJsonNull }?.asString ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
             val proof = secret.get("proof")?.takeUnless { it.isJsonNull }?.asString
-            val accounts = readRestAccounts(connection.url, connection.remoteProfileId, password, proof, connection.skipTls)
+            val accounts = if (useSession) {
+                readRestAccountsSession(connection.id, connection.url, connection.remoteProfileId, password, proof, connection.skipTls)
+            } else {
+                readRestAccounts(connection.url, connection.remoteProfileId, password, proof, connection.skipTls)
+            }
             McpAccounts(accounts, false, "REST", accounts.size)
         }
         else -> throw WealthfolioException(WealthfolioException.Reason.INCOMPATIBLE)
@@ -112,7 +118,7 @@ class RemoteRepository(private val context: Context, private val db: WalletDatab
         val connection = selected.connection
         val result = try {
             val token = secrets.load(connection.id) ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
-            read(connection, token)
+            read(connection, token, useSession = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

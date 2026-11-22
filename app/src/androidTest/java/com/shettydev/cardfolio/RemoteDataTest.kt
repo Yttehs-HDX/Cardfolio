@@ -274,12 +274,19 @@ class RemoteDataTest {
         val remote = db.remoteDao(); val wallet = db.walletDao(); val store = SecretStore(context)
         val remoteId = "11111111-1111-4111-8111-111111111111"
         var rejectAuth = false
-        val repo = RemoteRepository(context, db, readRestAccounts = { url, profile, password, proof, skipTls ->
+        val restAccounts: suspend (String, String, String, String?, Boolean) -> List<RemoteAccount> = { url, profile, password, proof, skipTls ->
             assertEquals("https://example.invalid", url); assertEquals(remoteId, profile)
             assertEquals("synthetic-password", password); assertEquals("synthetic-proof", proof); assertFalse(skipTls)
             if (rejectAuth) throw WealthfolioException(WealthfolioException.Reason.AUTH)
             (1..120).map { RemoteAccount("account-$it", "Account $it", "USD", "CASH", java.math.BigDecimal("12.34"), "现金余额", "2026-01-01T00:00:00Z", "complete") }
-        })
+        }
+        val repo = RemoteRepository(
+            context, db,
+            readRestAccounts = restAccounts,
+            readRestAccountsSession = { _, url, profile, password, proof, skipTls ->
+                restAccounts(url, profile, password, proof, skipTls)
+            },
+        )
         var localId: String? = null
         try {
             localId = repo.createRest("REST test", "https://example.invalid", RemoteProfile(remoteId, "Remote", true), "synthetic-password", "synthetic-proof", false)
@@ -287,6 +294,8 @@ class RemoteDataTest {
             assertEquals("REST", connection.authMode); assertEquals(remoteId, connection.remoteProfileId)
             assertEquals(120, remote.observeAccounts(connection.id).first().size)
             assertFalse(connection.truncated)
+            repo.refresh(localId)
+            assertEquals(120, remote.observeAccounts(connection.id).first().size)
             val ciphertext = context.getSharedPreferences("wealthfolio_secrets", Context.MODE_PRIVATE).getString(connection.id, "")!!
             assertFalse(ciphertext.contains("synthetic-password")); assertFalse(ciphertext.contains("synthetic-proof"))
             wallet.save(CardFace("rest-face", "/missing").toEntity(), WalletEntry("rest-entry", "rest-face", "Card", "", "").toEntity(), true, localId)

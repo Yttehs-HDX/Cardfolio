@@ -18,6 +18,7 @@ class RemoteSessionStoreTest {
     private val currencies = mapOf("a" to "USD")
 
     private class FakeSession(
+        private val accountsAnswer: () -> List<RemoteAccount> = { emptyList() },
         private val answer: (Int) -> List<RemoteAccountHistory>,
     ) : WealthfolioSession {
         var calls = 0
@@ -31,6 +32,8 @@ class RemoteSessionStoreTest {
             calls++
             return answer(calls)
         }
+
+        override suspend fun accounts(): List<RemoteAccount> = accountsAnswer()
     }
 
     private fun history(accountId: String) = RemoteAccountHistory(accountId, "USD", emptyList())
@@ -40,6 +43,9 @@ class RemoteSessionStoreTest {
 
     private suspend fun RemoteSessionStore.historyFor(connectionId: String) =
         history(connectionId, "https://example.invalid", false, "password", "profile", null, currencies, startDate, endDate)
+
+    private suspend fun RemoteSessionStore.accountsFor(connectionId: String) =
+        accounts(connectionId, "https://example.invalid", false, "password", "profile", null)
 
     @Test fun concurrentCallersOpenExactlyOneSession() = runBlocking {
         var opens = 0
@@ -116,6 +122,27 @@ class RemoteSessionStoreTest {
         store.historyFor("c")
         assertEquals(2, opens)
         assertEquals(3, historyCalls)
+    }
+
+    @Test fun accountsAuthFailureReopensTheSessionAndRetriesOnce() = runBlocking {
+        var opens = 0
+        var accountCalls = 0
+        val store = RemoteSessionStore(opener = { _, _, _, _, _ ->
+            opens++
+            FakeSession(accountsAnswer = {
+                accountCalls++
+                if (accountCalls == 1) throw WealthfolioException(WealthfolioException.Reason.AUTH)
+                listOf(RemoteAccount("a", "A", "USD", "CASH", java.math.BigDecimal.ONE, "现金余额", null, "complete"))
+            }) { emptyList() }
+        })
+
+        assertEquals(listOf("a"), store.accountsFor("c").map { it.id })
+        assertEquals(2, opens)
+        assertEquals(2, accountCalls)
+
+        store.accountsFor("c")
+        assertEquals(2, opens)
+        assertEquals(3, accountCalls)
     }
 
     @Test fun networkFailureIsNotRetried() = runBlocking {

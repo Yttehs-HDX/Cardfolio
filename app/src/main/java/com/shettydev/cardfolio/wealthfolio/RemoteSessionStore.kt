@@ -9,6 +9,9 @@ import java.time.LocalDate
  * of logging in and unlocking again; a session never crosses profiles.
  */
 interface WealthfolioSession {
+    /** Reads the account list and latest valuations with this session's unlocked scope. */
+    suspend fun accounts(): List<RemoteAccount>
+
     /**
      * Reads `GET /api/v1/valuations/history` once per account, concurrently. `startDate` and
      * `endDate` are inclusive; each row is that account's stored daily valuation in its own
@@ -24,8 +27,8 @@ interface WealthfolioSession {
 /**
  * Process-wide cache of [WealthfolioSession]s keyed by connection.
  *
- * [history] retries once after an [WealthfolioException.Reason.AUTH] failure because a cached
- * cookie or scope can expire server side. No other failure is retried.
+ * [accounts] and [history] retry once after an [WealthfolioException.Reason.AUTH] failure because
+ * a cached cookie or scope can expire server side. No other failure is retried.
  */
 internal class RemoteSessionStore(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
@@ -54,6 +57,24 @@ internal class RemoteSessionStore(
         val opened = opener(url, skipTls, password, profileId, profilePassword)
         sessions[connectionId] = Entry(opened, now())
         return@withLock opened
+    }
+
+    suspend fun accounts(
+        connectionId: String,
+        url: String,
+        skipTls: Boolean,
+        password: String,
+        profileId: String,
+        profilePassword: String?,
+    ): List<RemoteAccount> {
+        val current = session(connectionId, url, skipTls, password, profileId, profilePassword)
+        try {
+            return current.accounts()
+        } catch (e: WealthfolioException) {
+            if (e.reason != WealthfolioException.Reason.AUTH) throw e
+        }
+        invalidate(connectionId)
+        return session(connectionId, url, skipTls, password, profileId, profilePassword).accounts()
     }
 
     suspend fun history(

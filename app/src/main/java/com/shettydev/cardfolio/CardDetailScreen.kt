@@ -149,7 +149,6 @@ fun CardDetailScreen(
                         entry = card.entry,
                         supportedCurrencies = card.supportedCurrencies,
                         spendCurrencyAuto = card.spendCurrencyAuto,
-                        balance = balance,
                         effectiveCurrency = cardCurrency,
                     )
                 }
@@ -163,7 +162,6 @@ private fun CardInfoSection(
     entry: WalletEntry,
     supportedCurrencies: Set<String>,
     spendCurrencyAuto: Boolean,
-    balance: CardBalance?,
     effectiveCurrency: String,
 ) {
     val networks = networkTokens(entry.network)
@@ -229,71 +227,6 @@ private fun CardInfoSection(
                 )
                 val category = entry.category.trim()
                 SpecRow(stringResource(R.string.detail_type), cardCategoryLabel(category).ifBlank { stringResource(R.string.state_none) }, muted = category.isBlank())
-                val visibleBalance = balance?.takeIf {
-                    !it.loading && (it.perCurrency.isNotEmpty() || it.amount != null)
-                }
-                if (visibleBalance != null) {
-                    HorizontalDivider(
-                        Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                    )
-                    val rows = visibleBalance.perCurrency.ifEmpty { visibleBalance.subtotals }
-                    Text(
-                        stringResource(R.string.detail_currency_balances),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    if (rows.isEmpty()) {
-                        Text(
-                            stringResource(R.string.detail_no_currency_balances),
-                            Modifier.padding(vertical = 10.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    rows.forEach { amount ->
-                        SpecRow("${amount.currencyCode} · ${currencyName(amount.currencyCode)}") {
-                            Text(
-                                amount.format(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                    }
-                    if (visibleBalance.amount != null &&
-                        !visibleBalance.missingRate &&
-                        (rows.size > 1 || visibleBalance.converted || rows.firstOrNull()?.currencyCode != effectiveCurrency)
-                    ) {
-                        HorizontalDivider(
-                            Modifier.padding(vertical = 4.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                        )
-                        SpecRow(stringResource(R.string.detail_converted_currency)) {
-                            Text(
-                                visibleBalance.amount.format(),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                    }
-                    val noteText = visibleBalance.note.composedText().takeIf { it.isNotBlank() }
-                    if (noteText != null) {
-                        Text(
-                            noteText,
-                            Modifier.padding(top = 2.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    HorizontalDivider(
-                        Modifier.padding(top = 6.dp, bottom = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                    )
-                }
                 val provider = entry.provider.trim()
                 SpecRow(stringResource(R.string.detail_provider), provider.ifBlank { stringResource(R.string.state_none) }, muted = provider.isBlank())
                 SpecRow(

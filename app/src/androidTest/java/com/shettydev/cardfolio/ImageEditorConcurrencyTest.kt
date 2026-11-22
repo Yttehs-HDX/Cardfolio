@@ -89,7 +89,9 @@ class ImageEditorConcurrencyTest {
             restored.setContent { MaterialTheme { WalletScreen(vm, {}) } }
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(originalName, substring = true).performClick()
-            compose.onNodeWithContentDescription("编辑").performClick()
+            compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithTag("detail-menu-edit").performClick()
             compose.onNodeWithText("名称").performTextReplacement("My draft $tag")
             if (delayedSave) {
                 val locked = CountDownLatch(1)
@@ -115,14 +117,14 @@ class ImageEditorConcurrencyTest {
                 return
             }
             restored.emulateSavedInstanceStateRestore()
-            compose.onNodeWithText("My draft $tag").assertIsDisplayed()
+            compose.onAllNodesWithText("My draft $tag").onFirst().assertIsDisplayed()
             val updatedEntry = entry.copy(name = "Remote $tag")
             val updatedFace = face.copy(zoom = 2f, offsetX = 0.1f, offsetY = 0.2f)
             runBlocking { other.walletDao().save(updatedFace, updatedEntry, false, profileId) }
             compose.waitUntil(30000) { vm.cards.value.singleOrNull()?.entry?.name == updatedEntry.name }
             if (restoreAfterChange) {
                 restored.emulateSavedInstanceStateRestore()
-                compose.onNodeWithText("My draft $tag").assertIsDisplayed()
+                compose.onAllNodesWithText("My draft $tag").onFirst().assertIsDisplayed()
                 compose.onNodeWithText("保存").assertIsNotEnabled()
             } else {
                 compose.onNodeWithText("保存").performClick()
@@ -138,11 +140,11 @@ class ImageEditorConcurrencyTest {
             if (restoreAfterChange) {
                 compose.onNodeWithContentDescription("返回").performClick()
                 compose.onNodeWithText("放弃更改").performClick()
-                if (compose.onAllNodesWithContentDescription("编辑").fetchSemanticsNodes().isEmpty())
-                    compose.onNodeWithContentDescription(updatedEntry.name, substring = true).performClick()
-                compose.onNodeWithContentDescription("编辑").performClick()
-                compose.onNodeWithText(updatedEntry.name).assertIsDisplayed()
-                compose.onNodeWithText("My draft $tag").assertDoesNotExist()
+                compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("更多操作").performClick()
+                compose.onNodeWithTag("detail-menu-edit").performClick()
+                compose.onAllNodesWithText(updatedEntry.name).onFirst().assertIsDisplayed()
+                compose.onAllNodesWithText("My draft $tag").assertCountEquals(0)
             }
         } finally {
             store.clear()

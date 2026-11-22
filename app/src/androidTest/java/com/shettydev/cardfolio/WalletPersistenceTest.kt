@@ -164,7 +164,7 @@ class WalletPersistenceTest {
             supportedCurrencies = setOf("CNY", "USD"), displayCurrency = "USD",
         )
         val card = dao.cards("p").first().single()
-        assertEquals(setOf("CNY", "USD"), card.supportedCurrencies)
+        assertEquals(setOf("CNY", "USD"), card.toDisplayCard().supportedCurrencies)
         assertEquals("USD", card.displayCurrency)
         repository.save(
             card.toDisplayCard(), "Currency card", "", "招商银行", "信用卡", null, "Crop", 1.586f, 20,

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,7 +62,7 @@ class WalletCarouselMotionTest {
         val side = compose.onNodeWithTag("motion-1").fetchSemanticsNode().boundsInRoot
         assertTrue("side card is tucked behind the centered card", side.left < centered.right)
         assertTrue("side card peeks in at the screen edge", side.right >= root.right - 1f)
-        compose.onNodeWithTag("motion-2").assertDoesNotExist()
+        compose.onNodeWithTag("motion-2").assertIsNotDisplayed()
     }
 
     @Test fun slowShortDragReturnsToCenteredCard() {

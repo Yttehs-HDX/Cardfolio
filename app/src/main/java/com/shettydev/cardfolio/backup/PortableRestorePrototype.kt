@@ -19,6 +19,7 @@ import com.shettydev.cardfolio.AppStorage
 import com.shettydev.cardfolio.CARD_CATEGORIES
 import com.shettydev.cardfolio.R
 import com.shettydev.cardfolio.CURRENT_PROFILE
+import com.shettydev.cardfolio.wealthfolio.RemoteSessionStore
 import com.shettydev.cardfolio.CardKind
 import com.shettydev.cardfolio.DataSafetyCoordinator
 import com.shettydev.cardfolio.FaceThumbnails
@@ -215,6 +216,7 @@ internal object PortableRestorePrototype {
                     if (applyPreferences(settings, previousPreferences)) RestoreJournal.clear(context)
                     throw failure
                 }
+                RemoteSessionStore.shared.invalidateAll()
                 val settled = settleCommittedRestore(context, database, settings, pending)
                 if (settled) RestoreJournal.clear(context)
                 val warning = if (settled) null else AppLocale.text(context, R.string.backup_restore_warning_cleanup)

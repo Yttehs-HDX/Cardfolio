@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3月</string>
     <string name="history_range_year">1年</string>
     <string name="history_balance">历史余额</string>
-    <string name="history_hidden_detail">关闭「隐藏余额」后可查看历史曲线。</string>
+
     <string name="history_idle_detail">轻点读取 Wealthfolio 历史估值。</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">点击翻回</string>
@@ -24,6 +24,7 @@
     <string name="history_single_point">该区间仅 1 个完整估值日</string>
     <string name="history_change_since_start">较区间起点 %1$s</string>
     <string name="history_chart_description">历史余额曲线，最新 %1$s，%2$s 至 %3$s</string>
+    <string name="history_chart_description_hidden">历史余额曲线，金额已隐藏，%1$s 至 %2$s</string>
     <string name="history_manual_unsupported_title">Manual 账户暂不支持</string>
     <string name="history_no_connection_title">尚未连接 Wealthfolio</string>
     <string name="history_unbound_title">未绑定远程账户</string>

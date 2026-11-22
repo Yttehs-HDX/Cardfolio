@@ -28,8 +28,12 @@ for package in com.shettydev.cardfolio.safetycheck com.shettydev.cardfolio.safet
   fi
 done
 for apk in "$app" "$test"; do
-  if ! timeout 45s "${adb_cmd[@]}" install -R -t "$apk"; then
-    echo 'Installation did not complete; inspect device package state before any further action.' >&2
+  if ! timeout 120s "${adb_cmd[@]}" install --no-streaming -R -t "$apk"; then
+    if "${adb_cmd[@]}" shell dumpsys window 2>/dev/null | grep -q 'com.oplus.appdetail'; then
+      echo 'OEM install confirmation is showing on the device; approve it, then rerun.' >&2
+    else
+      echo 'Installation did not complete; inspect device package state before any further action.' >&2
+    fi
     exit 1
   fi
 done

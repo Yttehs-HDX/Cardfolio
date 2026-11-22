@@ -38,6 +38,11 @@
     <string name="remote_truncated_count"> (total %1$d)</string>
     <string name="remote_choose_profile">Choose remote profile</string>
     <string name="remote_reauth">Re-authenticate</string>
+    <string name="remote_edit_connection">Edit connection</string>
+    <string name="remote_edit_connection_help">The new address is tested before saving. Leave a credential blank to keep the current one; card bindings stay unchanged.</string>
+    <string name="remote_edit_token_keep">New read-only token (leave blank to keep the current one)</string>
+    <string name="remote_edit_password_keep">New server password (leave blank to keep the current one)</string>
+    <string name="remote_edit_proof_keep">New profile password or recovery code (leave blank to keep the current one)</string>
     <string name="remote_no_cached_accounts">No cached accounts</string>
     <string name="remote_cache_badge">Cache</string>
     <string name="remote_account_read">Account read: %1$s</string>

@@ -8,6 +8,7 @@
     <string name="profile_name_placeholder">For example: My wallet</string>
     <string name="profile_create">Create profile</string>
     <string name="profile_connect_wealthfolio">Connect Wealthfolio</string>
+    <string name="profile_restore_backup">Restore from backup</string>
     <string name="profile_dialog_title">Profiles</string>
     <string name="profile_backup_restore">Backup and restore</string>
     <string name="profile_current_subtitle">%1$s · Current profile</string>

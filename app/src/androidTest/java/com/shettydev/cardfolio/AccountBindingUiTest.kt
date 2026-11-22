@@ -111,8 +111,8 @@ class AccountBindingUiTest {
             compose.waitUntil(30000) { compose.onAllNodesWithText("$id-first · TWD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("$id-first · TWD").performClick()
             compose.onNodeWithText("$id-second · TWD").performClick()
-            compose.onNodeWithText("余额显示币种：跟随主要币种").performClick()
-            compose.onNodeWithText("TWD").performClick()
+            compose.onNodeWithText("余额显示币种", substring = true).performClick()
+            compose.onNodeWithText("TWD ✓").performScrollTo().performClick()
             compose.waitUntil(30000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
             compose.waitUntil(30000) {

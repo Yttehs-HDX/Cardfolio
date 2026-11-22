@@ -94,7 +94,7 @@ class ProfileSwitchUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithText("AccountA$tag").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithText("AccountB$tag").assertCountEquals(0)
             compose.onNodeWithContentDescription("返回").performClick()
-            compose.onNodeWithContentDescription("返回卡包").performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
             switch(nameB)
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(cardB, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription(cardA, substring = true).assertCountEquals(0)

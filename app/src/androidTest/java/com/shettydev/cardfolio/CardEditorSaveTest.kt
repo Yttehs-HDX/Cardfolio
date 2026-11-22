@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -59,16 +61,8 @@ class CardEditorSaveTest {
         val saves = mutableListOf<CardOverlaySettings>()
         compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, _, done -> saves += overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
-        compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
-            down(center)
-            moveBy(Offset(4000f, -4000f))
-            up()
-        }
-        compose.onNodeWithTag("editor-card-info-amount", useUnmergedTree = true).performTouchInput {
-            down(center)
-            moveBy(Offset(-4000f, 0f))
-            up()
-        }
+        compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput { swipeRight() }
+        compose.onNodeWithTag("editor-card-info-amount", useUnmergedTree = true).performTouchInput { swipeLeft() }
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {
             val saved = saves.last()

@@ -348,7 +348,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                                 BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
                                                 BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance(stringResource(R.string.wallet_account_fallback), null, false)
                                                 is BalanceUiState.Available -> state.balance
-                                            }, decorativeFace = true, onBalanceClick = { vm.setHideBalances(!hideBalances) })
+                                            }, decorativeFace = true)
                                         }
                                         when (profile?.layout ?: "Stack") {
                                             "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
@@ -509,7 +509,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(R.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(R.string.action_ok)) } }) }
 }
 
-@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, onBalanceClick: (() -> Unit)? = null, history: CardHistoryUiState = CardHistoryUiState.Idle, historyHidden: Boolean = false, preferredCurrency: String? = null, onHistoryRange: (HistoryRange) -> Unit = {}, onHistoryRetry: () -> Unit = {}) {
+@Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, history: CardHistoryUiState = CardHistoryUiState.Idle, historyHidden: Boolean = false, preferredCurrency: String? = null, onHistoryRange: (HistoryRange) -> Unit = {}, onHistoryRetry: () -> Unit = {}) {
     var internalFlipped by remember(card.entry.id) { mutableStateOf(false) }
     val isFlipped = flipped ?: internalFlipped
     val angle by animateFloatAsState(if (isFlipped) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "flip")
@@ -529,7 +529,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                             textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
                             shadow = card.face.imagePath.isNotBlank(),
                             modifier = Modifier.matchParentSize(),
-                            onAmountClick = onBalanceClick,
                         )
                     }
                 }
@@ -546,6 +545,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                         onRangeChange = onHistoryRange,
                         onRetry = onHistoryRetry,
                         modifier = Modifier.fillMaxSize(),
+                        faceImagePath = card.face.imagePath,
                     )
                 }
             }

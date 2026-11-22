@@ -54,7 +54,7 @@ class WalletSettingsNavigationTest {
             compose.onNodeWithText("切换卡包").assertDoesNotExist()
             compose.onNodeWithText("重命名卡包").assertDoesNotExist()
             listOf("账户管理", "卡片素材库", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
-            compose.onNodeWithContentDescription("返回卡包").performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()
         } finally { store.clear(); db.close() }
     }

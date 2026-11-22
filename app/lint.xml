@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- values/ is the English base; values-en would duplicate every string. -->
+    <issue id="MissingTranslation">
+        <ignore regexp="is not translated in &quot;en&quot;" />
+    </issue>
+</lint>

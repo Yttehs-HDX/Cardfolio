@@ -1,8 +1,11 @@
 package com.shettydev.cardfolio
 
+import android.app.Application
 import android.os.Bundle
 import android.os.Build
+import androidx.datastore.preferences.core.edit
 import androidx.test.runner.AndroidJUnitRunner
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -25,6 +28,16 @@ class SandboxTestRunner : AndroidJUnitRunner() {
             } catch (_: NoSuchFileException) { null }
             attributes != null && (!attributes.isDirectory || path.listFiles()?.isNotEmpty() != false)
         }) { "Instrumented tests require a fresh sandbox with no existing data" }
+        val app = targetContext.applicationContext as Application
+        val db = AppStorage.openDatabase(app)
+        try {
+            runBlocking {
+                db.walletDao().insertProfile(Profile("default", "Test").toEntity())
+                app.settings.edit { it[CURRENT_PROFILE] = "default" }
+            }
+        } finally {
+            db.close()
+        }
         TestLocale.forceChinese(targetContext)
         super.onCreate(arguments)
     }

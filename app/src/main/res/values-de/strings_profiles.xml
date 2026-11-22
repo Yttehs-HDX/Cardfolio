@@ -8,6 +8,7 @@
     <string name="profile_name_placeholder">Zum Beispiel: Mein Wallet</string>
     <string name="profile_create">Profil erstellen</string>
     <string name="profile_connect_wealthfolio">Wealthfolio verbinden</string>
+    <string name="profile_restore_backup">Aus Sicherung wiederherstellen</string>
     <string name="profile_dialog_title">Profile</string>
     <string name="profile_backup_restore">Sicherung und Wiederherstellung</string>
     <string name="profile_current_subtitle">%1$s · Aktuelles Profil</string>

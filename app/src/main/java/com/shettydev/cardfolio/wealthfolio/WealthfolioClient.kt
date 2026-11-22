@@ -8,6 +8,9 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -180,53 +183,62 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
         val scope = unlockScope(password, profileId, profilePassword)
         val accounts = arrayResponse("api/v1/accounts", scope)
         val valuations = arrayResponse("api/v1/valuations/latest", scope)
-        parse {
-            val accountIds = accounts.map { it.asJsonObject.required("id") }
-            val valuationIds = valuations.map { it.asJsonObject.required("accountId") }
-            require(accountIds.distinct().size == accountIds.size && valuationIds.distinct().size == valuationIds.size)
-            val values = valuations.associate { it.asJsonObject.required("accountId") to it.asJsonObject }
-            accounts.map { element ->
-                val a = element.asJsonObject
-                val id = a.required("id"); val currency = a.required("currency"); val type = a.required("accountType")
-                val v = values[id]
-                val status = v?.get("valueStatus")?.takeUnless { it.isJsonNull }?.asString
-                val usable = v != null && v.required("accountCurrency") == currency && status in setOf("complete", "COMPLETE")
-                val field = when (type) { "CASH" -> "cashBalance"; "SECURITIES", "CRYPTOCURRENCY" -> "investmentMarketValue"; else -> null }
-                val amount = if (usable && field != null) BigDecimal(v!!.required(field)) else null
-                val label = when (type) { "CASH" -> "现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产市值（不含现金）"; "CREDIT_CARD" -> "当前欠款"; else -> null }
-                RemoteAccount(id, a.required("name"), currency, type, amount,
-                    label, if (usable && amount != null) v!!.required("calculatedAt") else null, status)
-            }
+        parseAccounts(accounts, valuations)
+    }
+    private fun parseAccounts(accounts: JsonArray, valuations: JsonArray): List<RemoteAccount> = parse {
+        val accountIds = accounts.map { it.asJsonObject.required("id") }
+        val valuationIds = valuations.map { it.asJsonObject.required("accountId") }
+        require(accountIds.distinct().size == accountIds.size && valuationIds.distinct().size == valuationIds.size)
+        val values = valuations.associate { it.asJsonObject.required("accountId") to it.asJsonObject }
+        accounts.map { element ->
+            val a = element.asJsonObject
+            val id = a.required("id"); val currency = a.required("currency"); val type = a.required("accountType")
+            val v = values[id]
+            val status = v?.get("valueStatus")?.takeUnless { it.isJsonNull }?.asString
+            val usable = v != null && v.required("accountCurrency") == currency && status in setOf("complete", "COMPLETE")
+            val field = when (type) { "CASH" -> "cashBalance"; "SECURITIES", "CRYPTOCURRENCY" -> "investmentMarketValue"; else -> null }
+            val amount = if (usable && field != null) BigDecimal(v!!.required(field)) else null
+            val label = when (type) { "CASH" -> "现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产市值（不含现金）"; "CREDIT_CARD" -> "当前欠款"; else -> null }
+            RemoteAccount(id, a.required("name"), currency, type, amount,
+                label, if (usable && amount != null) v!!.required("calculatedAt") else null, status)
         }
     }
-    /**
-     * Reads `GET /api/v1/valuations/history` once per account. `startDate` and `endDate` are
-     * inclusive; each row is that account's stored daily valuation in its own currency.
-     * [accountCurrencies] supplies the cached currency for an account with no rows.
-     */
-    suspend fun history(
-        password: String,
-        profileId: String,
-        profilePassword: String?,
-        accountCurrencies: Map<String, String>,
-        startDate: LocalDate,
-        endDate: LocalDate,
-    ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
-        require(!endDate.isBefore(startDate)) { "Invalid valuation date range" }
-        require(accountCurrencies.isNotEmpty() && accountCurrencies.keys.all { it.isNotBlank() }) { "Missing account ids" }
-        val ids = accountCurrencies.keys.sorted()
-        val scope = unlockScope(password, profileId, profilePassword)
-        ids.map { accountId ->
-            val rows = arrayResponse(
-                "api/v1/valuations/history",
-                scope,
-                listOf(
-                    "accountId" to accountId,
-                    "startDate" to startDate.toString(),
-                    "endDate" to endDate.toString(),
-                ),
-            )
-            parse { RemoteHistoryParser.parse(accountId, accountCurrencies.getValue(accountId), rows) }
+    /** Authenticates once and unlocks [profileId]; reuse the session for many reads. */
+    suspend fun openSession(password: String, profileId: String, profilePassword: String?): WealthfolioSession = withContext(Dispatchers.IO) {
+        ScopeSession(unlockScope(password, profileId, profilePassword))
+    }
+
+    private inner class ScopeSession(private val scope: String) : WealthfolioSession {
+        override suspend fun accounts(): List<RemoteAccount> = withContext(Dispatchers.IO) {
+            val accounts = arrayResponse("api/v1/accounts", scope)
+            val valuations = arrayResponse("api/v1/valuations/latest", scope)
+            parseAccounts(accounts, valuations)
+        }
+
+        override suspend fun history(
+            accountCurrencies: Map<String, String>,
+            startDate: LocalDate,
+            endDate: LocalDate,
+        ): List<RemoteAccountHistory> = withContext(Dispatchers.IO) {
+            require(!endDate.isBefore(startDate)) { "Invalid valuation date range" }
+            require(accountCurrencies.isNotEmpty() && accountCurrencies.keys.all { it.isNotBlank() }) { "Missing account ids" }
+            val ids = accountCurrencies.keys.sorted()
+            coroutineScope {
+                ids.map { accountId ->
+                    async {
+                        val rows = arrayResponse(
+                            "api/v1/valuations/history",
+                            scope,
+                            listOf(
+                                "accountId" to accountId,
+                                "startDate" to startDate.toString(),
+                                "endDate" to endDate.toString(),
+                            ),
+                        )
+                        parse { RemoteHistoryParser.parse(accountId, accountCurrencies.getValue(accountId), rows) }
+                    }
+                }.awaitAll()
+            }
         }
     }
 

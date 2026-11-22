@@ -38,6 +38,11 @@
     <string name="remote_truncated_count">（总数 %1$d）</string>
     <string name="remote_choose_profile">选择远程 Profile</string>
     <string name="remote_reauth">重新认证</string>
+    <string name="remote_edit_connection">编辑连接</string>
+    <string name="remote_edit_connection_help">保存前会验证新地址。凭据留空则保留当前值；卡片绑定不受影响。</string>
+    <string name="remote_edit_token_keep">新的只读令牌（留空则保留当前值）</string>
+    <string name="remote_edit_password_keep">新的服务器密码（留空则保留当前值）</string>
+    <string name="remote_edit_proof_keep">新的 Profile 密码或恢复码（留空则保留当前值）</string>
     <string name="remote_no_cached_accounts">没有缓存账户</string>
     <string name="remote_cache_badge">缓存</string>
     <string name="remote_account_read">账户读取：%1$s</string>

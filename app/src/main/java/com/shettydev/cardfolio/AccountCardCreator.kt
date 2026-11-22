@@ -74,7 +74,7 @@ class AccountCardCreator(private val context: Context, private val db: WalletDat
             var updated = 0
             db.financeDao().bindingsForAccount(profileId, accountId).forEach { entryId ->
                 val entry = db.walletDao().entryById(entryId) ?: return@forEach
-                if (entry.category != "Account") return@forEach
+                if (entry.cardKind != CardKind.ACCOUNT.name) return@forEach
                 val face = db.walletDao().faceForEntry(entryId) ?: return@forEach
                 val oldImage = File(face.imagePath)
                 if (!oldImage.isFile) return@forEach

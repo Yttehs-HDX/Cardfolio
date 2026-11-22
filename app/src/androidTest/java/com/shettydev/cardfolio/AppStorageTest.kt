@@ -49,8 +49,9 @@ class AppStorageTest {
             assertEquals(true, row.face.showAccountName)
             assertEquals(true, row.face.showAmount)
             assertEquals(0f, row.face.accountNameX, 0f)
-            assertEquals(1f, row.face.accountNameY, 0f)
-            assertEquals(1f, row.face.amountX, 0f)
+            // The legacy overlay migration moves these labels to their compatibility positions.
+            assertEquals(0f, row.face.accountNameY, 0f)
+            assertEquals(0f, row.face.amountX, 0f)
             assertEquals(1f, row.face.amountY, 0f)
             first.walletDao().setLayout("default", "Grid")
             first.walletDao().setShowBalance("default", "card", true)

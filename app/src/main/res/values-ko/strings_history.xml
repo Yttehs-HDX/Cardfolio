@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3개월</string>
     <string name="history_range_year">1년</string>
     <string name="history_balance">잔액 기록</string>
-    <string name="history_hidden_detail">잔액 숨기기를 끄면 기록 차트를 볼 수 있습니다.</string>
+
     <string name="history_idle_detail">탭하여 Wealthfolio 평가 기록을 읽습니다.</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">탭하여 되돌리기</string>
@@ -24,6 +24,7 @@
     <string name="history_single_point">완전한 평가 날짜가 하루뿐입니다</string>
     <string name="history_change_since_start">기간 시작 대비 변화: %1$s</string>
     <string name="history_chart_description">잔액 기록 곡선, 최신 %1$s, %2$s ~ %3$s</string>
+    <string name="history_chart_description_hidden">잔액 기록 곡선, 금액 숨김, %1$s ~ %2$s</string>
     <string name="history_manual_unsupported_title">수동 계정은 지원되지 않습니다</string>
     <string name="history_no_connection_title">Wealthfolio에 연결되지 않음</string>
     <string name="history_unbound_title">연결된 원격 계정 없음</string>

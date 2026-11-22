@@ -57,7 +57,7 @@ for item in "$app:com.shettydev.cardfolio.safetycheck" "$test:com.shettydev.card
   [[ $(cert "$work/installed.apk") == "$(cert "$apk")" ]] || { echo "Signature mismatch for $package; stopped." >&2; exit 1; }
 done
 for apk in "$app" "$test"; do
-  if ! timeout 90s "${adb_cmd[@]}" install -r -t "$apk"; then
+  if ! timeout 120s "${adb_cmd[@]}" install --no-streaming -r -t "$apk"; then
     echo 'Update did not complete; inspect device package state before any further action.' >&2
     exit 1
   fi

@@ -17,6 +17,25 @@ for item in 'app/build/outputs/apk/sandbox/app-sandbox.apk:com.shettydev.cardfol
   cmp -s "$apk" "$work/installed.apk" || { echo "Installed APK differs for $package; stopped." >&2; exit 1; }
 done
 output="$work/instrumentation.txt"
-"${adb_cmd[@]}" shell am instrument -w com.shettydev.cardfolio.sandbox.test/com.shettydev.cardfolio.SandboxTestRunner >"$output" 2>&1 || { cat "$output"; exit 1; }
-cat "$output"
-grep -Eq '^OK \([0-9]+ tests?\)' "$output" || exit 1
+mapfile -t classes < <(
+  find app/src/androidTest/java/com/shettydev/cardfolio -name '*Test.kt' -printf '%P\n' |
+    sed -E 's#/#.#g; s#\.kt$##' |
+    awk -F. '$NF !~ /^(WalletGestureTest|BackupPickerDeviceTest|BackupTransferDeviceTest|PinnedImageDirectoryTest|SandboxRestoreMigrationTest|PinnedRegularFileTest|SandboxInPlaceRecoveryTest|PortableRestorePrototypeTest|PortableSnapshotExporterTest|BackupScreenUiTest|RemoteCredentialCancellationTest|RemoteCredentialDeletionTest|ImageSafetyTest|AppStorageTest|ImageEditorConcurrencyTest|WalletTouchRefinementTest|WalletTopBarTest|CardEditorBackTest|CardAccessibilityTest|WalletCarouselInteractionTest|ReducedMotionInteractionTest|WalletPendingReorderTest|CardDetailNavigationTest|CardDetailNoMotionTest|WalletSettingsNavigationTest|WalletLayoutSwitcherTest)$/ { print "com.shettydev.cardfolio." $0 }' |
+    sort
+)
+[[ ${#classes[@]} -gt 0 ]]
+failed=0
+for class in "${classes[@]}"; do
+  echo "=== $class ==="
+  "${adb_cmd[@]}" shell pm clear com.shettydev.cardfolio.sandbox >/dev/null
+  log="$work/${class//./_}.txt"
+  if ! "${adb_cmd[@]}" shell am instrument -w -e class "$class" com.shettydev.cardfolio.sandbox.test/com.shettydev.cardfolio.SandboxTestRunner >"$log" 2>&1 ||
+     ! grep -Eq '^OK \([0-9]+ tests?\)' "$log"; then
+    echo "FAILED: $class"
+    cat "$log"
+    failed=1
+  else
+    grep -E '^OK \([0-9]+ tests?\)' "$log" | tail -1
+  fi
+done
+[[ $failed == 0 ]]

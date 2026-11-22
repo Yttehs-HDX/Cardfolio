@@ -115,7 +115,9 @@ class ImageSafetyTest {
             fixture.seed()
             gate.armed.set(true)
             val job = CoroutineScope(dispatcher).launch {
-                fixture.repo.save(fixture.existing, "Committed", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20)
+                runCatching {
+                    fixture.repo.save(fixture.existing, "Committed", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20)
+                }
             }
             assertTrue("Room did not reach the commit gate", gate.committed.await(20, TimeUnit.SECONDS))
             job.cancel()

@@ -6,7 +6,7 @@
     <string name="history_range_quarter">3M</string>
     <string name="history_range_year">1J</string>
     <string name="history_balance">Saldoverlauf</string>
-    <string name="history_hidden_detail">Deaktivieren Sie „Salden ausblenden“, um den Verlaufsgraphen zu sehen.</string>
+
     <string name="history_idle_detail">Tippen, um den Bewertungsverlauf von Wealthfolio zu laden.</string>
     <string name="history_read_at">Wealthfolio · %1$s</string>
     <string name="history_flip_back">Tippen zum Zurückdrehen</string>
@@ -24,6 +24,7 @@
     <string name="history_single_point">Nur ein vollständiger Bewertungstag</string>
     <string name="history_change_since_start">Veränderung seit Periodenbeginn: %1$s</string>
     <string name="history_chart_description">Saldoverlaufskurve, letzte %1$s, %2$s bis %3$s</string>
+    <string name="history_chart_description_hidden">Saldoverlaufskurve, Beträge ausgeblendet, %1$s bis %2$s</string>
     <string name="history_manual_unsupported_title">Manuelle Konten werden nicht unterstützt</string>
     <string name="history_no_connection_title">Wealthfolio nicht verbunden</string>
     <string name="history_unbound_title">Kein Remote-Konto verknüpft</string>

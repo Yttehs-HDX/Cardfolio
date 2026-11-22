@@ -8,6 +8,7 @@
     <string name="profile_name_placeholder">例：マイウォレット</string>
     <string name="profile_create">プロファイルを作成</string>
     <string name="profile_connect_wealthfolio">Wealthfolio に接続</string>
+    <string name="profile_restore_backup">バックアップから復元</string>
     <string name="profile_dialog_title">プロファイル</string>
     <string name="profile_backup_restore">バックアップと復元</string>
     <string name="profile_current_subtitle">%1$s · 現在のプロファイル</string>

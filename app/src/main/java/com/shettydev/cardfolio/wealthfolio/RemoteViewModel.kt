@@ -23,6 +23,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val _refreshedProfile = MutableStateFlow<String?>(null); val refreshedProfile = _refreshedProfile.asStateFlow()
     private val _createdProfile = MutableStateFlow<String?>(null); val createdProfile = _createdProfile.asStateFlow()
     private val _addedConnection = MutableStateFlow<String?>(null); val addedConnection = _addedConnection.asStateFlow()
+    private val _updatedConnection = MutableStateFlow<String?>(null); val updatedConnection = _updatedConnection.asStateFlow()
     private val _restProfiles = MutableStateFlow<List<RemoteProfile>>(emptyList()); val restProfiles = _restProfiles.asStateFlow()
     private val _restProfilesLoaded = MutableStateFlow(false); val restProfilesLoaded = _restProfilesLoaded.asStateFlow()
     fun connection(profileId: String) = db.remoteDao().observeConnection(profileId)
@@ -63,8 +64,13 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob?.cancel()
         action { val id = repo.addRestProfile(profileId, url, profile, password, proof, skipTls); _refreshedProfile.value = null; _addedConnection.value = id }
     }
+    fun updateConnection(profileId: String, connectionId: String, url: String, skipTls: Boolean, credential: String?, proof: String?) {
+        refreshJob?.cancel()
+        action { repo.updateConnection(profileId, connectionId, url, skipTls, credential, proof); _refreshedProfile.value = profileId; _updatedConnection.value = connectionId }
+    }
     fun consumeCreatedProfile() { _createdProfile.value = null }
     fun consumeAddedConnection() { _addedConnection.value = null }
+    fun consumeUpdatedConnection() { _updatedConnection.value = null }
     fun clearError() { _error.value = null }
     private fun errorText(error: Throwable): String = when (error) {
         is RemoteInputException -> AppLocale.text(getApplication(), error.messageRes)

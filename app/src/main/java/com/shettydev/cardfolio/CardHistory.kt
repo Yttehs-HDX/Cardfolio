@@ -166,21 +166,21 @@ private fun singleSeries(currency: String, history: RemoteAccountHistory): Histo
 }
 
 private fun mergedSeries(currency: String, histories: List<RemoteAccountHistory>): HistorySeries {
-    val allDates = histories.flatMap { history -> history.points.map { it.date } }.toSet()
     val completeByAccount = histories.map { history ->
         history.points.filter { it.status == RemoteValueStatus.COMPLETE }.associateBy { it.date }
     }
-    var common = completeByAccount.first().keys
-    completeByAccount.drop(1).forEach { common = common intersect it.keys }
-    val points = common.sorted().map { date ->
-        val total = completeByAccount.fold(BigDecimal.ZERO) { sum, values -> sum + values.getValue(date).totalValue }
+    val dates = completeByAccount.flatMap { it.keys }.toSortedSet()
+    val points = dates.map { date ->
+        val total = completeByAccount.fold(BigDecimal.ZERO) { sum, values ->
+            values[date]?.totalValue?.let { sum + it } ?: sum
+        }
         HistoryPoint(date, total)
     }
     return HistorySeries(
         currency = currency,
         accountCount = histories.size,
         points = points,
-        skippedDates = allDates.size - common.size,
+        skippedDates = dates.count { date -> completeByAccount.any { it[date] == null } },
         aggregated = true,
         calculatedAt = histories.flatMap { it.points }.mapNotNull { it.calculatedAt }.maxOrNull(),
     )

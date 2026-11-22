@@ -48,6 +48,7 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
     var profilesOpen by remember { mutableStateOf(false) }
     var remoteSetup by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
+    var backupRestoreOnly by rememberSaveable { mutableStateOf(false) }
     val current = selection.current
     val overlayOpen = backupOpen || remoteSetup
     val layerEnter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 }
@@ -57,7 +58,7 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
             if (!selection.ready) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (selection.profiles.isEmpty()) {
-                FirstWalletScreen(controller, busy, openRemote = { remoteSetup = true })
+                FirstWalletScreen(controller, busy, openRemote = { remoteSetup = true }, openBackup = { backupRestoreOnly = true; backupOpen = true })
             } else if (current == null || busy) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else key(current.id) {
@@ -65,21 +66,21 @@ fun CardfolioRoot(controller: ProfileController = viewModel()) {
                     val app = LocalContext.current.applicationContext as Application
                     val wallet: WalletViewModel = viewModel(key = "wallet:${current.id}", factory = ProfileViewModelFactory(app, current.id, current.sourceType == "WEALTHFOLIO"))
                     WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
-                    if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
+                    if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
                 } else {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.name, style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.profile_unsupported_connection, profileSourceLabel(current.sourceType)))
                         Button(onClick = { profilesOpen = true }) { Text(stringResource(R.string.profile_switch)) }
                     }
-                    if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupOpen = true }) { profilesOpen = false }
+                    if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
                 }
             }
         }
         AnimatedVisibility(visible = backupOpen, enter = layerEnter, exit = layerExit) {
             val backup: BackupViewModel = viewModel()
             val backupState by backup.state.collectAsStateWithLifecycle()
-            BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, handleBack = backupOpen) { backup.closeScreen(); backupOpen = false }
+            BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, restoreOnly = backupRestoreOnly, handleBack = backupOpen) { backup.closeScreen(); backupOpen = false }
         }
         AnimatedVisibility(visible = remoteSetup, enter = layerEnter, exit = layerExit) {
             com.shettydev.cardfolio.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) }, active = remoteSetup)
@@ -95,7 +96,7 @@ private fun profileSourceLabel(source: String): String = when (source) {
 }
 
 @Composable
-private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, openRemote: () -> Unit) {
+private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, openRemote: () -> Unit, openBackup: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -148,6 +149,7 @@ private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, open
             ) { Text(stringResource(R.string.profile_create)) }
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = openRemote, enabled = !busy) { Text(stringResource(R.string.profile_connect_wealthfolio)) }
+            TextButton(onClick = openBackup, enabled = !busy) { Text(stringResource(R.string.profile_restore_backup)) }
         }
     }
 }

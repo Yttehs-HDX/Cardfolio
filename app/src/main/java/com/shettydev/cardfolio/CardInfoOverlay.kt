@@ -1,6 +1,5 @@
 package com.shettydev.cardfolio
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -57,7 +55,6 @@ internal fun CardInfoOverlay(
     modifier: Modifier = Modifier,
     editable: Boolean = false,
     onSettingsChange: ((CardOverlaySettings) -> Unit)? = null,
-    onAmountClick: (() -> Unit)? = null,
     testTagPrefix: String = "card-info",
 ) {
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
@@ -116,7 +113,6 @@ internal fun CardInfoOverlay(
                 insetPx = insetPx,
                 editable = editable,
                 onMove = { x, y -> change?.invoke(settings.copy(amountX = x, amountY = y)) },
-                onClick = onAmountClick,
                 testTag = "$testTagPrefix-amount"
             ) {
                 Text(
@@ -141,7 +137,6 @@ private fun PositionedCardLabel(
     insetPx: Float,
     editable: Boolean,
     onMove: (Float, Float) -> Unit,
-    onClick: (() -> Unit)? = null,
     testTag: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -162,7 +157,6 @@ private fun PositionedCardLabel(
             )
         }
     } else Modifier
-    val toggleLabel = stringResource(R.string.topbar_toggle_balance)
     Box(
         Modifier
             .onSizeChanged { size = it }
@@ -173,12 +167,6 @@ private fun PositionedCardLabel(
                 )
             }
             .then(drag)
-            .then(
-                if (onClick != null) Modifier.clickable(
-                    onClickLabel = toggleLabel,
-                    onClick = onClick,
-                ) else Modifier
-            )
             .testTag(testTag)
     ) {
         Column(content = content)

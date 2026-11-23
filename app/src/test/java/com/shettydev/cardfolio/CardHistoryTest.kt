@@ -299,6 +299,62 @@ class CardHistoryTest {
 
     // ---- converted total ----
 
+    /**
+     * The invariant both producers must satisfy: a series exists only when it carries data. If a
+     * producer emitted an empty series, the every-series-covers-this-date rule would intersect it
+     * against its currency's other accounts and erase them, and the converted total would vanish
+     * with the second currency. Asserted here once so neither producer can reintroduce it.
+     */
+    private fun assertNoSeriesIsEmpty(series: List<HistorySeries>) {
+        series.forEach { assertTrue("${it.id} carries no point", it.points.isNotEmpty()) }
+    }
+
+    @Test fun producersNeverEmitASeriesWithoutPoints() {
+        val remote = aggregateCardHistory(
+            listOf(
+                history("hkCash", "HKD", point("2026-01-01", "392.11")),
+                // An account holding nothing returns no valuations at all: 眾安's HKD securities.
+                history("hkEmpty", "HKD"),
+                // Every point partial is the same thing one level down.
+                history("usdPartial", "USD", point("2026-01-01", "100", RemoteValueStatus.PARTIAL)),
+            ),
+            HistoryRequest.create("card", "connection", listOf("hkCash", "hkEmpty", "usdPartial"), emptyList(), HistoryRange.YEAR, today),
+            1L,
+        )
+        assertNoSeriesIsEmpty(remote.series)
+        assertEquals(listOf("remote:HKD"), remote.series.map { it.id })
+
+        val localEmpty = localHistorySeries(
+            listOf(account("a")),
+            emptyMap(),
+            emptyMap(),
+            HistoryRequest.create("card", null, emptyList(), listOf("a"), HistoryRange.YEAR, today),
+        )
+        assertNoSeriesIsEmpty(localEmpty)
+    }
+
+    @Test fun anAccountWithNoHistoryLeavesItsCurrencyAndTheAllChipIntact() {
+        // The user-visible consequence of the invariant, on the exact shape the ZA Card has: three
+        // HKD cash accounts plus one HKD account that holds nothing, and a USD account besides.
+        val result = aggregateCardHistory(
+            listOf(
+                history("hkd1", "HKD", point("2026-01-01", "392.11")),
+                history("hkd2", "HKD", point("2026-01-01", "866.46")),
+                history("hkd3", "HKD", point("2026-01-01", "1.00")),
+                history("hkdEmpty", "HKD"),
+                history("usd", "USD", point("2026-01-01", "100")),
+            ),
+            HistoryRequest.create("card", "connection", listOf("hkd1", "hkd2", "hkd3", "hkdEmpty", "usd"), emptyList(), HistoryRange.YEAR, today),
+            1L,
+        )
+        val hkd = result.series.single { it.currency == "HKD" }
+        // 1 EUR = 2 HKD = 1 USD, so the HKD accounts simply add up.
+        assertEquals(0, BigDecimal("1259.57").compareTo(hkd.points.single().total))
+        val total = requireNotNull(withTotalSeries(result, "HKD", rates("USD" to "1", "HKD" to "2")).total)
+        // 100 USD becomes 200 HKD on top of the native 1259.57 HKD.
+        assertEquals(0, BigDecimal("1459.57").compareTo(total.points.single().total))
+    }
+
     private fun multiCurrencyHistory() = aggregateCardHistory(
         listOf(
             history("a", "USD", point("2026-01-01", "100"), point("2026-01-02", "110")),

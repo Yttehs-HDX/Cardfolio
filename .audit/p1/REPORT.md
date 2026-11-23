@@ -78,8 +78,10 @@ FX 缓存存在（ECB，CNY 7.2905 / HKD 8.5772 / USD 1.0939 per EUR）时：
 
 ## 5. 冷启动 / 刷新瞬时误报：未复现
 
-- 冷启动 3 次，每次连拍 8 帧（`cold-1..8.webp`）：桌面 → 启动图 → `余额已隐藏` + 卡面「加载中…」
+- 冷启动 5 次。其中 1 次连拍 8 帧（`cold-1..8.webp`）：桌面 → 启动图 → `余额已隐藏` + 卡面「加载中…」
   → `¥7,799.47` 全部就绪。没有出现「部分账户不可用」，没有卡面余额消失再恢复。
+  另外 4 次只在启动完成后读最终态（`33-home-total.webp`、`42-wallet-total2.webp` 等），
+  每次都直接是完整数字，没有停留中间态。
 - 顶栏「刷新余额」2 次，每次连拍 6–8 帧（`refresh-1..6.webp`、`refresh2-1..8.webp`）：全程数字稳定，
   无瞬时误报。
 - 结论：`WealthfolioBalanceProvider` 在 connection 为 null 时的空表路径**在本设备未触发**；
@@ -105,7 +107,20 @@ DB 已核对：`balance_snapshots` 3 行、`transactions` 2 行，`deletedAt` �
 **结论：本地账户曲线仍然看不到** —— 卡背固定显示「Manual 账户暂不支持历史余额」，
 造多少快照都不画折线。这是 feat/hist 要修的点，不是造数不足。
 
-## 7. 其他改动记录
+## 7. 设备被外部构建覆盖（需要管理员知道）
+
+- 01:22:56，设备上的 `com.shettydev.cardfolio` 被另一份 APK 覆盖安装：
+  `Cardfolio-detail` worktree `feat/detail` @ `e91d369`（`9d9b69c1…`，24.9 MB），
+  不是本 worktree 的 `e8d1c3e6…`（21.4 MB）。01:26 我截到的「全部」chip 与
+  HKD/CNY/USD 三币种历史，**来自 feat/detail，不是基线**，已从本报告剔除。
+- 本报告所有截图均在 01:22:56 之前采集，对应 `e8d1c3e6…`：
+  `40`/`41`/`42` 于 01:20:19 / 01:21:08 / 01:22:00 落盘，仍是我的构建。
+- 01:28:28 我已用 `adb install -r` 装回自己的 APK，设备端 base.apk sha256 与
+  `e8d1c3e6…` 逐一比对一致；冷启动后总额 ¥8,769.47，数据库 schema 22、
+  `integrity ok`、`foreign_key_check` 空、3 快照 / 2 交易 / 28 remote bindings 完好。
+- 若还有 agent 在往 PJF110 装包，第二阶段的验收结论会被污染，请先封住这条路径。
+
+## 8. 其他改动记录
 
 - 布局 Stack → Grid（便于逐卡取证），未改任何卡片数据。
 - 为验证 FX 退化，临时改写 `files/datastore/settings.preferences_pb`（去两个 FX 键），

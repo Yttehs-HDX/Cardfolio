@@ -4,9 +4,10 @@
 No Gradle, no JDK, no network: plain text analysis of Kotlin sources.
 
 ```sh
-python3 tools/audit-money.py                 # scan this checkout, print report
-python3 tools/audit-money.py --out FILE      # also write the report to FILE
-python3 tools/audit-money.py --root DIR      # scan another worktree (e.g. a merge result)
+python3 tools/audit-money.py                     # scan this checkout, print report
+python3 tools/audit-money.py --out FILE          # also write the report to FILE
+python3 tools/audit-money.py --root DIR          # scan another worktree (e.g. a merge result)
+python3 tools/audit-money.py --print-fingerprint # fingerprints for allowlisting a hit
 ```
 
 Exit codes are fixed and are the machine-readable result:
@@ -31,13 +32,30 @@ source line.
 | R3 | the same amount converted twice: nested `convertMoney(...)` or a converted local converted again | HIGH |
 | R4 | a function calls `convertMoney` but never emits a conversion disclosure (`balance_converted`, `converted = true`, rate-missing labels) | MEDIUM |
 
+## Reviewed findings (allowlist)
+
+`tools/audit-money-allowlist.txt` holds hits a human has read and judged correct. They are still
+printed under `== reviewed`, but they do not gate the exit code. Entries are content-addressed:
+
+```
+R1 <TAB> path <TAB> sha256(normalized source line)[:16] <TAB> reason
+```
+
+Editing the line changes its fingerprint, so the finding returns to the gate automatically — a
+reviewed line cannot silently become the home of a new bug, and line-number drift never
+suppresses anything. The rules themselves are never relaxed.
+
+Current reviewed entry: `BalanceCalculator.kt` starting a balance at zero when no snapshot exists
+— a ledger definition, not an unknown treated as zero.
+
 R1 is deliberately conservative about *what* is defaulted: `x?.flags ?: 0` on a receiver is
 not an amount, and is dropped unless money vocabulary appears on the line. `Money.zero(...)`
 and `BigDecimal.ZERO` can only fill a nullable money value, so they are always reported.
 
 ## Baselines
 
-- `docs/audit/baseline-money.txt` — `polish/details` @ `1f180be`, the pre-change snapshot.
+- `docs/audit/baseline-money.txt` — `polish/details` @ `1f180be`, the pre-change snapshot:
+  2 gating findings (both MEDIUM, none HIGH) plus 1 reviewed entry.
 - `docs/audit/baseline-locale.txt` — same commit.
 
 Re-run after a merge and diff the reports:

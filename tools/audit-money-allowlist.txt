@@ -1,0 +1,12 @@
+# Reviewed findings — kept out of the exit-code gate.
+#
+# Format: rule <TAB> path <TAB> snippet-fingerprint <TAB> reason
+#
+# The fingerprint is sha256 of the whitespace-normalized source line, first 16 hex chars.
+# It is content-addressed on purpose: editing the line adopts it again and the finding
+# returns to the gate, so a shifted line number can never silently hide a new bug.
+# Get a fingerprint with: python3 tools/audit-money.py --print-fingerprint
+#
+# Only add an entry after a human has read the line and decided it is correct.
+
+R1	app/src/main/java/com/shettydev/cardfolio/finance/BalanceCalculator.kt	09a3f09dae6add06	Ledger definition, not a missing value: with no snapshot at or before t the balance starts at zero and accumulates the account's transactions. Zero is the correct initial state here, and every snapshot/transaction currency is validated per account before the sum.

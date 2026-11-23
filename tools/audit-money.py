@@ -277,6 +277,7 @@ class Finding:
     line: int  # 1-based
     message: str
     snippet: str
+    reason: str | None = None  # set when a reviewed allowlist entry suppresses this hit
 
 
 MONEY_WORDS = re.compile(
@@ -573,7 +574,80 @@ def rule_unlabeled_conversion(src: Source, scopes: list[Scope]) -> list[Finding]
 # ---------------------------------------------------------------------------
 
 
-def run(root: str) -> list[Finding]:
+# ---------------------------------------------------------------------------
+# reviewed allowlist
+# ---------------------------------------------------------------------------
+
+DEFAULT_ALLOWLIST = os.path.join("tools", "audit-money-allowlist.txt")
+
+
+@dataclass
+class AllowEntry:
+    rule: str
+    path: str
+    snippet_sha: str  # first 16 hex chars of sha256(normalized snippet)
+    reason: str
+
+    def matches(self, finding: Finding) -> bool:
+        return (
+            finding.rule == self.rule
+            and finding.path == self.path
+            and snippet_fingerprint(finding.snippet) == self.snippet_sha
+        )
+
+
+def normalize_snippet(snippet: str) -> str:
+    return " ".join(snippet.split())
+
+
+def snippet_fingerprint(snippet: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(normalize_snippet(snippet).encode("utf-8")).hexdigest()[:16]
+
+
+def load_allowlist(path: str) -> tuple[list[AllowEntry], list[str]]:
+    """Read `rule<TAB>path<TAB>snippet_sha<TAB>reason` lines. Returns (entries, problems)."""
+    entries: list[AllowEntry] = []
+    problems: list[str] = []
+    if not os.path.isfile(path):
+        return entries, problems
+    with open(path, "r", encoding="utf-8") as handle:
+        for number, raw in enumerate(handle, start=1):
+            line = raw.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                problems.append(f"{path}:{number}: expected 4 tab-separated fields, got {len(parts)}")
+                continue
+            rule, rel, sha, reason = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+            if rule not in ("R1", "R2", "R3", "R4"):
+                problems.append(f"{path}:{number}: unknown rule {rule!r}")
+                continue
+            if len(sha) != 16 or any(c not in "0123456789abcdef" for c in sha):
+                problems.append(f"{path}:{number}: snippet fingerprint must be 16 hex chars")
+                continue
+            if not reason:
+                problems.append(f"{path}:{number}: allowlist entry needs a reason")
+                continue
+            entries.append(AllowEntry(rule, rel, sha, reason))
+    return entries, problems
+
+
+def apply_allowlist(findings: list[Finding], entries: list[AllowEntry]) -> list[Finding]:
+    """Mark reviewed findings. Suppressed hits stay in the report, but never gate the exit code."""
+    if not entries:
+        return findings
+    for finding in findings:
+        for entry in entries:
+            if entry.matches(finding):
+                finding.reason = entry.reason
+                break
+    return findings
+
+
+def run(root: str, allowlist_path: str | None = None) -> list[Finding]:
     sources = load_sources(root)
     findings: list[Finding] = []
     for src in sources:
@@ -591,21 +665,31 @@ def run(root: str) -> list[Finding]:
         seen.add(key)
         unique.append(item)
     unique.sort(key=lambda f: (f.rule, SEVERITY_RANK[f.severity], f.path, f.line))
-    return unique
+    path = allowlist_path if allowlist_path is not None else os.path.join(root, DEFAULT_ALLOWLIST)
+    entries, problems = load_allowlist(path)
+    for problem in problems:
+        print(f"audit-money: allowlist: {problem}", file=sys.stderr)
+    return apply_allowlist(unique, entries)
 
 
 def render(root: str, findings: list[Finding]) -> str:
+    active = [item for item in findings if item.reason is None]
+    reviewed = [item for item in findings if item.reason is not None]
     counts = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}
-    for item in findings:
+    for item in active:
         counts[item.severity] += 1
     out = []
     out.append(f"# audit-money — {SRC_REL}")
     out.append(f"# root: {os.path.abspath(root)}")
-    out.append(f"# findings: {len(findings)} (HIGH {counts['HIGH']}, MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']})")
+    out.append(
+        f"# gating findings: {len(active)} "
+        f"(HIGH {counts['HIGH']}, MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']})"
+    )
+    out.append(f"# reviewed/allowlisted: {len(reviewed)} (below, do not gate)")
     out.append("# exit: 0 none / 1 findings below HIGH / 2 at least one HIGH / 3 usage error")
     out.append("")
     by_rule: dict[str, list[Finding]] = {}
-    for item in findings:
+    for item in active:
         by_rule.setdefault(item.rule, []).append(item)
     for rule in ("R1", "R2", "R3", "R4"):
         group = by_rule.get(rule, [])
@@ -617,6 +701,13 @@ def render(root: str, findings: list[Finding]) -> str:
             out.append(f"      {item.message}")
             out.append(f"      | {item.snippet}")
         out.append("")
+    out.append(f"== reviewed (allowlisted, {len(reviewed)} hit{'s' if len(reviewed) != 1 else ''})")
+    if not reviewed:
+        out.append("  none")
+    for item in reviewed:
+        out.append(f"  [{item.severity}] {item.path}:{item.line} — {item.reason}")
+        out.append(f"      | {item.snippet}")
+    out.append("")
     return "\n".join(out)
 
 
@@ -627,22 +718,36 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--root", default=".", help="repository root (default: current directory)")
     parser.add_argument("--out", default=None, help="also write the report to this file")
+    parser.add_argument(
+        "--allowlist",
+        default=None,
+        help=f"reviewed findings to keep out of the gate (default: <root>/{DEFAULT_ALLOWLIST})",
+    )
+    parser.add_argument(
+        "--print-fingerprint",
+        action="store_true",
+        help="print the snippet fingerprint of every finding, for adding an allowlist entry",
+    )
     args = parser.parse_args(argv)
 
     if not os.path.isdir(os.path.join(args.root, SRC_REL)):
         print(f"audit-money: not a Cardfolio checkout: {os.path.abspath(args.root)}", file=sys.stderr)
         return 3
 
-    findings = run(args.root)
+    findings = run(args.root, args.allowlist)
+    if args.print_fingerprint:
+        for item in findings:
+            print(f"{item.rule}\t{item.path}\t{snippet_fingerprint(item.snippet)}\t{item.snippet}", file=sys.stderr)
     report = render(args.root, findings)
     print(report)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as handle:
             handle.write(report + "\n")
-    if any(item.severity == "HIGH" for item in findings):
+    gating = [item for item in findings if item.reason is None]
+    if any(item.severity == "HIGH" for item in gating):
         return 2
-    return 1 if findings else 0
+    return 1 if gating else 0
 
 
 if __name__ == "__main__":

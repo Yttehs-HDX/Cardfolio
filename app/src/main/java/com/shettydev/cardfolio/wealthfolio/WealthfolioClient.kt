@@ -196,9 +196,21 @@ class WealthfolioClient private constructor(private val base: HttpUrl, private v
             val v = values[id]
             val status = v?.get("valueStatus")?.takeUnless { it.isJsonNull }?.asString
             val usable = v != null && v.required("accountCurrency") == currency && status in setOf("complete", "COMPLETE")
-            val field = when (type) { "CASH" -> "cashBalance"; "SECURITIES", "CRYPTOCURRENCY" -> "investmentMarketValue"; else -> null }
-            val amount = if (usable && field != null) BigDecimal(v!!.required(field)) else null
-            val label = when (type) { "CASH" -> "现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产市值（不含现金）"; "CREDIT_CARD" -> "当前欠款"; else -> null }
+            // A securities account's money can sit in cash as well as in holdings: 腾达's HKD
+            // account reports investmentMarketValue 0.0 while totalValue carries the real balance.
+            // Read the same field the history curve uses (totalValue) so the face and the back of
+            // the card can never disagree about one account.
+            val field = when (type) { "CASH" -> "cashBalance"; "SECURITIES", "CRYPTOCURRENCY" -> "totalValue"; else -> null }
+            // /valuations/latest omits an account that holds nothing, so no row means zero for a
+            // securities account: there is no position to price. A row that exists but is not
+            // complete stays unknown instead, because upstream knows about holdings it could not
+            // price and a zero would hide that.
+            val amount = when {
+                usable && field != null -> BigDecimal(v!!.required(field))
+                v == null && type in setOf("SECURITIES", "CRYPTOCURRENCY") -> BigDecimal.ZERO
+                else -> null
+            }
+            val label = when (type) { "CASH" -> "现金余额"; "SECURITIES", "CRYPTOCURRENCY" -> "资产总值（含现金）"; "CREDIT_CARD" -> "当前欠款"; else -> null }
             RemoteAccount(id, a.required("name"), currency, type, amount,
                 label, if (usable && amount != null) v!!.required("calculatedAt") else null, status)
         }

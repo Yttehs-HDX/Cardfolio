@@ -159,13 +159,16 @@ internal fun CardHistoryBack(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!compact) {
+                // The source line only appears once real data is on screen; an unloaded back
+                // must not claim the numbers came from anywhere.
+                val source = if (state is CardHistoryUiState.Ready) historySourceLabel(state.history.sources) else null
+                if (!compact && source != null) {
                     Text(
-                        if (state is CardHistoryUiState.Ready) {
-                            stringResource(R.string.history_read_at, formatReadTime(state.history.fetchedAt, locale))
-                        } else {
-                            "Wealthfolio"
-                        },
+                        stringResource(
+                            R.string.history_read_at,
+                            source,
+                            formatReadTime((state as CardHistoryUiState.Ready).history.fetchedAt, locale),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = muted,
                         maxLines = 1,
@@ -218,7 +221,7 @@ private fun HistoryHeader(
                             is CardHistoryUiState.Loading -> stringResource(R.string.history_loading)
                             is CardHistoryUiState.Error -> stringResource(R.string.history_read_failed)
                             is CardHistoryUiState.Unsupported -> stringResource(R.string.history_unavailable)
-                            CardHistoryUiState.Idle -> "Wealthfolio"
+                            CardHistoryUiState.Idle -> ""
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = muted,
@@ -355,12 +358,16 @@ private fun HistoryReady(
     hidden: Boolean,
 ) {
     val history = state.history
-    val currencies = history.series.map { it.currency }
-    var selectedCurrency by remember(history.request.cacheKey, preferredCurrency) {
-        mutableStateOf(preferredCurrency?.takeIf { it in currencies } ?: currencies.firstOrNull())
+    val allSeries = historyChips(history)
+    val chips = allSeries.map { it.id to chipLabel(it) }
+    val ids = chips.map { it.first }
+    var selectedId by remember(history.request.entryId, preferredCurrency, ids) {
+        // Keyed on the card rather than the cache key: changing the range keeps the currency the
+        // user picked, while opening another card starts from the default again.
+        mutableStateOf(defaultHistoryChipId(history, preferredCurrency) ?: ids.firstOrNull())
     }
-    val activeCurrency = selectedCurrency?.takeIf { it in currencies } ?: currencies.firstOrNull()
-    val series = history.series.firstOrNull { it.currency == activeCurrency }
+    val activeId = selectedId?.takeIf { it in ids } ?: ids.firstOrNull()
+    val series = allSeries.firstOrNull { it.id == activeId }
     val emptyDetail = stringResource(R.string.history_no_data_detail) +
         if (series != null && series.skippedDates > 0) {
             " " + pluralStringResource(R.plurals.history_skipped_dates_plural, series.skippedDates, series.skippedDates)
@@ -372,12 +379,12 @@ private fun HistoryReady(
             color = color,
             muted = muted,
         )
-        if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, primary, onPrimary, color) { selectedCurrency = it }
+        if (chips.size > 1) {
+            CurrencyChips(chips, activeId, primary, onPrimary, color) { selectedId = it }
         }
         return
     }
-    var selectedIndex by remember(history.request.cacheKey, series.currency, series.points.size) {
+    var selectedIndex by remember(history.request.cacheKey, series.id, series.points.size) {
         mutableIntStateOf(series.points.lastIndex)
     }
     val index = selectedIndex.coerceIn(0, series.points.lastIndex)
@@ -415,11 +422,19 @@ private fun HistoryReady(
     } else {
         ""
     }
-    val meta = when {
+    val detail = when {
         series.points.size == 1 -> stringResource(R.string.history_single_point)
         accountText.isNotEmpty() && skippedText.isNotEmpty() -> "$accountText · $skippedText"
         accountText.isNotEmpty() -> accountText
         else -> skippedText
+    }
+    // A converted total is never presented as a historical sum: the current rate snapshot is
+    // the only rate available, and the label says so on every screen size.
+    val meta = if (series.id == HistorySeries.TOTAL_SERIES_ID) {
+        val note = stringResource(R.string.history_total_fx_note)
+        if (detail.isEmpty()) note else "$detail · $note"
+    } else {
+        detail
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -489,15 +504,15 @@ private fun HistoryReady(
                 Text(last.date.format(monthDay), style = MaterialTheme.typography.labelSmall, color = muted)
             }
         }
-        if (currencies.size > 1) {
-            CurrencyChips(currencies, activeCurrency, primary, onPrimary, color) { selectedCurrency = it }
+        if (chips.size > 1) {
+            CurrencyChips(chips, activeId, primary, onPrimary, color) { selectedId = it }
         }
     }
 }
 
 @Composable
 private fun CurrencyChips(
-    currencies: List<String>,
+    chips: List<Pair<String, String>>,
     selected: String?,
     accent: Color,
     onAccent: Color,
@@ -508,10 +523,28 @@ private fun CurrencyChips(
         Modifier.fillMaxWidth().selectableGroup().padding(top = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        currencies.forEach { currency ->
-            HistoryChip(currency, currency == selected, accent, onAccent, color, onClick = { onSelect(currency) })
+        chips.forEach { (id, label) ->
+            HistoryChip(label, id == selected, accent, onAccent, color, onClick = { onSelect(id) })
         }
     }
+}
+
+@Composable
+private fun chipLabel(series: HistorySeries): String =
+    if (series.id == HistorySeries.TOTAL_SERIES_ID) stringResource(R.string.history_range_all)
+    else series.currency
+
+/** Real provenance of the numbers, or null when nothing is loaded yet. */
+@Composable
+private fun historySourceLabel(sources: Set<HistorySource>): String? = when {
+    sources.isEmpty() -> null
+    sources == setOf(HistorySource.LOCAL) -> stringResource(R.string.history_source_local)
+    sources == setOf(HistorySource.REMOTE) -> stringResource(R.string.history_source_remote)
+    else -> stringResource(
+        R.string.history_source_pair,
+        stringResource(R.string.history_source_local),
+        stringResource(R.string.history_source_remote),
+    )
 }
 
 @Composable
@@ -692,7 +725,6 @@ private fun HistoryChart(
 
 @StringRes
 private fun unsupportedTitleRes(support: HistorySupport): Int = when (support) {
-    HistorySupport.MANUAL -> R.string.history_manual_unsupported_title
     HistorySupport.NO_CONNECTION -> R.string.history_no_connection_title
     HistorySupport.UNBOUND -> R.string.history_unbound_title
     HistorySupport.MCP -> R.string.history_mcp_unsupported_title

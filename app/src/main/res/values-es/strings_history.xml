@@ -7,15 +7,15 @@
     <string name="history_range_year">1A</string>
     <string name="history_balance">Historial de saldo</string>
 
-    <string name="history_idle_detail">Toca para leer el historial de valoración de Wealthfolio.</string>
-    <string name="history_read_at">Wealthfolio · %1$s</string>
+    <string name="history_idle_detail">Toca para leer el historial de las cuentas de esta tarjeta.</string>
+    <string name="history_read_at">%1$s · %2$s</string>
     <string name="history_flip_back">Toca para volver</string>
     <string name="history_daily_valuation">Valoración total diaria · %1$s</string>
     <string name="history_unavailable">No disponible</string>
     <string name="history_read_failed">Error de lectura</string>
     <string name="history_loading">Leyendo</string>
     <string name="history_loading_detail">Leyendo el historial de saldo…</string>
-    <string name="history_only_saved">Solo se muestran las valoraciones diarias guardadas por Wealthfolio</string>
+    <string name="history_only_saved">Se lee de las cuentas vinculadas a esta tarjeta</string>
     <string name="history_read_failed_title">No se pudo leer el historial de saldo</string>
     <string name="history_no_data">Sin historial de saldo</string>
     <string name="history_no_data_detail">No hay ninguna valoración total diaria completa en este intervalo de fechas.</string>
@@ -25,7 +25,6 @@
     <string name="history_change_since_start">Cambio desde el inicio del intervalo: %1$s</string>
     <string name="history_chart_description">Curva del historial de saldo, última %1$s, de %2$s a %3$s</string>
     <string name="history_chart_description_hidden">Curva del historial de saldo, importes ocultos, de %1$s a %2$s</string>
-    <string name="history_manual_unsupported_title">Las cuentas manuales no son compatibles</string>
     <string name="history_no_connection_title">Wealthfolio no conectado</string>
     <string name="history_unbound_title">Ninguna cuenta remota vinculada</string>
     <string name="history_mcp_unsupported_title">Las conexiones MCP no son compatibles</string>
@@ -33,13 +32,18 @@
     <string name="history_credit_card_title">Las tarjetas de crédito no son compatibles</string>
     <string name="history_account_type_unsupported">Tipo de cuenta no compatible</string>
     <string name="history_not_supported">No compatible</string>
-    <string name="history_message_manual">Las cuentas manuales aún no admiten el historial de saldo. Solo se lee la valoración de las cuentas REST de Wealthfolio vinculadas.</string>
     <string name="history_message_no_connection">Este perfil no está conectado a Wealthfolio, así que no se puede leer el historial de saldo.</string>
-    <string name="history_message_unbound">No hay ninguna cuenta remota vinculada. Las cuentas manuales no admiten el historial de saldo; vincula primero una cuenta REST de Wealthfolio.</string>
+    <string name="history_message_unbound">Esta tarjeta aún no tiene cuentas vinculadas. Vincula una cuenta local o de Wealthfolio para ver su historial.</string>
     <string name="history_message_mcp">Esta conexión usa MCP, que no admite el historial de saldo en la moneda original. El historial oficial de MCP solo devuelve la moneda base y no indica si está completo.</string>
     <string name="history_message_missing_account">La cuenta remota vinculada ya no existe. Actualiza la conexión o vuelve a vincularla.</string>
     <string name="history_message_credit_card">El historial de valoración de Wealthfolio no incluye los pasivos de tarjetas de crédito, así que no se puede generar un historial de saldo completo.</string>
     <string name="history_message_unsupported_account">Este tipo de cuenta remota no ofrece historial de valoración.</string>
+    <string name="history_source_local">Cuentas locales</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">Todo</string>
+    <string name="history_total_fx_note">Convertido con los tipos actuales</string>
+
     <string name="history_error_auth">Error de autenticación. Actualiza las credenciales de la conexión en la gestión de cuentas.</string>
     <string name="history_error_incompatible">Este servidor no admite el endpoint de historial de valoración.</string>
     <string name="history_error_network">No se pudo contactar con el servidor. Comprueba la red y vuelve a intentarlo.</string>

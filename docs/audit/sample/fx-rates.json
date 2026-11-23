@@ -1,0 +1,15 @@
+{
+  "base": "EUR",
+  "fetchedAt": 1764012824000,
+  "note": "Copied from the device DataStore key fx_rates_per_eur on 2026-11-24 (see total-oracle.md).",
+  "rates": {
+    "CNY": "7.2905",
+    "HKD": "8.5772",
+    "USD": "1.0939",
+    "GBP": "0.83673",
+    "PHP": "69.851",
+    "SGD": "1.4124",
+    "JPY": "174.01",
+    "KRW": "1475.51"
+  }
+}

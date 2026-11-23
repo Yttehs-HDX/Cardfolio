@@ -7,10 +7,12 @@
     <string name="balance_missing_rate_per_currency">Exchange rate unavailable; shown by currency</string>
     <string name="balance_multi_currency_missing_rate">Multiple currencies (missing exchange rate)</string>
     <string name="balance_multi_currency">Multiple currencies</string>
+    <string name="balance_multi_currency_count">%1$d currencies</string>
     <string name="balance_missing_rate">Missing exchange rate</string>
     <string name="balance_rate_loading">Fetching exchange rates</string>
     <string name="balance_no_balance">No balance</string>
     <string name="balance_partial_unavailable_total">Some accounts unavailable</string>
+    <string name="balance_partial_amount">%1$s (partial)</string>
     <string name="balance_rate_unavailable">Exchange rate unavailable</string>
     <string name="balance_cache_incomplete">Cache may be incomplete</string>
     <string name="balance_original_currency">Original currency %1$s</string>
@@ -18,6 +20,7 @@
     <string name="remote_value_cash">Cash balance</string>
     <string name="remote_value_cash_original">Original-currency cash balance</string>
     <string name="remote_value_securities">Market value (excluding cash)</string>
+    <string name="remote_value_total">Total value (including cash)</string>
     <string name="remote_value_market">Market value</string>
     <string name="remote_value_securities_unsupported">Market value is not supported yet</string>
     <string name="remote_value_credit">Current amount owed</string>

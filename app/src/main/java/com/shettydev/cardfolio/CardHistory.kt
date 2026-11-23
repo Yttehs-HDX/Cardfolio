@@ -1,6 +1,13 @@
 package com.shettydev.cardfolio
 
 import androidx.annotation.StringRes
+import com.shettydev.cardfolio.finance.BalanceCalculator
+import com.shettydev.cardfolio.finance.BalanceSnapshot
+import com.shettydev.cardfolio.finance.CurrencyMismatchException
+import com.shettydev.cardfolio.finance.FinancialAccount
+import com.shettydev.cardfolio.finance.Money
+import com.shettydev.cardfolio.finance.Transaction
+import com.shettydev.cardfolio.fx.FxRates
 import com.shettydev.cardfolio.wealthfolio.RemoteAccountHistory
 import com.shettydev.cardfolio.wealthfolio.RemoteValueStatus
 import com.shettydev.cardfolio.wealthfolio.WealthfolioException
@@ -12,7 +19,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Currency
 import java.util.Locale
 
 /**
@@ -27,32 +39,51 @@ enum class HistoryRange(val windowDays: Long, @StringRes val labelRes: Int) {
     YEAR(365, R.string.history_range_year),
 }
 
+/** Where a series' daily totals come from. A card can hold both kinds at once. */
+enum class HistorySource { LOCAL, REMOTE }
+
+/**
+ * One card's history request. [connectionId] is set only when remote accounts take part, and
+ * [remoteAccountIds] stays empty without it, so a request never mixes a missing connection with
+ * remote ids. [localAccountIds] are manual-ledger accounts; both lists can be non-empty.
+ */
 data class HistoryRequest(
     val entryId: String,
-    val connectionId: String,
-    val accountIds: List<String>,
+    val connectionId: String?,
+    val remoteAccountIds: List<String>,
+    val localAccountIds: List<String>,
     val range: HistoryRange,
     val startDate: LocalDate,
     val endDate: LocalDate,
 ) {
     val cacheKey: String
-        get() = listOf(entryId, connectionId, accountIds.joinToString(","), startDate.toString(), endDate.toString())
-            .joinToString("|")
+        get() = listOf(
+            entryId,
+            connectionId.orEmpty(),
+            remoteAccountIds.joinToString(","),
+            localAccountIds.joinToString(","),
+            startDate.toString(),
+            endDate.toString(),
+        ).joinToString("|")
 
     companion object {
         fun create(
             entryId: String,
-            connectionId: String,
-            accountIds: Collection<String>,
+            connectionId: String?,
+            remoteAccountIds: Collection<String>,
+            localAccountIds: Collection<String>,
             range: HistoryRange,
             today: LocalDate = LocalDate.now(),
         ): HistoryRequest {
-            val ids = accountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
-            require(ids.isNotEmpty()) { "No remote account bound" }
+            val remote = remoteAccountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+            val local = localAccountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+            require(remote.isEmpty() || connectionId != null) { "Remote accounts require a connection" }
+            require(remote.isNotEmpty() || local.isNotEmpty()) { "No account bound" }
             return HistoryRequest(
                 entryId,
                 connectionId,
-                ids,
+                remote,
+                local,
                 range,
                 today.minusDays(range.windowDays - 1),
                 today,
@@ -63,27 +94,48 @@ data class HistoryRequest(
 
 data class HistoryPoint(val date: LocalDate, val total: BigDecimal)
 
+/**
+ * One currency's daily totals.
+ *
+ * [id] identifies the series for chips and selection. It is never a currency code, because the
+ * converted total can share a currency with a native series on the same card. Native ids are
+ * `remote:<currency>` and `local:<currency>`, a cross-account sum is `merged:<currency>`, and the
+ * converted total is [TOTAL_SERIES_ID].
+ *
+ * [sources] names the ledger kinds behind the series so the card back can attribute the data.
+ */
 data class HistorySeries(
+    val id: String,
     val currency: String,
     val accountCount: Int,
     val points: List<HistoryPoint>,
     val skippedDates: Int,
     val aggregated: Boolean,
     val calculatedAt: String?,
-)
+    val sources: Set<HistorySource> = emptySet(),
+) {
+    companion object {
+        const val TOTAL_SERIES_ID = "total"
+    }
+}
 
 data class CardHistory(
     val request: HistoryRequest,
     val series: List<HistorySeries>,
     val fetchedAt: Long,
-)
+    /** Every series added up in the card's own currency at the current rate snapshot. */
+    val total: HistorySeries? = null,
+) {
+    /** The real ledger kinds behind every visible series. */
+    val sources: Set<HistorySource>
+        get() = (series + listOfNotNull(total)).flatMap { it.sources }.toSet()
+}
 
 /** Account metadata needed to decide whether upstream has a usable valuation history. */
 data class HistoryAccount(val id: String, val currency: String, val type: String)
 
 enum class HistorySupport {
     SUPPORTED,
-    MANUAL,
     NO_CONNECTION,
     UNBOUND,
     MCP,
@@ -97,12 +149,10 @@ enum class HistorySupport {
  * accounts. Credit-card liabilities and manual ledgers have no honest daily total here.
  */
 fun historySupport(
-    isRemote: Boolean,
     connectionAuthMode: String?,
     boundAccountIds: Set<String>,
     accounts: Map<String, HistoryAccount>,
 ): HistorySupport {
-    if (!isRemote) return HistorySupport.MANUAL
     if (connectionAuthMode == null) return HistorySupport.NO_CONNECTION
     if (boundAccountIds.isEmpty()) return HistorySupport.UNBOUND
     if (connectionAuthMode != "REST") return HistorySupport.MCP
@@ -116,7 +166,6 @@ fun historySupport(
 
 @StringRes
 fun historySupportMessageRes(support: HistorySupport): Int = when (support) {
-    HistorySupport.MANUAL -> R.string.history_message_manual
     HistorySupport.NO_CONNECTION -> R.string.history_message_no_connection
     HistorySupport.UNBOUND -> R.string.history_message_unbound
     HistorySupport.MCP -> R.string.history_message_mcp
@@ -127,63 +176,234 @@ fun historySupportMessageRes(support: HistorySupport): Int = when (support) {
 }
 
 /**
- * Groups upstream account histories by currency. Different currencies are never added together.
+ * Groups daily series by currency. Different currencies are never added together.
  *
- * Multiple accounts in one currency are summed only on dates where every account has a complete
- * valuation. Missing or partial dates are skipped, never filled with zero or with a value from
- * another day. A single account keeps every complete date it returned.
+ * A summed currency total is only reported on dates where every participating series has a
+ * value. Dates missing from any series are excluded whole: they never contribute a zero and
+ * never sum a subset of accounts, so a partial total cannot pass for the card's full balance.
+ * A single series keeps every date it returned.
  */
+internal fun mergeHistorySeries(series: List<HistorySeries>): List<HistorySeries> =
+    series.groupBy { it.currency.trim().uppercase(Locale.ROOT) }
+        .toSortedMap()
+        .map { (currency, group) ->
+            if (group.size == 1) group.single()
+            else sumSeries(currency, group.sortedBy { it.id })
+        }
+
+private fun sumSeries(currency: String, series: List<HistorySeries>): HistorySeries {
+    val byDate = series.map { source -> source.points.associateBy { it.date } }
+    val dates = byDate.flatMap { it.keys }.toSortedSet()
+    val points = dates.mapNotNull { date ->
+        val values = byDate.map { it[date] ?: return@mapNotNull null }
+        HistoryPoint(date, values.fold(BigDecimal.ZERO) { sum, point -> sum + point.total })
+    }
+    return HistorySeries(
+        id = "merged:$currency",
+        currency = currency,
+        accountCount = series.sumOf { it.accountCount },
+        points = points,
+        skippedDates = dates.size - points.size,
+        aggregated = true,
+        calculatedAt = series.mapNotNull { it.calculatedAt }.maxOrNull(),
+        sources = series.flatMap { it.sources }.toSet(),
+    )
+}
+
+/**
+ * Groups upstream account histories by currency, keeping only complete valuations. A currency
+ * shared by several accounts only reports dates every account covers.
+ *
+ * An account with no complete valuation is dropped here rather than carried as an empty series:
+ * it can never share a date with its currency's other accounts, and an empty intersection would
+ * erase them. This mirrors [localHistorySeries], which only emits a series once an account has a
+ * record, so both producers agree that a series implies at least one point.
+ */
+internal fun remoteHistorySeries(
+    histories: List<RemoteAccountHistory>,
+    request: HistoryRequest,
+): List<HistorySeries> {
+    val byId = LinkedHashMap<String, RemoteAccountHistory>()
+    histories.forEach { history ->
+        require(byId.put(history.accountId, history) == null) { "Duplicate account history" }
+        require(history.accountId in request.remoteAccountIds) { "Unexpected account history" }
+    }
+    return mergeHistorySeries(byId.values.mapNotNull { remoteSeries(it) })
+}
+
+/** Upstream aggregation with no local accounts involved. */
 internal fun aggregateCardHistory(
     histories: List<RemoteAccountHistory>,
     request: HistoryRequest,
     fetchedAt: Long,
-): CardHistory {
-    val byId = LinkedHashMap<String, RemoteAccountHistory>()
-    histories.forEach { history ->
-        require(byId.put(history.accountId, history) == null) { "Duplicate account history" }
-        require(history.accountId in request.accountIds) { "Unexpected account history" }
-    }
-    val series = byId.values
-        .groupBy { it.currency.trim().uppercase(Locale.ROOT) }
-        .toSortedMap()
-        .map { (currency, accounts) ->
-            if (accounts.size == 1) singleSeries(currency, accounts.single())
-            else mergedSeries(currency, accounts.sortedBy { it.accountId })
-        }
-    return CardHistory(request, series, fetchedAt)
-}
+): CardHistory = CardHistory(request, remoteHistorySeries(histories, request), fetchedAt)
 
-private fun singleSeries(currency: String, history: RemoteAccountHistory): HistorySeries {
+private fun remoteSeries(history: RemoteAccountHistory): HistorySeries? {
     val complete = history.points.filter { it.status == RemoteValueStatus.COMPLETE }
+    if (complete.isEmpty()) return null
+    val currency = currencyOf(history)
     return HistorySeries(
+        id = "remote:$currency",
         currency = currency,
         accountCount = 1,
         points = complete.sortedBy { it.date }.map { HistoryPoint(it.date, it.totalValue) },
         skippedDates = history.points.size - complete.size,
         aggregated = false,
         calculatedAt = history.points.mapNotNull { it.calculatedAt }.maxOrNull(),
+        sources = setOf(HistorySource.REMOTE),
     )
 }
 
-private fun mergedSeries(currency: String, histories: List<RemoteAccountHistory>): HistorySeries {
-    val completeByAccount = histories.map { history ->
-        history.points.filter { it.status == RemoteValueStatus.COMPLETE }.associateBy { it.date }
+private fun currencyOf(history: RemoteAccountHistory): String =
+    history.currency.trim().uppercase(Locale.ROOT)
+
+/**
+ * Daily balances for local manual accounts, using the [BalanceCalculator] rule: the latest
+ * active snapshot at or before the day's end plus every active transaction after that snapshot,
+ * or the sum of all active transactions while there is no snapshot.
+ *
+ * A day is skipped until the account has its first active record, and no day is ever filled with
+ * zero before that point. From then on every day is sampled, including quiet days, because the
+ * balance at that instant is known and may legitimately be zero. Accounts whose records disagree
+ * with the account currency are ignored instead of producing a misleading total.
+ */
+internal fun localHistorySeries(
+    accounts: List<FinancialAccount>,
+    snapshotsByAccount: Map<String, List<BalanceSnapshot>>,
+    transactionsByAccount: Map<String, List<Transaction>>,
+    request: HistoryRequest,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<HistorySeries> {
+    val rangeDays = ChronoUnit.DAYS.between(request.startDate, request.endDate) + 1
+    val series = accounts.mapNotNull { account ->
+        val snapshots = snapshotsByAccount[account.id].orEmpty()
+        val transactions = transactionsByAccount[account.id].orEmpty()
+        val points = dailyBalances(account, snapshots, transactions, request, zone)
+        if (points.isEmpty()) return@mapNotNull null
+        val currency = account.currencyCode.trim().uppercase(Locale.ROOT)
+        HistorySeries(
+            id = "local:$currency",
+            currency = currency,
+            accountCount = 1,
+            points = points,
+            skippedDates = (rangeDays - points.size).toInt().coerceAtLeast(0),
+            aggregated = false,
+            calculatedAt = null,
+            sources = setOf(HistorySource.LOCAL),
+        )
     }
-    val dates = completeByAccount.flatMap { it.keys }.toSortedSet()
-    val points = dates.map { date ->
-        val total = completeByAccount.fold(BigDecimal.ZERO) { sum, values ->
-            values[date]?.totalValue?.let { sum + it } ?: sum
+    return mergeHistorySeries(series)
+}
+
+/**
+ * Samples [BalanceCalculator] at each day's last instant, so the daily series inherits its
+ * snapshot and transaction semantics instead of re-deriving them. Days before the first active
+ * record have no data and are skipped, never filled with zero.
+ */
+private fun dailyBalances(
+    account: FinancialAccount,
+    snapshots: List<BalanceSnapshot>,
+    transactions: List<Transaction>,
+    request: HistoryRequest,
+    zone: ZoneId,
+): List<HistoryPoint> {
+    val activeSnapshots = snapshots.filter { it.deletedAt == null }
+    val activeTransactions = transactions.filter { it.deletedAt == null }
+    if (activeSnapshots.isEmpty() && activeTransactions.isEmpty()) return emptyList()
+    val currency = account.currencyCode
+    if (activeSnapshots.any { it.amount.currencyCode != currency }) return emptyList()
+    if (activeTransactions.any { it.amount.currencyCode != currency }) return emptyList()
+    val firstRecord = (activeSnapshots.map { it.occurredAt } + activeTransactions.map { it.occurredAt }).min()
+    val points = ArrayList<HistoryPoint>()
+    var day = request.startDate
+    while (!day.isAfter(request.endDate)) {
+        // The day's end is the exclusive start of the next day, so a record in that day counts.
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+        if (!dayEnd.isAfter(firstRecord)) {
+            day = day.plusDays(1)
+            continue
         }
-        HistoryPoint(date, total)
+        val amount = try {
+            BalanceCalculator.calculate(account, activeSnapshots, activeTransactions, dayEnd.minusNanos(1))
+        } catch (_: CurrencyMismatchException) {
+            return emptyList()
+        }
+        points += HistoryPoint(day, amountInMajorUnits(amount))
+        day = day.plusDays(1)
     }
-    return HistorySeries(
-        currency = currency,
-        accountCount = histories.size,
+    return points
+}
+
+private fun amountInMajorUnits(money: Money): BigDecimal =
+    BigDecimal.valueOf(money.minorUnits).movePointLeft(money.scale)
+
+/**
+ * Adds one total over every currency, converted to [targetCurrency] with the current rate
+ * snapshot. Only dates present in every series become points, and a missing rate removes the
+ * total instead of guessing one. The result is flagged by [HistorySeries.TOTAL_SERIES_ID] so the
+ * card back can label it as converted at current rates.
+ */
+internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rates: FxRates?): CardHistory {
+    // Idempotent: a history that already carries a total is returned untouched, so re-applying it
+    // after a cache hit or a recomposition can never stack a second total series.
+    if (history.total != null) return history
+    // Every series carries at least one point by construction (see remoteHistorySeries and
+    // localHistorySeries), so a currency that exists is a currency with data.
+    val series = history.series
+    if (series.size < 2 || rates == null) return history
+    if (series.map { it.currency }.distinct().size < 2) return history
+    val target = targetCurrency?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return history
+    val targetRate = rates.rate(target) ?: return history
+    val targetScale = runCatching { Currency.getInstance(target).defaultFractionDigits }
+        .getOrDefault(2).coerceAtLeast(0)
+    val converted = ArrayList<List<HistoryPoint>>(series.size)
+    for (source in series) {
+        val sourceRate = rates.rate(source.currency) ?: return history
+        converted += source.points.map { point ->
+            val value = point.total.multiply(targetRate)
+                .divide(sourceRate, MathContext.DECIMAL128)
+                .setScale(targetScale, RoundingMode.HALF_EVEN)
+            HistoryPoint(point.date, value)
+        }
+    }
+    val byDate = converted.map { points -> points.associateBy { it.date } }
+    val dates = byDate.flatMap { it.keys }.toSortedSet()
+    val points = dates.mapNotNull { date ->
+        val values = byDate.map { it[date] ?: return@mapNotNull null }
+        HistoryPoint(date, values.fold(BigDecimal.ZERO) { sum, point -> sum + point.total })
+    }
+    if (points.isEmpty()) return history
+    val total = HistorySeries(
+        id = HistorySeries.TOTAL_SERIES_ID,
+        currency = target,
+        accountCount = series.sumOf { it.accountCount },
         points = points,
-        skippedDates = dates.count { date -> completeByAccount.any { it[date] == null } },
+        skippedDates = dates.size - points.size,
         aggregated = true,
-        calculatedAt = histories.flatMap { it.points }.mapNotNull { it.calculatedAt }.maxOrNull(),
+        calculatedAt = series.mapNotNull { it.calculatedAt }.maxOrNull(),
+        sources = series.flatMap { it.sources }.toSet(),
     )
+    return history.copy(total = total)
+}
+
+/**
+ * The series a card back shows as chips, in display order. The converted total leads, because it
+ * is the card's whole balance and the number most users want first; the native per-currency series
+ * follow. Kept out of the composable so the chip order can be asserted in tests.
+ */
+internal fun historyChips(history: CardHistory): List<HistorySeries> =
+    listOfNotNull(history.total) + history.series
+
+/**
+ * Chip id to select for a card. The card back opens on the converted total when one exists,
+ * because that is the card's whole balance and the chip sits first in the row. Without a total the
+ * card opens on the series matching its own currency, then on whatever series it holds.
+ */
+internal fun defaultHistoryChipId(history: CardHistory, preferredCurrency: String?): String? {
+    val chips = historyChips(history)
+    return chips.firstOrNull { it.id == HistorySeries.TOTAL_SERIES_ID }?.id
+        ?: chips.firstOrNull { it.currency == preferredCurrency }?.id
+        ?: chips.firstOrNull()?.id
 }
 
 sealed interface CardHistoryUiState {
@@ -233,7 +453,7 @@ sealed interface CardHistoryUiState {
  */
 internal class CardHistoryController(
     private val scope: CoroutineScope,
-    private val loader: suspend (HistoryRequest) -> List<RemoteAccountHistory>,
+    private val loader: suspend (HistoryRequest) -> List<HistorySeries>,
     private val clock: () -> Long = System::currentTimeMillis,
     private val today: () -> LocalDate = { LocalDate.now() },
 ) {
@@ -294,9 +514,9 @@ internal class CardHistoryController(
         _state.value = CardHistoryUiState.Loading(request.entryId, request.range)
         job = scope.launch {
             try {
-                val histories = loader(request)
+                val series = loader(request)
                 if (current != generation || active?.cacheKey != request.cacheKey) return@launch
-                val history = aggregateCardHistory(histories, request, clock())
+                val history = CardHistory(request, series, clock())
                 cache[request.cacheKey] = history
                 _state.value = CardHistoryUiState.Ready(request.entryId, history, fromCache = false)
             } catch (e: CancellationException) {
@@ -336,4 +556,3 @@ internal fun historyErrorMessage(error: Throwable): TextRef = when (error) {
     else -> error.message?.takeIf { it.isNotBlank() }?.let(TextRef::Raw)
         ?: TextRef.Resource(R.string.history_error_generic)
 }
-

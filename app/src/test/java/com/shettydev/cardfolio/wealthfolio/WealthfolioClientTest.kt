@@ -26,6 +26,7 @@ class WealthfolioClientTest {
     private var locked = false
     private var wrongCurrency = false
     private var manyAccounts = false
+    private var omitSecuritiesValuation = false
     private var missingLock = false
     private var duplicateAccounts = false
     private var passwordEnabled = true
@@ -56,7 +57,7 @@ class WealthfolioClientTest {
                     "/api/v1/accounts" -> if (!auth || !scope) { status = 401; "[]" } else if (manyAccounts) {
                         (1..120).joinToString(prefix = "[", postfix = "]") { """{"id":"a$it","name":"Account $it","currency":"USD","accountType":"CASH"}""" }
                     } else if (duplicateAccounts) """[{"id":"same","name":"One","currency":"USD","accountType":"CASH"},{"id":"same","name":"Two","currency":"EUR","accountType":"CASH"}]""" else """[{"id":"cash","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"inv","name":"Shares","currency":"EUR","accountType":"SECURITIES"},{"id":"card","name":"Card","currency":"USD","accountType":"CREDIT_CARD"}]"""
-                    "/api/v1/valuations/latest" -> if (!auth || !scope) { status = 401; "[]" } else """[{"accountId":"cash","accountCurrency":"USD","cashBalance":123456789012345.678901,"investmentMarketValue":0,"totalValue":123456789012345.678901,"valueStatus":"complete","calculatedAt":"2026-11-01T12:00:00Z"},{"accountId":"inv","accountCurrency":"${if (wrongCurrency) "USD" else "EUR"}","cashBalance":10.20,"investmentMarketValue":39.79,"totalValue":49.99,"valueStatus":"${if (incomplete) "partialUnpriced" else "complete"}","calculatedAt":"2026-11-01T12:00:00Z"}]"""
+                    "/api/v1/valuations/latest" -> if (!auth || !scope) { status = 401; "[]" } else if (omitSecuritiesValuation) """[{"accountId":"cash","accountCurrency":"USD","cashBalance":123456789012345.678901,"investmentMarketValue":0,"totalValue":123456789012345.678901,"valueStatus":"complete","calculatedAt":"2026-11-01T12:00:00Z"}]""" else """[{"accountId":"cash","accountCurrency":"USD","cashBalance":123456789012345.678901,"investmentMarketValue":0,"totalValue":123456789012345.678901,"valueStatus":"complete","calculatedAt":"2026-11-01T12:00:00Z"},{"accountId":"inv","accountCurrency":"${if (wrongCurrency) "USD" else "EUR"}","cashBalance":10.20,"investmentMarketValue":39.79,"totalValue":49.99,"valueStatus":"${if (incomplete) "partialUnpriced" else "complete"}","calculatedAt":"2026-11-01T12:00:00Z"}]"""
                     else -> { status = 404; "{}" }
                 }
                 return MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json")
@@ -73,8 +74,9 @@ class WealthfolioClientTest {
         val accounts = client().accounts("password", "p1", "profile-password")
         assertEquals(BigDecimal("123456789012345.678901"), accounts[0].value)
         assertEquals("现金余额", accounts[0].valueType)
-        assertEquals(BigDecimal("39.79"), accounts[1].value)
-        assertEquals("资产市值（不含现金）", accounts[1].valueType)
+        assertEquals(BigDecimal("49.99"), accounts[1].value)
+        assertEquals("资产总值（含现金）", accounts[1].valueType)
+        // A credit card has no valuation row and is not zero, so it stays unknown.
         assertNull(accounts[2].value)
         assertEquals(listOf(
             "GET /api/v1/auth/status", "POST /api/v1/auth/login", "POST /api/v1/profiles/get_profile_state",
@@ -125,8 +127,18 @@ class WealthfolioClientTest {
         wrongCurrency = true
         val account = client().accounts("password", "p1", null).single { it.id == "inv" }
         assertNull(account.value)
-        assertEquals("资产市值（不含现金）", account.valueType)
+        assertEquals("资产总值（含现金）", account.valueType)
     }
+    @Test fun securitiesWithoutAnyValuationRowIsZeroButACreditCardIsNot() = runBlocking {
+        omitSecuritiesValuation = true
+        val accounts = client().accounts("password", "p1", null)
+        // Upstream omits the row entirely when a securities account holds nothing: there is no
+        // position to price, so the account really is worth zero (HSBC's HKD account).
+        assertEquals(BigDecimal.ZERO, accounts.single { it.id == "inv" }.value)
+        // A credit card is a liability, not a security, and no row means no data rather than zero.
+        assertNull(accounts.single { it.id == "card" }.value)
+    }
+
     @Test fun accountEnumerationDoesNotTruncateAtFifty() = runBlocking {
         manyAccounts = true
         assertEquals(120, client().accounts("password", "p1", null).size)

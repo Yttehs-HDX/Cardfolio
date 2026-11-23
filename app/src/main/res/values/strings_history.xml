@@ -7,15 +7,15 @@
     <string name="history_range_year">1Y</string>
     <string name="history_balance">Balance history</string>
 
-    <string name="history_idle_detail">Tap to read Wealthfolio valuation history.</string>
-    <string name="history_read_at">Wealthfolio · %1$s</string>
+    <string name="history_idle_detail">Tap to read balance history from this card’s accounts.</string>
+    <string name="history_read_at">%1$s · %2$s</string>
     <string name="history_flip_back">Tap to flip back</string>
     <string name="history_daily_valuation">Daily total valuation · %1$s</string>
     <string name="history_unavailable">Unavailable</string>
     <string name="history_read_failed">Read failed</string>
     <string name="history_loading">Reading</string>
     <string name="history_loading_detail">Reading balance history…</string>
-    <string name="history_only_saved">Showing only Wealthfolio’s saved daily valuations</string>
+    <string name="history_only_saved">Read from the accounts bound to this card</string>
     <string name="history_read_failed_title">Could not read balance history</string>
     <string name="history_no_data">No balance history</string>
     <string name="history_no_data_detail">There is no complete daily total valuation in this date range.</string>
@@ -25,7 +25,6 @@
     <string name="history_change_since_start">Change since range start: %1$s</string>
     <string name="history_chart_description">Balance history curve, latest %1$s, %2$s to %3$s</string>
     <string name="history_chart_description_hidden">Balance history curve, amounts hidden, %1$s to %2$s</string>
-    <string name="history_manual_unsupported_title">Manual accounts are not supported</string>
     <string name="history_no_connection_title">Wealthfolio not connected</string>
     <string name="history_unbound_title">No remote account bound</string>
     <string name="history_mcp_unsupported_title">MCP connections are not supported</string>
@@ -33,13 +32,18 @@
     <string name="history_credit_card_title">Credit cards are not supported</string>
     <string name="history_account_type_unsupported">Account type not supported</string>
     <string name="history_not_supported">Not supported</string>
-    <string name="history_message_manual">Manual accounts do not support balance history yet. Only the valuation of bound Wealthfolio REST accounts is read.</string>
     <string name="history_message_no_connection">This profile is not connected to Wealthfolio, so balance history cannot be read.</string>
-    <string name="history_message_unbound">No remote account is bound. Manual accounts do not support balance history; bind a Wealthfolio REST account first.</string>
+    <string name="history_message_unbound">No account is bound to this card yet. Bind a local account or a Wealthfolio account to see its history.</string>
     <string name="history_message_mcp">This connection uses MCP, which does not support original-currency balance history. Official MCP history only returns the base currency and has no completeness state.</string>
     <string name="history_message_missing_account">A bound remote account no longer exists. Refresh the connection or bind again.</string>
     <string name="history_message_credit_card">Wealthfolio valuation history does not include credit-card liabilities, so a complete balance history cannot be produced.</string>
     <string name="history_message_unsupported_account">This remote account type does not provide valuation history.</string>
+    <string name="history_source_local">Local accounts</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">All</string>
+    <string name="history_total_fx_note">Converted at current rates</string>
+
     <string name="history_error_auth">Authentication failed. Update the connection credentials in account management.</string>
     <string name="history_error_incompatible">This server does not support the valuation-history endpoint.</string>
     <string name="history_error_network">Could not reach the server. Check the network and retry.</string>

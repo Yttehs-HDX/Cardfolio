@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shettydev.cardfolio.finance.Money
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,6 +152,81 @@ fun CardDetailScreen(
                         supportedCurrencies = card.supportedCurrencies,
                         spendCurrencyAuto = card.spendCurrencyAuto,
                         effectiveCurrency = cardCurrency,
+                    )
+                    balance?.takeIf { it.perCurrency.size > 1 }?.let { multi ->
+                        PerCurrencyNote(multi.perCurrency)
+                    }
+                    balance?.takeIf { it.missingAccounts.isNotEmpty() }?.let { partial ->
+                        PartialBalanceNote(partial.missingAccounts)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The exact per-currency totals behind the card's single converted amount. The face only has room
+ * for a count once more than two currencies are involved, so this is where the real numbers stay
+ * readable.
+ */
+@Composable
+private fun PerCurrencyNote(subtotals: List<Money>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.balance_per_currency),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            subtotals.forEach { money ->
+                Text(
+                    money.format(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("detail-currency-${money.currencyCode}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartialBalanceNote(missingAccounts: List<MissingBalanceAccount>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.balance_partial_unavailable_total),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                missingAccounts.forEach { account ->
+                    Text(
+                        account.reason?.text()?.let { "${account.accountName} · $it" } ?: account.accountName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

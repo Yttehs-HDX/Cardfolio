@@ -1,0 +1,24 @@
+# verify-total
+db:      /home/shetty/Project/Cardfolio-audit/docs/audit/sample/sample-anonymized.db
+profile: caed03a5-7481-433d-9a4b-8b876def4be1
+rates:   /home/shetty/Project/Cardfolio-audit/docs/audit/sample/fx-rates.json
+primary: CNY
+
+cards included (visible + showBalance + includeInTotal): 11
+accounts counted (deduplicated by source+connection+accountId): 25
+
+per source currency (summed before conversion):
+  CNY        5,209.01 CNY  ->       5,209.01 CNY
+  HKD        2,577.11 HKD  ->       2,190.51 CNY
+  USD           60.01 USD  ->         399.95 CNY
+
+RESULT (correct, one conversion per currency row): 7,799.47 CNY
+alternative A (per-account -> card display -> CNY): 7,799.47 CNY
+  difference: 0 — this sample cannot separate the orders: every card's display currency is one of its own account currencies, so the second conversion multiplies back exactly what the first divided out.
+alternative B (per-account -> CNY, no per-currency sum): 7,799.47 CNY
+  difference: 0 — this sample has too few accounts per currency to drift
+
+ui:       7,799.47 CNY
+computed: 7,799.47 CNY
+diff:     0.00 CNY
+VERDICT: matches — the top bar is correct for this snapshot

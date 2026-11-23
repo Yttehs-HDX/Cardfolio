@@ -7,10 +7,12 @@
     <string name="balance_missing_rate_per_currency">為替レートを取得できないため、通貨別に表示</string>
     <string name="balance_multi_currency_missing_rate">複数の通貨（為替レートなし）</string>
     <string name="balance_multi_currency">複数の通貨</string>
+    <string name="balance_multi_currency_count">%1$d 通貨</string>
     <string name="balance_missing_rate">為替レートがありません</string>
     <string name="balance_rate_loading">為替レートを取得中</string>
     <string name="balance_no_balance">残高なし</string>
     <string name="balance_partial_unavailable_total">一部のアカウントを取得できません</string>
+    <string name="balance_partial_amount">%1$s（一部）</string>
     <string name="balance_rate_unavailable">為替レートを取得できません</string>
     <string name="balance_cache_incomplete">キャッシュが不完全な可能性があります</string>
     <string name="balance_original_currency">元の通貨 %1$s</string>
@@ -18,6 +20,7 @@
     <string name="remote_value_cash">現金残高</string>
     <string name="remote_value_cash_original">元の通貨の現金残高</string>
     <string name="remote_value_securities">時価（現金を除く）</string>
+    <string name="remote_value_total">総資産額（現金含む）</string>
     <string name="remote_value_market">時価</string>
     <string name="remote_value_securities_unsupported">時価はまだサポートされていません</string>
     <string name="remote_value_credit">現在の未払い金額</string>

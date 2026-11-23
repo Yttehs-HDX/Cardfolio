@@ -147,3 +147,43 @@ converted once. A null account is named, not zeroed, and the run exits **2** eve
 shown amount matches — the visible number is right for the valued accounts but is not the
 true balance. Card mode deliberately ignores `showBalance`/`includeInTotal`: a hidden card
 still has a face to check.
+
+# Merge-gate diff
+
+`tools/audit-diff.py` compares two trees (or two report files) by `rule + path`, which is how
+a merge gets judged mechanically instead of by eye.
+
+```sh
+# run both tools on two trees
+python3 tools/audit-diff.py --money  --root-before . --root-after /path/to/merged
+python3 tools/audit-diff.py --locale --root-before . --root-after /path/to/merged
+
+# or diff reports produced earlier
+python3 tools/audit-money.py  --tsv --out /tmp/before-money.txt
+python3 tools/audit-diff.py   --money --before /tmp/before-money.txt --after /tmp/after-money.txt
+```
+
+Matching ignores line numbers on purpose: a hit that only moved is reported as `moved`, not
+as new. A new `rule + path` pair is a regression.
+
+Severity policy, encoded rather than remembered:
+
+| Change | Verdict |
+|---|---|
+| new R1 HIGH, any new R3, any new R5 | SEVERE |
+| new R1/R2 MEDIUM, new R4 | WARNING |
+| any new locale finding | SEVERE |
+| finding disappeared | informational |
+
+Exit codes: 0 no severe findings, 1 severe findings present, 3 usage/input error.
+
+The money allowlist is always the one next to `audit-diff.py`, not the target tree's: a tree
+without the allowlist file would otherwise make every reviewed finding look like a regression.
+
+## Phase-C checks this encodes
+
+- `CardHistory.kt` R1 must disappear (hist switched to intersection semantics).
+- `CardBalanceDisplay.kt` R5 must disappear (bal made the renderer read `isPartial`).
+- An R5 at a *different* path is the same defect in new code, so it is SEVERE too.
+- `balance_partial_amount` must not be identical across all nine locales; the locale tool
+  now checks that directly rather than relying on key/placeholder equality.

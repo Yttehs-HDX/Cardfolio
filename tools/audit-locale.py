@@ -135,6 +135,7 @@ def compare_groups(res_dir: str) -> tuple[list[str], dict[str, int]]:
     if not base:
         findings.append(f"{res_dir}/{BASE}: no string/plurals resources found")
         return findings, stats
+
     stats["keys"] = len(base)
 
     for folder in FULL_LOCALES[1:]:
@@ -204,7 +205,35 @@ def compare_groups(res_dir: str) -> tuple[list[str], dict[str, int]]:
                 findings.append(
                     f"{entry.file}:{entry.line} {key} is {entry.kind} but {BASE} has {base[key].kind}"
                 )
+    findings.extend(check_marker_is_translated(res_dir, base))
     return findings, stats
+
+
+# A user-facing marker must not be identical in every language: identical text across all
+# locales means nobody translated it, so a French user reads the English marker.
+MARKER_KEYS = ("balance_partial_amount",)
+
+
+def check_marker_is_translated(res_dir: str, base: dict[str, Entry]) -> list[str]:
+    findings: list[str] = []
+    for key in MARKER_KEYS:
+        if key not in base:
+            continue
+        seen: dict[str, list[str]] = {}
+        for folder in FULL_LOCALES:
+            entries, _ = parse_folder(res_dir, folder)
+            entry = entries.get(key)
+            if entry is None:
+                continue
+            seen.setdefault(entry.text.strip(), []).append((folder, entry))
+        if len(seen) < 2:
+            folders = sorted(f for group in seen.values() for f, _ in group)
+            origin = base[key]
+            findings.append(
+                f"{origin.file}:{origin.line} {key} has the same text in every locale "
+                f"({', '.join(folders)}); it looks untranslated"
+            )
+    return findings
 
 
 def main(argv: list[str]) -> int:
@@ -214,6 +243,11 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--root", default=".", help="repository root (default: current directory)")
     parser.add_argument("--out", default=None, help="also write the report to this file")
+    parser.add_argument(
+        "--tsv",
+        action="store_true",
+        help="machine-readable findings only (for audit-diff)",
+    )
     args = parser.parse_args(argv)
 
     res_dir = os.path.join(args.root, "app", "src", "main", "res").replace(os.sep, "/")
@@ -222,6 +256,10 @@ def main(argv: list[str]) -> int:
         return 3
 
     findings, stats = compare_groups(res_dir)
+    if args.tsv:
+        for item in findings:
+            print(item)
+        return 1 if findings else 0
     out = []
     out.append(f"# audit-locale — {res_dir}")
     out.append(f"# base keys: {stats['keys']}  folders compared: {stats['folders']}")

@@ -907,6 +907,11 @@ def main(argv: list[str]) -> int:
         action="store_true",
         help="print the snippet fingerprint of every finding, for adding an allowlist entry",
     )
+    parser.add_argument(
+        "--tsv",
+        action="store_true",
+        help="machine-readable output: rule, severity, path, line, gate (for audit-diff)",
+    )
     args = parser.parse_args(argv)
 
     if not os.path.isdir(os.path.join(args.root, SRC_REL)):
@@ -914,6 +919,16 @@ def main(argv: list[str]) -> int:
         return 3
 
     findings, sources = run(args.root, args.allowlist)
+    if args.tsv:
+        # Stable columns for diffing: the line number is deliberately included so a move is
+        # visible, but audit-diff compares on (rule, path) and treats a line change as a move.
+        for item in findings:
+            gate = "allowlisted" if item.reason is not None else "gating"
+            print(f"{item.rule}\t{item.severity}\t{item.path}\t{item.line}\t{gate}")
+        gating = [item for item in findings if item.reason is None]
+        if any(item.severity == "HIGH" for item in gating):
+            return 2
+        return 1 if gating else 0
     if args.print_fingerprint:
         for item in findings:
             print(f"{item.rule}\t{item.path}\t{snippet_fingerprint(item.snippet)}\t{item.snippet}", file=sys.stderr)

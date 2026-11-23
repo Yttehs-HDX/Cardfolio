@@ -1,0 +1,13 @@
+# Raw device dumps: real financial data. Never commit these.
+wallet.db
+wallet.db-wal
+wallet.db-shm
+settings.preferences_pb
+
+# Local FX snapshot pulled from a device; regenerate with docs/audit/total-oracle.md.
+settings.preferences_pb
+
+# SQLite sidecars are regenerated on open.
+*.db-shm
+*.db-wal
+__pycache__/

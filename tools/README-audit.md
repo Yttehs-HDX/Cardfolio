@@ -93,3 +93,23 @@ invented key or a changed placeholder is a finding.
 
 This does not replace `LocalizationResourcesTest`, which additionally covers
 `locales_config.xml`, British spellings and CJK leaking into the base folder.
+
+# Top-bar total verifier
+
+`tools/verify-total.py` recomputes the wallet's top-bar total from `wallet.db` and a rate
+snapshot, so a number can be checked for *correctness* and not only for change.
+
+```sh
+python3 tools/verify-total.py --db wallet.db --primary CNY --fx-prefs settings.preferences_pb --ui 7799.47
+python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
+  --primary CNY --rates docs/audit/sample/fx-rates.json --ui 7799.47
+```
+
+Exit codes: 0 verified, 1 mismatch, 2 unverifiable (missing rate or amount — never an
+approximation), 3 usage/input error. It reproduces the app's filters exactly (visible +
+showBalance + includeInTotal, selected connection only, remote-over-local, dedupe by
+source+connection+account, archived excluded, sum per currency then convert once) and prints
+two wrong orderings alongside the correct one so the cost of converting early is visible.
+
+Worked example and rate provenance: `docs/audit/total-oracle.md`. Raw device dumps
+(`wallet.db*`, `settings.preferences_pb`) are gitignored under `docs/audit/sample/`.

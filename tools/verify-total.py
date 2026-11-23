@@ -3,8 +3,11 @@
 
 Run from the repository root:
 
-    python3 tools/verify-total.py --db docs/audit/sample/wallet.db --primary CNY \
+    python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db --primary CNY \
         --rates docs/audit/sample/fx-rates.json --ui 7799.47
+    python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
+        --card 20ecce18-c3a3-4d89-8a2e-db42ea1e26d6 --rates docs/audit/sample/fx-rates.json \
+        --ui 2989.80
     python3 tools/verify-total.py --help
 
 The point is to answer "is the number on the top bar *correct*", not "did it change".
@@ -34,8 +37,14 @@ The app's own filter is reproduced exactly (WalletData.kt + CardBalanceAggregati
   * archived accounts excluded; a null amount makes the total unverifiable, never zero
   * amounts summed per source currency first, then each currency total converted once
 
-Exit codes: 0 verified (matches --ui, or no --ui given), 1 mismatch, 2 unverifiable,
-3 usage/input error.
+Modes
+  --primary CODE    the top-bar total
+  --card ENTRY_ID   one card face, in that card's own currency. A card with an unvalued
+                    account reports the missing names and exits 2: the visible amount is
+                    correct for the valued accounts but is not the true balance.
+
+Exit codes: 0 verified (matches --ui, or no --ui given), 1 mismatch, 2 unverifiable or
+incomplete, 3 usage/input error.
 """
 
 from __future__ import annotations
@@ -455,6 +464,131 @@ def two_step(card_accounts: dict[str, list[Account]], display: dict[str, str | N
 
 
 # ---------------------------------------------------------------------------
+# one card
+# ---------------------------------------------------------------------------
+
+
+def dominant_currency(accounts: list[Account]) -> str | None:
+    """Currency with the largest summed amount, ties broken alphabetically.
+
+    Mirrors `dominantCurrency`: compare in major units so different minor-unit scales
+    stay comparable, then by code.
+    """
+    per_currency: dict[str, int] = defaultdict(int)
+    for account in accounts:
+        if account.minor is not None:
+            per_currency[account.currency] += account.minor
+    if not per_currency:
+        return None
+    ranked = sorted(
+        per_currency.items(),
+        key=lambda item: (-to_decimal(item[1], item[0]), item[0]),
+    )
+    return ranked[0][0]
+
+
+def card_balance(conn: sqlite3.Connection, profile: str, entry_id: str, rates: Rates):
+    """Recompute one card's face amount, or explain why it cannot be valued.
+
+    Mirrors `aggregateCardBalance` + `cardCurrency`:
+      * parts = the card's bound accounts, remote first; a remotely bound card ignores its
+        local binding row, exactly as the wallet does
+      * the card's currency is displayCurrency, else the dominant bound currency
+      * a null amount is never zero: it is named, and the amount covers only valued accounts
+      * each source currency is summed first, then converted once to the card currency
+      * any currency without a usable rate makes the card unverifiable, not approximate
+    """
+    row = conn.execute(
+        "select displayCurrency from profile_entries where profileId = ? and entryId = ?",
+        (profile, entry_id),
+    ).fetchone()
+    if row is None:
+        raise InputError(f"card {entry_id} is not in profile {profile}")
+    explicit = row["displayCurrency"]
+
+    selected = conn.execute(
+        "select connectionId from remote_selection where profileId = ?", (profile,)
+    ).fetchone()
+    selected_id = selected["connectionId"] if selected else None
+
+    # This card's own bindings, independent of the top-bar filters: a card with
+    # showBalance=0 or includeInTotal=0 still has a face worth verifying.
+    bound: list[Account] = []
+    remote_rows = conn.execute(
+        "select connectionId, accountId from remote_bindings "
+        "where profileId = ? and entryId = ? order by connectionId, accountId",
+        (profile, entry_id),
+    ).fetchall()
+    for binding in remote_rows:
+        if selected_id and binding["connectionId"] != selected_id:
+            # The app reads only the selected connection; a binding on another connection
+            # never reaches any card face.
+            continue
+        stored = conn.execute(
+            "select name, currency, type, value from remote_accounts "
+            "where connectionId = ? and accountId = ?",
+            (binding["connectionId"], binding["accountId"]),
+        ).fetchone()
+        if stored is None:
+            bound.append(Account(("REMOTE", binding["connectionId"], binding["accountId"]),
+                                 "REMOTE", binding["connectionId"], binding["accountId"],
+                                 "<missing>", "?", None, False, None, "?"))
+            continue
+        raw = stored["value"]
+        minor = None
+        if raw is not None:
+            try:
+                minor = to_minor(Decimal(raw), stored["currency"])
+            except Exception:
+                minor = None
+        bound.append(Account(
+            ("REMOTE", binding["connectionId"], binding["accountId"]), "REMOTE",
+            binding["connectionId"], binding["accountId"], stored["name"],
+            stored["currency"], minor, False, raw, stored["type"],
+        ))
+    if not remote_rows:
+        # Remote bindings take precedence for the same card, as in the wallet.
+        for binding in conn.execute(
+            "select b.accountId, a.name, a.currencyCode, a.archived "
+            "from account_bindings b join financial_accounts a on a.id = b.accountId "
+            "where b.profileId = ? and b.entryId = ? order by b.accountId",
+            (profile, entry_id),
+        ):
+            bound.append(Account(
+                ("MANUAL", "", binding["accountId"]), "MANUAL", None, binding["accountId"],
+                binding["name"], binding["currencyCode"], None, bool(binding["archived"]),
+                None, "MANUAL",
+            ))
+
+    fill_local_balances(conn, bound)
+
+    target = (explicit or "").strip() or dominant_currency(bound)
+    if not target:
+        return None, "the card has no bound account to infer a currency from", bound, explicit, None, [], {}, {}
+
+    valued = [a for a in bound if a.minor is not None]
+    missing = [a for a in bound if a.minor is None]
+    if not valued:
+        return None, "no bound account could be valued", bound, explicit, target, missing, {}, {}
+
+    per_currency: dict[str, int] = defaultdict(int)
+    for account in valued:
+        per_currency[account.currency] += account.minor
+    converted: dict[str, int | None] = {
+        currency: rates.convert(minor, currency, target)
+        for currency, minor in sorted(per_currency.items())
+    }
+    unavailable = sorted(c for c, v in converted.items() if v is None)
+    if unavailable:
+        return (
+            None,
+            "no exchange rate for " + ", ".join(unavailable),
+            bound, explicit, target, missing, dict(per_currency), converted,
+        )
+    return sum(converted.values()), None, bound, explicit, target, missing, dict(per_currency), converted
+
+
+# ---------------------------------------------------------------------------
 # report
 # ---------------------------------------------------------------------------
 
@@ -463,17 +597,110 @@ def money(minor: int, code: str) -> str:
     return f"{to_decimal(minor, code):,.{scale_of(code)}f} {code}"
 
 
+
+def evaluate_card(args) -> int:
+    rates = load_rates(args.rates) if args.rates else load_rates_from_prefs(args.fx_prefs)
+    conn = open_db(args.db)
+    profile = pick_profile(conn, args.profile)
+    total, error, bound, explicit, target, missing, per_currency, converted = card_balance(
+        conn, profile, args.card, rates
+    )
+    name_row = conn.execute("select name from entries where id = ?", (args.card,)).fetchone()
+    card_name = name_row["name"] if name_row else args.card
+
+    out: list[str] = []
+    out.append("# verify-total — single card")
+    out.append(f"db:      {os.path.abspath(args.db)}")
+    out.append(f"profile: {profile}")
+    out.append(f"card:    {args.card}  {card_name}")
+    out.append(f"rates:   {rates.source}")
+    out.append(f"currency:{(' ' + target) if target else ' unresolved'}"
+               + ("  (explicit displayCurrency)" if explicit else "  (dominant bound currency)"))
+    out.append("")
+    out.append(f"bound accounts: {len(bound)}")
+    for account in bound:
+        value = "missing" if account.minor is None else money(account.minor, account.currency)
+        mark = "" if account.minor is not None else "   <- not valued"
+        out.append(f"  [{account.source:6}] {account.name}  {value}{mark}")
+    out.append("")
+
+    if per_currency:
+        out.append("per source currency (summed before conversion):")
+        for currency in sorted(per_currency):
+            subtotal = per_currency[currency]
+            conv = converted.get(currency)
+            line = f"  {currency:4} {money(subtotal, currency):>18}"
+            if conv is not None:
+                line += f"  -> {money(conv, target):>18}"
+            out.append(line)
+        out.append("")
+
+    if missing:
+        names = ", ".join(a.name for a in missing)
+        out.append(f"partial accounts unavailable: {names}")
+        out.append("  the amount below covers ONLY the valued accounts; the missing ones are not 0")
+        out.append("")
+
+    if error:
+        out.append(f"RESULT: unverifiable — {error}")
+        code = 2
+    else:
+        out.append(f"RESULT (card face, one conversion per currency row): {money(total, target)}")
+        # A partial card is a correct application of the rule but an incomplete amount.
+        # Report it as "unverifiable as a whole balance" so it can never be mistaken for a
+        # clean pass; a matching --ui shows the screen is right about the valued accounts.
+        code = 2 if missing else 0
+        if args.ui:
+            try:
+                ui_minor = to_minor(Decimal(str(args.ui).replace(",", "").strip()), target)
+            except Exception:
+                raise InputError(f"--ui {args.ui!r} is not a decimal amount")
+            diff = ui_minor - total
+            out.append("")
+            out.append(f"ui:       {money(ui_minor, target)}")
+            out.append(f"computed: {money(total, target)}")
+            out.append(f"diff:     {money(diff, target)}")
+            if diff == 0:
+                if missing:
+                    out.append("VERDICT: the shown amount matches — for the valued accounts only")
+                    out.append("         the card is still incomplete; the real balance is unknown")
+                else:
+                    out.append("VERDICT: matches — the card face is correct for this snapshot")
+            else:
+                out.append("VERDICT: mismatch — check the card's displayCurrency and the rate snapshot")
+                code = 1
+        if missing:
+            out.append("")
+            out.append("exit 2: incomplete, not an approximation. The true balance is unknown")
+            out.append("        because these accounts report no value: " + ", ".join(a.name for a in missing))
+
+    report = "\n".join(out)
+    print(report)
+    if args.out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(report + "\n")
+    return code
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Recompute Cardfolio's top-bar total independently from wallet.db.",
-        epilog="Exit codes: 0 verified, 1 mismatch, 2 unverifiable, 3 usage/input error.",
+        description=(
+            "Recompute Cardfolio's top-bar total (--primary) or one card face (--card) "
+            "independently from wallet.db."
+        ),
+        epilog=(
+            "Exit codes: 0 verified, 1 mismatch, 2 unverifiable or incomplete "
+            "(a card with an unvalued account), 3 usage/input error."
+        ),
     )
     parser.add_argument("--db", required=True, help="wallet.db (wallet.db-wal/-shm used when present)")
-    parser.add_argument("--primary", required=True, help="primary currency code, e.g. CNY")
+    parser.add_argument("--primary", help="primary currency code, e.g. CNY (required for the top bar)")
     parser.add_argument("--rates", help="FX snapshot JSON (ECB style, per one EUR)")
     parser.add_argument("--fx-prefs", help="app DataStore settings.preferences_pb to read rates from")
     parser.add_argument("--ui", help="number read off the top bar, for the difference")
     parser.add_argument("--profile", help="profile id (default: the only profile)")
+    parser.add_argument("--card", help="verify one card face by entryId instead of the top bar")
     parser.add_argument("--out", help="also write the report here")
     args = parser.parse_args(argv)
 
@@ -485,6 +712,8 @@ def main(argv: list[str]) -> int:
         return 3
 
     try:
+        if args.card:
+            return evaluate_card(args)
         return evaluate(args)
     except InputError as error:
         print(f"verify-total: {error}", file=sys.stderr)
@@ -492,6 +721,8 @@ def main(argv: list[str]) -> int:
 
 
 def evaluate(args) -> int:
+    if not args.primary:
+        raise InputError("--primary is required when verifying the top-bar total")
     primary = args.primary.strip().upper()
     if not re.fullmatch(r"[A-Z]{3}", primary):
         raise InputError(f"--primary {args.primary!r} is not an ISO 4217 code")

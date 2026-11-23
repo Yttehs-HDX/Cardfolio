@@ -113,3 +113,18 @@ two wrong orderings alongside the correct one so the cost of converting early is
 
 Worked example and rate provenance: `docs/audit/total-oracle.md`. Raw device dumps
 (`wallet.db*`, `settings.preferences_pb`) are gitignored under `docs/audit/sample/`.
+
+## Single card
+
+```sh
+python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
+  --card 62128610-9819-43f3-a03d-299622f1aa53 \
+  --rates docs/audit/sample/fx-rates.json --ui 1458.63
+```
+
+`--card` mirrors `aggregateCardBalance` + `cardCurrency`: the card currency is its explicit
+`displayCurrency`, else the dominant bound currency; each source currency is summed and
+converted once. A null account is named, not zeroed, and the run exits **2** even when the
+shown amount matches — the visible number is right for the valued accounts but is not the
+true balance. Card mode deliberately ignores `showBalance`/`includeInTotal`: a hidden card
+still has a face to check.

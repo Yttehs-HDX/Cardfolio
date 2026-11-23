@@ -16,6 +16,42 @@ Exit codes: `0` verified, `1` mismatch, `2` unverifiable (missing rate or amount
 usage/input error. `--fx-prefs <settings.preferences_pb>` reads the rates straight out of
 the app's DataStore instead of a JSON file.
 
+## Modes
+
+| Mode | Purpose |
+|---|---|
+| `--primary CODE` | recompute the top-bar total |
+| `--card ENTRY_ID` | recompute one card face, in that card's own currency |
+
+## Single-card verification
+
+The card mode mirrors `aggregateCardBalance` + `cardCurrency`: a card's currency is its
+explicit `displayCurrency`, otherwise the dominant bound currency; every source currency is
+summed before conversion; and a null amount is never zero — it is named and the amount is
+marked as covering only the valued accounts. A card with a missing account exits **2**, so
+the number can never be mistaken for a complete balance even when it matches the screen.
+
+Four card faces from the same device capture, all exact:
+
+```sh
+python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
+  --card <entryId> --rates docs/audit/sample/fx-rates.json --ui <number on the card>
+```
+
+| Card | entryId | Face | Recomputed | Match |
+|---|---|---|---|---|
+| 招商 | `20ecce18-c3a3-4d89-8a2e-db42ea1e26d6` | ¥2,989.80 | 2,989.80 CNY | exact |
+| 兴业 | `1a7f6703-790d-4447-bcb5-236e8a24cc0d` | ¥1,000.86 | 1,000.86 CNY | exact |
+| 中行 2233 | `13802168-fd0c-4746-a9ef-7c23118725ac` | ¥216.57 | 216.57 CNY | exact |
+| 滙豐 One | `62128610-9819-43f3-a03d-299622f1aa53` | HK$1,458.63 | 1,458.63 HKD | exact |
+
+The other seven included cards recompute as 948.01, 0.00, 49.40, 0.00 and 4.00 CNY and
+296.54, 1,292.91 HKD; only the four above were captured on screen.
+
+A partial card was checked by binding an unvalued HKD account to a card: the tool prints
+`partial accounts unavailable: <name>`, states that the amount covers only valued accounts,
+and exits 2 both with and without `--ui`.
+
 ## Verified sample
 
 Device capture `cold-4.png`, top bar reading **¥7,799.47**, primary currency **CNY**.
@@ -116,8 +152,30 @@ Taken from `WalletData.kt` + `CardBalanceAggregation.kt`, not from the docs alon
 - a null amount makes the total unverifiable — the tool exits 2 rather than substituting 0
 - sums per source currency first, then one conversion per currency, half-even once
 
+## Sample coverage — what this data does and does not exercise
+
+The description "63 remote accounts, all CASH with values" understates the file. The real
+composition is:
+
+| Fact | Count | Effect on the verified total |
+|---|---|---|
+| Remote accounts | 63 | most are irrelevant: only 25 bound accounts count |
+| Account types | 44 CASH, 18 SECURITIES, 1 CREDIT_CARD | the SECURITIES and CREDIT_CARD rows are all unbound to included cards |
+| Accounts with a null value | 6 (1 CREDIT_CARD, 5 SECURITIES) | none is bound to an included card, so no partial path fires |
+| Currencies present | CNY, HKD, USD, EUR, GBP, PHP, SGD | only CNY, HKD, USD contribute |
+| Bindings | 28 | 25 on included cards, 3 on `includeInTotal=0` card `da119c29` |
+| Manual accounts | 1 (CNY) | bound to `showBalance=0` card `17aedaf2`, excluded |
+
+**Consequence:** this sample verifies the happy path — multiple currencies, per-currency
+summing, one conversion each, deduplication, and the include/exclude flags. It does **not**
+exercise: a securities account inside the total, a credit-card liability inside the total, a
+null amount on an included card, or a manual ledger balance inside the total. Those need a
+purpose-built fixture before anyone claims they are covered.
+
 ## Known limits
 
+- Card mode ignores `showBalance`/`includeInTotal`: a hidden or excluded card still has a
+  face worth verifying, so only the top-bar mode applies those filters.
 - The tool does not evaluate "as of" instantly: `now` is treated as "after every stored
   event", matching the top bar's current-balance semantics.
 - Only the selected remote connection is read, exactly like the app. Bindings on other

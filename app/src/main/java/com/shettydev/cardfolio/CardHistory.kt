@@ -213,6 +213,11 @@ private fun sumSeries(currency: String, series: List<HistorySeries>): HistorySer
 /**
  * Groups upstream account histories by currency, keeping only complete valuations. A currency
  * shared by several accounts only reports dates every account covers.
+ *
+ * An account with no complete valuation is dropped here rather than carried as an empty series:
+ * it can never share a date with its currency's other accounts, and an empty intersection would
+ * erase them. This mirrors [localHistorySeries], which only emits a series once an account has a
+ * record, so both producers agree that a series implies at least one point.
  */
 internal fun remoteHistorySeries(
     histories: List<RemoteAccountHistory>,
@@ -223,7 +228,7 @@ internal fun remoteHistorySeries(
         require(byId.put(history.accountId, history) == null) { "Duplicate account history" }
         require(history.accountId in request.remoteAccountIds) { "Unexpected account history" }
     }
-    return mergeHistorySeries(byId.values.map { remoteSeries(it) })
+    return mergeHistorySeries(byId.values.mapNotNull { remoteSeries(it) })
 }
 
 /** Upstream aggregation with no local accounts involved. */
@@ -233,9 +238,10 @@ internal fun aggregateCardHistory(
     fetchedAt: Long,
 ): CardHistory = CardHistory(request, remoteHistorySeries(histories, request), fetchedAt)
 
-private fun remoteSeries(history: RemoteAccountHistory): HistorySeries {
-    val currency = history.currency.trim().uppercase(Locale.ROOT)
+private fun remoteSeries(history: RemoteAccountHistory): HistorySeries? {
     val complete = history.points.filter { it.status == RemoteValueStatus.COMPLETE }
+    if (complete.isEmpty()) return null
+    val currency = currencyOf(history)
     return HistorySeries(
         id = "remote:$currency",
         currency = currency,
@@ -247,6 +253,9 @@ private fun remoteSeries(history: RemoteAccountHistory): HistorySeries {
         sources = setOf(HistorySource.REMOTE),
     )
 }
+
+private fun currencyOf(history: RemoteAccountHistory): String =
+    history.currency.trim().uppercase(Locale.ROOT)
 
 /**
  * Daily balances for local manual accounts, using the [BalanceCalculator] rule: the latest
@@ -338,6 +347,8 @@ internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rate
     // Idempotent: a history that already carries a total is returned untouched, so re-applying it
     // after a cache hit or a recomposition can never stack a second total series.
     if (history.total != null) return history
+    // Every series carries at least one point by construction (see remoteHistorySeries and
+    // localHistorySeries), so a currency that exists is a currency with data.
     val series = history.series
     if (series.size < 2 || rates == null) return history
     if (series.map { it.currency }.distinct().size < 2) return history

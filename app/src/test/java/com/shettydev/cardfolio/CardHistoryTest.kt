@@ -354,8 +354,9 @@ class CardHistoryTest {
     @Test fun allChipOnlyExistsForAMultiCurrencyCard() {
         val converted = withTotalSeries(multiCurrencyHistory(), "HKD", rates("USD" to "1", "HKD" to "2"))
         val chips = historyChips(converted)
-        // One chip per currency plus the converted total.
-        assertEquals(listOf("remote:HKD", "remote:USD", HistorySeries.TOTAL_SERIES_ID), chips.map { it.id })
+        // The converted total leads so the card's whole balance is the first chip, followed by
+        // one chip per native currency.
+        assertEquals(listOf(HistorySeries.TOTAL_SERIES_ID, "remote:HKD", "remote:USD"), chips.map { it.id })
         val single = aggregateCardHistory(
             listOf(history("a", "USD", point("2026-01-01", "1")), history("b", "USD", point("2026-01-01", "2"))),
             year,

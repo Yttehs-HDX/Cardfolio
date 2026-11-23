@@ -376,11 +376,12 @@ internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rate
 }
 
 /**
- * The series a card back shows as chips, in display order: one per currency, then the converted
- * total when it exists. Kept out of the composable so the "All" chip can be asserted in tests.
+ * The series a card back shows as chips, in display order. The converted total leads, because it
+ * is the card's whole balance and the number most users want first; the native per-currency series
+ * follow. Kept out of the composable so the chip order can be asserted in tests.
  */
 internal fun historyChips(history: CardHistory): List<HistorySeries> =
-    history.series + listOfNotNull(history.total)
+    listOfNotNull(history.total) + history.series
 
 /**
  * Chip id to select for a card. A preferred currency always resolves to its native series, so
@@ -390,7 +391,11 @@ internal fun defaultHistoryChipId(history: CardHistory, preferredCurrency: Strin
     val chips = historyChips(history)
     return chips.firstOrNull {
         it.id != HistorySeries.TOTAL_SERIES_ID && it.currency == preferredCurrency
-    }?.id ?: chips.firstOrNull()?.id
+    }?.id
+        // The total leads the chips but is never the default: it is a synthesized figure, so a
+        // card opens on the real series it holds.
+        ?: chips.firstOrNull { it.id != HistorySeries.TOTAL_SERIES_ID }?.id
+        ?: chips.firstOrNull()?.id
 }
 
 sealed interface CardHistoryUiState {

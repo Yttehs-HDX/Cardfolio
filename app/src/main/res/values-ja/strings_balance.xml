@@ -11,6 +11,7 @@
     <string name="balance_rate_loading">為替レートを取得中</string>
     <string name="balance_no_balance">残高なし</string>
     <string name="balance_partial_unavailable_total">一部のアカウントを取得できません</string>
+    <string name="balance_partial_amount">%1$s（一部）</string>
     <string name="balance_rate_unavailable">為替レートを取得できません</string>
     <string name="balance_cache_incomplete">キャッシュが不完全な可能性があります</string>
     <string name="balance_original_currency">元の通貨 %1$s</string>

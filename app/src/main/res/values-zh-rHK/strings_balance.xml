@@ -11,6 +11,7 @@
     <string name="balance_rate_loading">正在取得匯率</string>
     <string name="balance_no_balance">無餘額</string>
     <string name="balance_partial_unavailable_total">部分戶口無法取得</string>
+    <string name="balance_partial_amount">%1$s（部分）</string>
     <string name="balance_rate_unavailable">匯率無法取得</string>
     <string name="balance_cache_incomplete">快取可能不完整</string>
     <string name="balance_original_currency">原本貨幣 %1$s</string>

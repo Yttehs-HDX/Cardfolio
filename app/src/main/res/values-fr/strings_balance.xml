@@ -11,6 +11,7 @@
     <string name="balance_rate_loading">Récupération des taux de change</string>
     <string name="balance_no_balance">Aucun solde</string>
     <string name="balance_partial_unavailable_total">Certains comptes indisponibles</string>
+    <string name="balance_partial_amount">%1$s (partiel)</string>
     <string name="balance_rate_unavailable">Taux de change indisponible</string>
     <string name="balance_cache_incomplete">Le cache peut être incomplet</string>
     <string name="balance_original_currency">Devise d\'origine %1$s</string>

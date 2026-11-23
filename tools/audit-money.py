@@ -150,7 +150,11 @@ def load_sources(root: str) -> list[Source]:
 # scopes
 # ---------------------------------------------------------------------------
 
-FUN_RE = re.compile(r"\b(?:fun|suspend\s+fun)\s+(?:<[^>]*>\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+# `fun name(`, and extension receivers `fun Type<Args>.name(`.
+FUN_RE = re.compile(
+    r"\b(?:fun|suspend\s+fun)\s+(?:<[^>]*>\s*)?"
+    r"(?:(?:[A-Za-z_][A-Za-z0-9_.]*(?:<[^>()]*>)?)\s*\.\s*)?"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 
 @dataclass
@@ -569,6 +573,177 @@ def rule_unlabeled_conversion(src: Source, scopes: list[Scope]) -> list[Finding]
     return found
 
 
+
+# ---------------------------------------------------------------------------
+# R5 — the partial-amount signal must reach the renderer
+# ---------------------------------------------------------------------------
+
+# A "partial-signal field" is a data field whose name says an amount leaves accounts out.
+# Names are matched by meaning, not by any specific UI token: the rule must keep working if
+# the marker string or the field is renamed.
+PARTIAL_FIELD_NAME = re.compile(r"(?i)^(missing|partial|incomplete|omitted|excluded)\w*$")
+AMOUNT_FIELD_NAME = re.compile(r"(?i)^(amount|balance|total|value)\w*$")
+DATA_CLASS = re.compile(r"\bdata\s+class\s+([A-Za-z_][A-Za-z0-9_]*)")
+FIELD_DECL = re.compile(r"\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^,)\n]+)")
+# A formatting call that turns an amount into the string a user reads.
+AMOUNT_RENDER = re.compile(
+    r"\b(amount|balance|total|value)\b\s*(?:!!)?\s*(?:\.|\?)?\s*(?:format|toString|text|display|amountDisplay)\s*\("
+)
+# A property accessor on the balance type: `val CardBalance.isPartial get() = ...`
+PROPERTY_ACCESSOR = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_.]*(?:<[^>]*>)?)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+
+def field_names_of(body: str) -> tuple[list[str], list[str]]:
+    amount_fields, partial_fields = [], []
+    for field in FIELD_DECL.finditer(body):
+        field_name, field_type = field.group(1), field.group(2).strip()
+        if "?" in field_type and AMOUNT_FIELD_NAME.match(field_name):
+            amount_fields.append(field_name)
+        if PARTIAL_FIELD_NAME.match(field_name):
+            partial_fields.append(field_name)
+    return amount_fields, partial_fields
+
+
+def balance_types(sources: list[Source]) -> dict[str, dict[str, list[str]]]:
+    """Types carrying a nullable amount, plus their partial-signal fields.
+
+    Also discovers partial-signal *properties* (e.g. `isPartial`) so a renderer that reads the
+    derived predicate counts as reading the signal. Fields take precedence; a property is only
+    registered when some type already has a partial field, keeping the rule data-driven.
+    """
+    found: dict[str, dict[str, list[str]]] = {}
+    for src in sources:
+        for match in DATA_CLASS.finditer(src.masked):
+            name = match.group(1)
+            paren = src.masked.find("(", match.end())
+            if paren < 0:
+                continue
+            close = match_paren(src, paren)
+            if close < 0:
+                continue
+            amount_fields, partial_fields = field_names_of(src.masked[paren : close + 1])
+            if amount_fields and partial_fields:
+                found[name] = {"partial": partial_fields, "amount": amount_fields, "predicates": []}
+    # Derived predicates: `val CardBalance.isPartial get() = ...missingAccounts.isNotEmpty()`
+    for src in sources:
+        for match in PROPERTY_ACCESSOR.finditer(src.masked):
+            owner, prop = match.group(1), match.group(2)
+            base = owner.split(".")[-1].split("<")[0]
+            if base not in found:
+                continue
+            line_end = src.masked.find("\n", match.end())
+            body_end = line_end if line_end > 0 else len(src.masked)
+            # grab the rest of the expression body (same or following lines up to a blank line)
+            window_end = min(len(src.masked), body_end + 400)
+            body = src.masked[match.end() : window_end]
+            if any(re.search(rf"\b{re.escape(f)}\b", body) for f in found[base]["partial"]):
+                found[base].setdefault("predicates", []).append(prop)
+    return found
+
+
+def signal_names(fields: dict) -> list[str]:
+    return list(fields["partial"]) + list(fields.get("predicates", []))
+
+
+def rule_partial_signal_reaches_renderer(sources: list[Source]) -> list[Finding]:
+    """R5: a type can hold a non-null amount while omitting accounts, and the renderer ignores it.
+
+    Provable claim, and the only one made here: for every extension renderer `Type.renderer()`
+    that formats the amount, the function body must read a partial-signal field or a derived
+    predicate that reads one. Whether every downstream pixel path shows the marker is a
+    cross-composition question this static pass does not answer; the inventory below lists each
+    consumer so that part can be reviewed.
+    """
+    found: list[Finding] = []
+    types = balance_types(sources)
+    if not types:
+        return found
+    for src in sources:
+        for type_name, fields in types.items():
+            if f"{type_name}." not in src.masked:
+                continue
+            for scope in scopes_of(src):
+                text = scope_text(src, scope)
+                if not re.search(rf"\bfun\s+(?:[A-Za-z_][A-Za-z0-9_.]*(?:<[^>]*>)?\s*\.\s*)?{re.escape(type_name)}\s*\.", text):
+                    continue
+                if not AMOUNT_RENDER.search(text):
+                    continue
+                if any(re.search(rf"\b{re.escape(name)}\b", text) for name in signal_names(fields)):
+                    continue
+                line = None
+                for offset, masked_line in enumerate(text.split("\n")):
+                    if AMOUNT_RENDER.search(masked_line):
+                        line = scope.start + offset + 1
+                        break
+                found.append(
+                    Finding(
+                        "R5",
+                        "HIGH",
+                        src.path,
+                        line or (scope.start + 1),
+                        f"`{type_name}` can hold a non-null amount with "
+                        f"{'/'.join(fields['partial'])} set, but `{scope.name}` renders the amount "
+                        f"without reading any partial signal — the user sees a complete-looking number",
+                        src.lines[(line or (scope.start + 1)) - 1].strip(),
+                    )
+                )
+    return found
+
+
+def inventory_partial_consumers(sources: list[Source]) -> list[str]:
+    """Every balance type and each consumer, with whether it reads the partial signal.
+
+    A consumer that only delegates to the type's own renderer (`balance.amountDisplay()`)
+    is reported as delegating rather than as ignoring the signal: the signal reaches the user
+    through the renderer, which is checked separately by R5.
+    """
+    types = balance_types(sources)
+    if not types:
+        return ["  (no data class carries both a nullable amount and a partial-signal field)"]
+    lines: list[str] = []
+    for type_name, fields in sorted(types.items()):
+        names = signal_names(fields)
+        lines.append(f"  {type_name}: signal {names}, amount {fields['amount']}")
+        # Renderers defined on the type itself: a call to one of these carries the signal.
+        delegates = {
+            scope.name
+            for src in sources
+            for scope in scopes_of(src)
+            if re.search(
+                rf"\bfun\s+(?:[A-Za-z_][A-Za-z0-9_.]*(?:<[^>]*>)?\s*\.\s*)?"
+                rf"{re.escape(type_name)}\s*\.\s*{re.escape(scope.name)}\s*\(",
+                scope_text(src, scope),
+            )
+        }
+        delegates |= {
+            m.group(2) for src in sources for m in PROPERTY_ACCESSOR.finditer(src.masked)
+            if m.group(1).split(".")[-1].split("<")[0] == type_name
+        }
+        for src in sources:
+            if type_name not in src.masked:
+                continue
+            for scope in scopes_of(src):
+                text = scope_text(src, scope)
+                if not re.search(rf"\b{re.escape(type_name)}\b", text):
+                    continue
+                reads = [n for n in names if re.search(rf"\b{re.escape(n)}\b", text)]
+                called = sorted(
+                    d for d in delegates
+                    if d != scope.name and re.search(rf"\.{re.escape(d)}\s*\(", text)
+                )
+                if reads:
+                    status = "reads " + "/".join(reads)
+                elif called:
+                    status = "delegates to " + "/".join(called) + "() (signal handled there)"
+                else:
+                    status = "does NOT read the signal"
+                if AMOUNT_RENDER.search(text):
+                    status += "  [renders an amount]"
+                lines.append(f"    {src.path}:{scope.start + 1} {scope.name} — {status}")
+    return lines
+
 # ---------------------------------------------------------------------------
 # report
 # ---------------------------------------------------------------------------
@@ -656,6 +831,7 @@ def run(root: str, allowlist_path: str | None = None) -> list[Finding]:
         findings.extend(rule_swallowed_add(src, scopes))
         findings.extend(rule_double_conversion(src, scopes))
         findings.extend(rule_unlabeled_conversion(src, scopes))
+    findings.extend(rule_partial_signal_reaches_renderer(sources))
     seen = set()
     unique = []
     for item in findings:
@@ -669,10 +845,10 @@ def run(root: str, allowlist_path: str | None = None) -> list[Finding]:
     entries, problems = load_allowlist(path)
     for problem in problems:
         print(f"audit-money: allowlist: {problem}", file=sys.stderr)
-    return apply_allowlist(unique, entries)
+    return apply_allowlist(unique, entries), sources
 
 
-def render(root: str, findings: list[Finding]) -> str:
+def render(root: str, findings: list[Finding], sources: list[Source]) -> str:
     active = [item for item in findings if item.reason is None]
     reviewed = [item for item in findings if item.reason is not None]
     counts = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}
@@ -691,7 +867,7 @@ def render(root: str, findings: list[Finding]) -> str:
     by_rule: dict[str, list[Finding]] = {}
     for item in active:
         by_rule.setdefault(item.rule, []).append(item)
-    for rule in ("R1", "R2", "R3", "R4"):
+    for rule in ("R1", "R2", "R3", "R4", "R5"):
         group = by_rule.get(rule, [])
         out.append(f"== {rule} ({len(group)} hit{'s' if len(group) != 1 else ''})")
         if not group:
@@ -701,6 +877,9 @@ def render(root: str, findings: list[Finding]) -> str:
             out.append(f"      {item.message}")
             out.append(f"      | {item.snippet}")
         out.append("")
+    out.append("== inventory: balance types and their consumers")
+    out.extend(inventory_partial_consumers(sources))
+    out.append("")
     out.append(f"== reviewed (allowlisted, {len(reviewed)} hit{'s' if len(reviewed) != 1 else ''})")
     if not reviewed:
         out.append("  none")
@@ -734,11 +913,11 @@ def main(argv: list[str]) -> int:
         print(f"audit-money: not a Cardfolio checkout: {os.path.abspath(args.root)}", file=sys.stderr)
         return 3
 
-    findings = run(args.root, args.allowlist)
+    findings, sources = run(args.root, args.allowlist)
     if args.print_fingerprint:
         for item in findings:
             print(f"{item.rule}\t{item.path}\t{snippet_fingerprint(item.snippet)}\t{item.snippet}", file=sys.stderr)
-    report = render(args.root, findings)
+    report = render(args.root, findings, sources)
     print(report)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

@@ -1,6 +1,6 @@
 # audit-money — app/src/main
 # root: /home/shetty/Project/Cardfolio-audit
-# gating findings: 2 (HIGH 0, MEDIUM 2, LOW 0)
+# gating findings: 3 (HIGH 1, MEDIUM 2, LOW 0)
 # reviewed/allowlisted: 1 (below, do not gate)
 # exit: 0 none / 1 findings below HIGH / 2 at least one HIGH / 3 usage error
 
@@ -19,6 +19,20 @@
 
 == R4 (0 hits)
   none
+
+== R5 (1 hit)
+  [HIGH] app/src/main/java/com/shettydev/cardfolio/CardBalanceDisplay.kt:10
+      `CardBalance` can hold a non-null amount with missingRate set, but `amountDisplay` renders the amount without reading any partial signal — the user sees a complete-looking number
+      | amount != null -> amount!!.format()
+
+== inventory: balance types and their consumers
+  CardBalance: signal ['missingRate'], amount ['amount']
+    app/src/main/java/com/shettydev/cardfolio/CardBalanceAggregation.kt:59 aggregateCardBalance — reads missingRate
+    app/src/main/java/com/shettydev/cardfolio/CardBalanceDisplay.kt:8 amountDisplay — does NOT read the signal  [renders an amount]
+    app/src/main/java/com/shettydev/cardfolio/CardDetailScreen.kt:40 CardDetailScreen — does NOT read the signal
+    app/src/main/java/com/shettydev/cardfolio/MainActivity.kt:149 WalletScreen — does NOT read the signal
+    app/src/main/java/com/shettydev/cardfolio/MainActivity.kt:512 CardFaceView — delegates to amountDisplay() (signal handled there)  [renders an amount]
+    app/src/main/java/com/shettydev/cardfolio/MainActivity.kt:563 CardEditor — delegates to amountDisplay() (signal handled there)
 
 == reviewed (allowlisted, 1 hit)
   [MEDIUM] app/src/main/java/com/shettydev/cardfolio/finance/BalanceCalculator.kt:35 — Ledger definition, not a missing value: with no snapshot at or before t the balance starts at zero and accumulates the account's transactions. Zero is the correct initial state here, and every snapshot/transaction currency is validated per account before the sum.

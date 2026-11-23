@@ -31,6 +31,7 @@ source line.
 | R2 | Money addition inside a `try`/`runCatching` whose failure is collapsed to `null`, so a currency mismatch looks like an absent value | MEDIUM, HIGH if the same function also substitutes zero |
 | R3 | the same amount converted twice: nested `convertMoney(...)` or a converted local converted again | HIGH |
 | R4 | a function calls `convertMoney` but never emits a conversion disclosure (`balance_converted`, `converted = true`, rate-missing labels) | MEDIUM |
+| R5 | a balance type can hold a non-null amount while some accounts are omitted, but the renderer never reads the partial signal — the user sees a complete-looking number | HIGH |
 
 ## Reviewed findings (allowlist)
 
@@ -48,6 +49,19 @@ suppresses anything. The rules themselves are never relaxed.
 Current reviewed entry: `BalanceCalculator.kt` starting a balance at zero when no snapshot exists
 — a ledger definition, not an unknown treated as zero.
 
+R5 is data-driven, not string-driven: it finds balance types whose fields look like
+`missing*`/`partial*`/`incomplete*` alongside a nullable amount, then requires the type's own
+amount renderer to read one of those fields **or a derived predicate that reads one** (e.g.
+`isPartial`). Renaming the marker text or the field keeps the rule working; changing the
+predicate to stop reading the field re-raises it. It does **not** follow the value through
+Compose recomposition, so the report also prints an inventory of every consumer of the type,
+marking each as reading the signal, delegating to a checked renderer, or ignoring it. Read
+the inventory when the rule is silent.
+
+**Boundary, stated plainly:** R5 proves "the amount renderer consults the partial signal".
+It cannot prove that every downstream pixel path shows a marker — that is a cross-function
+composition question. The inventory exists so that part is reviewable rather than assumed.
+
 R1 is deliberately conservative about *what* is defaulted: `x?.flags ?: 0` on a receiver is
 not an amount, and is dropped unless money vocabulary appears on the line. `Money.zero(...)`
 and `BigDecimal.ZERO` can only fill a nullable money value, so they are always reported.
@@ -55,7 +69,12 @@ and `BigDecimal.ZERO` can only fill a nullable money value, so they are always r
 ## Baselines
 
 - `docs/audit/baseline-money.txt` — `polish/details` @ `1f180be`, the pre-change snapshot:
-  2 gating findings (both MEDIUM, none HIGH) plus 1 reviewed entry.
+  3 gating findings (1 HIGH, 2 MEDIUM) plus 1 reviewed entry. The HIGH is R5 on
+  `CardBalanceDisplay.amountDisplay`, the bug that `feat/bal` has since fixed; it should
+  disappear in the merge result, and its persistence would itself be a finding.
+
+Regenerate the snapshot with `--out`; never hand-edit it, or the "same input, same file"
+property is lost.
 - `docs/audit/baseline-locale.txt` — same commit.
 
 Re-run after a merge and diff the reports:

@@ -1,0 +1,24 @@
+# audit-money — app/src/main
+# root: /home/shetty/Project/Cardfolio-audit
+# findings: 3 (HIGH 0, MEDIUM 3, LOW 0)
+# exit: 0 none / 1 findings below HIGH / 2 at least one HIGH / 3 usage error
+
+== R1 (2 hits)
+  [MEDIUM] app/src/main/java/com/shettydev/cardfolio/CardHistory.kt:174
+      fold/sumOf skips a nullable amount, so a missing valuation contributes 0 to the running total; verify the skip is surfaced, not hidden
+      | val total = completeByAccount.fold(BigDecimal.ZERO) { sum, values ->
+  [MEDIUM] app/src/main/java/com/shettydev/cardfolio/finance/BalanceCalculator.kt:35
+      nullable value replaced by a zero Money
+      | var balance = snapshot?.amount ?: Money.zero(account.currencyCode)
+
+== R2 (1 hit)
+  [MEDIUM] app/src/main/java/com/shettydev/cardfolio/CardBalanceAggregation.kt:221
+      `sumMoney` sums Money inside a guard that collapses the failure to null — a currency mismatch and a missing value become indistinguishable
+      | } catch (_: Exception) {
+
+== R3 (0 hits)
+  none
+
+== R4 (0 hits)
+  none
+

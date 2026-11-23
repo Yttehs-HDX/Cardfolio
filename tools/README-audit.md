@@ -1,0 +1,77 @@
+# Money invariant audit
+
+`tools/audit-money.py` — static scan of `app/src/main` for four money invariants.
+No Gradle, no JDK, no network: plain text analysis of Kotlin sources.
+
+```sh
+python3 tools/audit-money.py                 # scan this checkout, print report
+python3 tools/audit-money.py --out FILE      # also write the report to FILE
+python3 tools/audit-money.py --root DIR      # scan another worktree (e.g. a merge result)
+```
+
+Exit codes are fixed and are the machine-readable result:
+
+| Code | Meaning |
+|---|---|
+| 0 | no findings |
+| 1 | findings, none HIGH |
+| 2 | at least one HIGH finding |
+| 3 | usage or path error (not a Cardfolio checkout) |
+
+Comments, string literals and char literals are masked before matching, so prose and
+user-facing messages are never reported. Every hit carries `path:line` plus the verbatim
+source line.
+
+## Rules
+
+| Rule | What it flags | Default severity |
+|---|---|---|
+| R1 | a nullable amount defaulted to zero: `?: 0`, `?: Money.zero(...)`, `?: BigDecimal.ZERO`, `getOrElse { 0 }`, `orZero()`, or a `fold`/`sumOf` that skips a nullable amount | MEDIUM, HIGH on a credit/missing-balance path |
+| R2 | Money addition inside a `try`/`runCatching` whose failure is collapsed to `null`, so a currency mismatch looks like an absent value | MEDIUM, HIGH if the same function also substitutes zero |
+| R3 | the same amount converted twice: nested `convertMoney(...)` or a converted local converted again | HIGH |
+| R4 | a function calls `convertMoney` but never emits a conversion disclosure (`balance_converted`, `converted = true`, rate-missing labels) | MEDIUM |
+
+R1 is deliberately conservative about *what* is defaulted: `x?.flags ?: 0` on a receiver is
+not an amount, and is dropped unless money vocabulary appears on the line. `Money.zero(...)`
+and `BigDecimal.ZERO` can only fill a nullable money value, so they are always reported.
+
+## Baselines
+
+- `docs/audit/baseline-money.txt` — `polish/details` @ `1f180be`, the pre-change snapshot.
+- `docs/audit/baseline-locale.txt` — same commit.
+
+Re-run after a merge and diff the reports:
+
+```sh
+python3 tools/audit-money.py --root /path/to/merged/worktree --out /tmp/after-money.txt
+diff -u docs/audit/baseline-money.txt /tmp/after-money.txt
+```
+
+Compare by `rule + path + line`; a shifted line number is noise, a new `rule + file` pair
+is a real regression. Treat any new R1 on a credit/missing path or any new R3 as severe.
+
+# Locale resource audit
+
+`tools/audit-locale.py` — fast command-line twin of `LocalizationResourcesTest`.
+
+```sh
+python3 tools/audit-locale.py
+python3 tools/audit-locale.py --out FILE
+```
+
+Exit codes: 0 clean, 1 findings, 3 usage/path error.
+
+Checks every full locale (`values`, `values-zh`, `values-zh-rTW`, `values-zh-rHK`,
+`values-ja`, `values-ko`, `values-es`, `values-fr`, `values-de`) against `values/`:
+
+- identical key sets (one finding per missing/extra key, anchored at its `values/` definition),
+- identical format placeholders per key,
+- plurals quantities matching the language's morphology, exactly as the unit test asserts:
+  `en`/`es`/`fr`/`de` need `one`+`other`; `zh`/`zh-TW`/`zh-HK`/`ja`/`ko` use `other` only.
+  Requiring the English plural set everywhere would be wrong for CJK.
+
+Overlays (`values-en-rGB`, `values-en-rAU`) may only override a subset of base keys; an
+invented key or a changed placeholder is a finding.
+
+This does not replace `LocalizationResourcesTest`, which additionally covers
+`locales_config.xml`, British spellings and CJK leaking into the base folder.

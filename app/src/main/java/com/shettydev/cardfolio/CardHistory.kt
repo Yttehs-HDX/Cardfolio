@@ -384,17 +384,14 @@ internal fun historyChips(history: CardHistory): List<HistorySeries> =
     listOfNotNull(history.total) + history.series
 
 /**
- * Chip id to select for a card. A preferred currency always resolves to its native series, so
- * the converted total never wins just because it shares that currency code.
+ * Chip id to select for a card. The card back opens on the converted total when one exists,
+ * because that is the card's whole balance and the chip sits first in the row. Without a total the
+ * card opens on the series matching its own currency, then on whatever series it holds.
  */
 internal fun defaultHistoryChipId(history: CardHistory, preferredCurrency: String?): String? {
     val chips = historyChips(history)
-    return chips.firstOrNull {
-        it.id != HistorySeries.TOTAL_SERIES_ID && it.currency == preferredCurrency
-    }?.id
-        // The total leads the chips but is never the default: it is a synthesized figure, so a
-        // card opens on the real series it holds.
-        ?: chips.firstOrNull { it.id != HistorySeries.TOTAL_SERIES_ID }?.id
+    return chips.firstOrNull { it.id == HistorySeries.TOTAL_SERIES_ID }?.id
+        ?: chips.firstOrNull { it.currency == preferredCurrency }?.id
         ?: chips.firstOrNull()?.id
 }
 

@@ -361,7 +361,9 @@ private fun HistoryReady(
     val allSeries = historyChips(history)
     val chips = allSeries.map { it.id to chipLabel(it) }
     val ids = chips.map { it.first }
-    var selectedId by remember(history.request.cacheKey, preferredCurrency, ids) {
+    var selectedId by remember(history.request.entryId, preferredCurrency, ids) {
+        // Keyed on the card rather than the cache key: changing the range keeps the currency the
+        // user picked, while opening another card starts from the default again.
         mutableStateOf(defaultHistoryChipId(history, preferredCurrency) ?: ids.firstOrNull())
     }
     val activeId = selectedId?.takeIf { it in ids } ?: ids.firstOrNull()

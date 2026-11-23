@@ -367,14 +367,21 @@ class CardHistoryTest {
         assertEquals(listOf("merged:USD"), historyChips(singleConverted).map { it.id })
     }
 
-    @Test fun defaultChipPrefersTheNativeSeriesOverTheConvertedTotal() {
+    @Test fun defaultChipOpensOnTheConvertedTotal() {
         val converted = withTotalSeries(multiCurrencyHistory(), "HKD", rates("USD" to "1", "HKD" to "2"))
-        // HKD is both the card currency and a native series; the default must not be the total.
-        assertEquals("remote:HKD", defaultHistoryChipId(converted, "HKD"))
-        assertEquals("remote:USD", defaultHistoryChipId(converted, "USD"))
-        // An unknown or absent preference falls back to the first native series, never the total.
-        assertEquals("remote:HKD", defaultHistoryChipId(converted, null))
-        assertEquals("remote:HKD", defaultHistoryChipId(converted, "JPY"))
+        // The card back opens on the card's whole balance, which is the leading All chip, even
+        // when the card's own currency also exists as a native series.
+        assertEquals(HistorySeries.TOTAL_SERIES_ID, defaultHistoryChipId(converted, "HKD"))
+        assertEquals(HistorySeries.TOTAL_SERIES_ID, defaultHistoryChipId(converted, "USD"))
+        assertEquals(HistorySeries.TOTAL_SERIES_ID, defaultHistoryChipId(converted, null))
+        // A single-currency card has no total, so it opens on the series matching its currency.
+        val single = aggregateCardHistory(
+            listOf(history("a", "USD", point("2026-01-01", "1")), history("b", "USD", point("2026-01-01", "2"))),
+            year,
+            1L,
+        )
+        assertEquals("merged:USD", defaultHistoryChipId(single, "USD"))
+        assertEquals("merged:USD", defaultHistoryChipId(single, null))
     }
 
     @Test fun sourcesReflectTheRealLedgersBehindTheCard() {

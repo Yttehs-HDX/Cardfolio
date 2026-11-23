@@ -240,6 +240,9 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     fun requestCardHistory(entryId: String) {
         val current = historyController.state.value
         if (current is CardHistoryUiState.Loading && current.entryId == entryId) return
+        // Opening a different card starts from the default window again. The range is a per-card
+        // view choice, so carrying one card's 3M over to the next card hid the 1Y default.
+        if (current.entryId != entryId) historyRange = HistoryRange.YEAR
         historyLookup?.cancel()
         historyLookup = viewModelScope.launch {
             try {

@@ -351,6 +351,31 @@ class CardHistoryTest {
         assertNull(withTotalSeries(single, "USD", rates("USD" to "1")).total)
     }
 
+    @Test fun allChipOnlyExistsForAMultiCurrencyCard() {
+        val converted = withTotalSeries(multiCurrencyHistory(), "HKD", rates("USD" to "1", "HKD" to "2"))
+        val chips = historyChips(converted)
+        // One chip per currency plus the converted total.
+        assertEquals(listOf("remote:HKD", "remote:USD", HistorySeries.TOTAL_SERIES_ID), chips.map { it.id })
+        val single = aggregateCardHistory(
+            listOf(history("a", "USD", point("2026-01-01", "1")), history("b", "USD", point("2026-01-01", "2"))),
+            year,
+            1L,
+        )
+        val singleConverted = withTotalSeries(single, "USD", rates("USD" to "1"))
+        assertNull(singleConverted.total)
+        assertEquals(listOf("merged:USD"), historyChips(singleConverted).map { it.id })
+    }
+
+    @Test fun defaultChipPrefersTheNativeSeriesOverTheConvertedTotal() {
+        val converted = withTotalSeries(multiCurrencyHistory(), "HKD", rates("USD" to "1", "HKD" to "2"))
+        // HKD is both the card currency and a native series; the default must not be the total.
+        assertEquals("remote:HKD", defaultHistoryChipId(converted, "HKD"))
+        assertEquals("remote:USD", defaultHistoryChipId(converted, "USD"))
+        // An unknown or absent preference falls back to the first native series, never the total.
+        assertEquals("remote:HKD", defaultHistoryChipId(converted, null))
+        assertEquals("remote:HKD", defaultHistoryChipId(converted, "JPY"))
+    }
+
     @Test fun sourcesReflectTheRealLedgersBehindTheCard() {
         val remoteOnly = multiCurrencyHistory()
         assertEquals(setOf(HistorySource.REMOTE), remoteOnly.sources)

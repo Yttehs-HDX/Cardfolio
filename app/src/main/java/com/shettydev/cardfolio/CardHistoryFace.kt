@@ -358,18 +358,14 @@ private fun HistoryReady(
     hidden: Boolean,
 ) {
     val history = state.history
-    val chips = history.series.map { it.id to chipLabel(it) }
+    val allSeries = historyChips(history)
+    val chips = allSeries.map { it.id to chipLabel(it) }
     val ids = chips.map { it.first }
     var selectedId by remember(history.request.cacheKey, preferredCurrency, ids) {
-        // A preferred currency always means its native series, never the converted total that
-        // happens to share that currency code.
-        mutableStateOf(
-            history.series.firstOrNull { it.id != HistorySeries.TOTAL_SERIES_ID && it.currency == preferredCurrency }?.id
-                ?: ids.firstOrNull()
-        )
+        mutableStateOf(defaultHistoryChipId(history, preferredCurrency) ?: ids.firstOrNull())
     }
     val activeId = selectedId?.takeIf { it in ids } ?: ids.firstOrNull()
-    val series = history.series.firstOrNull { it.id == activeId }
+    val series = allSeries.firstOrNull { it.id == activeId }
     val emptyDetail = stringResource(R.string.history_no_data_detail) +
         if (series != null && series.skippedDates > 0) {
             " " + pluralStringResource(R.plurals.history_skipped_dates_plural, series.skippedDates, series.skippedDates)

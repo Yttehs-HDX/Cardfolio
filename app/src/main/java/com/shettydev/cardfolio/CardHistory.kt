@@ -375,6 +375,24 @@ internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rate
     return history.copy(total = total)
 }
 
+/**
+ * The series a card back shows as chips, in display order: one per currency, then the converted
+ * total when it exists. Kept out of the composable so the "All" chip can be asserted in tests.
+ */
+internal fun historyChips(history: CardHistory): List<HistorySeries> =
+    history.series + listOfNotNull(history.total)
+
+/**
+ * Chip id to select for a card. A preferred currency always resolves to its native series, so
+ * the converted total never wins just because it shares that currency code.
+ */
+internal fun defaultHistoryChipId(history: CardHistory, preferredCurrency: String?): String? {
+    val chips = historyChips(history)
+    return chips.firstOrNull {
+        it.id != HistorySeries.TOTAL_SERIES_ID && it.currency == preferredCurrency
+    }?.id ?: chips.firstOrNull()?.id
+}
+
 sealed interface CardHistoryUiState {
     val entryId: String?
 

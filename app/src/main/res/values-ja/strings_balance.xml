@@ -20,6 +20,7 @@
     <string name="remote_value_cash">現金残高</string>
     <string name="remote_value_cash_original">元の通貨の現金残高</string>
     <string name="remote_value_securities">時価（現金を除く）</string>
+    <string name="remote_value_total">総資産額（現金含む）</string>
     <string name="remote_value_market">時価</string>
     <string name="remote_value_securities_unsupported">時価はまだサポートされていません</string>
     <string name="remote_value_credit">現在の未払い金額</string>

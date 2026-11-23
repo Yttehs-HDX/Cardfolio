@@ -20,6 +20,7 @@
     <string name="remote_value_cash">现金余额</string>
     <string name="remote_value_cash_original">原币现金余额</string>
     <string name="remote_value_securities">资产市值（不含现金）</string>
+    <string name="remote_value_total">资产总值（含现金）</string>
     <string name="remote_value_market">资产市值</string>
     <string name="remote_value_securities_unsupported">资产市值暂不支持</string>
     <string name="remote_value_credit">当前欠款</string>

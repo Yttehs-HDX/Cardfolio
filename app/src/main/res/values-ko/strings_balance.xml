@@ -20,6 +20,7 @@
     <string name="remote_value_cash">현금 잔액</string>
     <string name="remote_value_cash_original">원래 통화 현금 잔액</string>
     <string name="remote_value_securities">시장 가치(현금 제외)</string>
+    <string name="remote_value_total">총 평가액(현금 포함)</string>
     <string name="remote_value_market">시장 가치</string>
     <string name="remote_value_securities_unsupported">시장 가치는 아직 지원되지 않음</string>
     <string name="remote_value_credit">현재 미결제 금액</string>

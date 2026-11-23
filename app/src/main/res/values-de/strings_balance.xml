@@ -20,6 +20,7 @@
     <string name="remote_value_cash">Barguthaben</string>
     <string name="remote_value_cash_original">Barguthaben in Originalwährung</string>
     <string name="remote_value_securities">Marktwert (ohne Barvermögen)</string>
+    <string name="remote_value_total">Gesamtwert (inkl. Bargeld)</string>
     <string name="remote_value_market">Marktwert</string>
     <string name="remote_value_securities_unsupported">Marktwert wird noch nicht unterstützt</string>
     <string name="remote_value_credit">Aktuell offener Betrag</string>

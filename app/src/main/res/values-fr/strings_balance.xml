@@ -20,6 +20,7 @@
     <string name="remote_value_cash">Solde en espèces</string>
     <string name="remote_value_cash_original">Solde en espèces en devise d\'origine</string>
     <string name="remote_value_securities">Valeur de marché (hors espèces)</string>
+    <string name="remote_value_total">Valeur totale (espèces incl.)</string>
     <string name="remote_value_market">Valeur de marché</string>
     <string name="remote_value_securities_unsupported">La valeur de marché n\'est pas encore prise en charge</string>
     <string name="remote_value_credit">Montant dû actuel</string>

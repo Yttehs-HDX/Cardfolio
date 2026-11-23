@@ -20,6 +20,7 @@
     <string name="remote_value_cash">Cash balance</string>
     <string name="remote_value_cash_original">Original-currency cash balance</string>
     <string name="remote_value_securities">Market value (excluding cash)</string>
+    <string name="remote_value_total">Total value (including cash)</string>
     <string name="remote_value_market">Market value</string>
     <string name="remote_value_securities_unsupported">Market value is not supported yet</string>
     <string name="remote_value_credit">Current amount owed</string>

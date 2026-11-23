@@ -70,6 +70,7 @@ internal fun remoteValueType(valueType: String?): TextRef? {
         "现金余额" -> TextRef.Resource(R.string.remote_value_cash)
         "原币现金余额" -> TextRef.Resource(R.string.remote_value_cash_original)
         "资产市值（不含现金）" -> TextRef.Resource(R.string.remote_value_securities)
+        "资产总值（含现金）" -> TextRef.Resource(R.string.remote_value_total)
         "资产市值" -> TextRef.Resource(R.string.remote_value_market)
         "当前欠款" -> TextRef.Resource(R.string.remote_value_credit)
         else -> raw.takeIf { it.isNotEmpty() }?.let(TextRef::Raw)
@@ -91,10 +92,9 @@ internal fun RemoteAccountEntity.toAccountBalance(connection: RemoteConnectionEn
         TextRef.Resource(R.string.remote_value_securities_unsupported)
     } else null
     val unavailable = when {
-        // REST account values come from /api/v1/valuations/latest, which parseAccounts only maps
-        // into `investmentMarketValue` when that valuation exists and its valueStatus is complete
-        // (WealthfolioClient.parseAccounts). So a non-null value here is an actual valuation; the
-        // old unconditional flag reported "valuation unavailable" for accounts that had one.
+        // REST account values come from /api/v1/valuations/latest. A securities account with no
+        // row at all is cached as zero (no position to price), so a null value here means the row
+        // existed but was incomplete; that stays unknown and is reported as such.
         value == null && type in setOf("SECURITIES", "CRYPTOCURRENCY") &&
             connection.authMode == "REST" -> TextRef.Resource(R.string.balance_valuation_unavailable)
         value == null && type == "CREDIT_CARD" -> TextRef.Resource(R.string.remote_value_credit_unsupported)

@@ -20,6 +20,7 @@
     <string name="remote_value_cash">Saldo en efectivo</string>
     <string name="remote_value_cash_original">Saldo en efectivo en moneda original</string>
     <string name="remote_value_securities">Valor de mercado (sin efectivo)</string>
+    <string name="remote_value_total">Valor total (incluye efectivo)</string>
     <string name="remote_value_market">Valor de mercado</string>
     <string name="remote_value_securities_unsupported">El valor de mercado aún no es compatible</string>
     <string name="remote_value_credit">Importe pendiente actual</string>

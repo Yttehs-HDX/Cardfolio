@@ -8,6 +8,7 @@ import com.shettydev.cardfolio.finance.AccountSource
 import com.shettydev.cardfolio.finance.BindingConflict
 import com.shettydev.cardfolio.finance.DuplicateBindingException
 import com.shettydev.cardfolio.finance.data.RoomFinancialAccountRepository
+import com.shettydev.cardfolio.finance.data.toModel
 import com.shettydev.cardfolio.finance.Money
 import com.shettydev.cardfolio.finance.defaultCurrencyCode
 import com.shettydev.cardfolio.fx.FxRateRepository
@@ -169,18 +170,28 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val historyController = CardHistoryController(
         scope = viewModelScope,
-        loader = { request ->
-            remoteRepo.history(
-                profileId = profileId,
-                entryId = request.entryId,
-                connectionId = request.connectionId,
-                accountIds = request.accountIds,
-                startDate = request.startDate,
-                endDate = request.endDate,
-            )
-        },
+        loader = { request -> loadCardHistory(request) },
     )
-    val cardHistory: StateFlow<CardHistoryUiState> = historyController.state
+    private val rawCardHistory: StateFlow<CardHistoryUiState> = historyController.state
+
+    /**
+     * Ready history with the card's cross-currency total added in its own currency. Deferred so
+     * the flow can read [cardCurrencies], and recomputed whenever the FX snapshot changes rather
+     * than freezing the rate that was current when the request was cached.
+     */
+    val cardHistory: StateFlow<CardHistoryUiState> by lazy {
+        combine(rawCardHistory, fxUi, cardCurrencies) { state, fx, currencies ->
+            if (state is CardHistoryUiState.Ready) {
+                CardHistoryUiState.Ready(
+                    state.entryId,
+                    withTotalSeries(state.history, currencies[state.entryId], fx.rates),
+                    state.fromCache,
+                )
+            } else {
+                state
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CardHistoryUiState.Idle)
+    }
     private var historyRange = HistoryRange.YEAR
     private var historyLookup: Job? = null
     private data class HistoryContext(
@@ -190,37 +201,87 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     )
 
     /**
-     * Resolves the card's current remote context, then starts (or reuses) one history request.
-     * Unsupported account kinds are rejected here so the UI never asks upstream for a curve it
-     * cannot represent honestly.
+     * Reads the series behind one request: upstream valuations for remote accounts, the local
+     * ledger for manual ones, then merges same-currency totals over their common dates.
+     */
+    private suspend fun loadCardHistory(request: HistoryRequest): List<HistorySeries> {
+        val series = ArrayList<HistorySeries>()
+        if (request.remoteAccountIds.isNotEmpty()) {
+            val connectionId = requireNotNull(request.connectionId) { "Remote accounts require a connection" }
+            series += remoteHistorySeries(
+                remoteRepo.history(
+                    profileId = profileId,
+                    entryId = request.entryId,
+                    connectionId = connectionId,
+                    accountIds = request.remoteAccountIds,
+                    startDate = request.startDate,
+                    endDate = request.endDate,
+                ),
+                request,
+            )
+        }
+        if (request.localAccountIds.isNotEmpty()) {
+            val dao = db.financeDao()
+            val accounts = dao.accounts(profileId)
+                .filter { it.id in request.localAccountIds }
+                .map { it.toModel() }
+            val snapshots = accounts.associate { it.id to dao.snapshots(it.id).map { row -> row.toModel() } }
+            val transactions = accounts.associate { it.id to dao.transactions(it.id).map { row -> row.toModel() } }
+            series += localHistorySeries(accounts, snapshots, transactions, request)
+        }
+        return mergeHistorySeries(series)
+    }
+
+    /**
+     * Resolves both binding kinds for the card, then starts (or reuses) one history request.
+     * Unsupported upstream account kinds are rejected here so the UI never asks for a curve
+     * upstream cannot represent honestly; local ledger accounts are always readable.
      */
     fun requestCardHistory(entryId: String) {
         val current = historyController.state.value
         if (current is CardHistoryUiState.Loading && current.entryId == entryId) return
-        if (!isRemote) {
-            historyLookup?.cancel()
-            historyController.unsupported(entryId, HistorySupport.MANUAL, TextRef.Resource(historySupportMessageRes(HistorySupport.MANUAL)))
-            return
-        }
         historyLookup?.cancel()
         historyLookup = viewModelScope.launch {
             try {
-                val connection = remoteConnection.firstOrNull()
-                if (connection == null) {
-                    historyController.unsupported(entryId, HistorySupport.NO_CONNECTION, TextRef.Resource(historySupportMessageRes(HistorySupport.NO_CONNECTION)))
-                    return@launch
-                }
-                val ids = db.remoteDao().bindingsForEntry(profileId, entryId)
+                val localIds = db.financeDao().bindingsForEntry(profileId, entryId)
                     .map { it.accountId }.distinct().sorted()
-                val accounts = if (ids.isEmpty()) emptyMap() else db.remoteDao().accounts(connection.id)
-                    .filter { it.accountId in ids }
-                    .associate { it.accountId to HistoryAccount(it.accountId, it.currency, it.type) }
-                val support = historySupport(isRemote = true, connectionAuthMode = connection.authMode, boundAccountIds = ids.toSet(), accounts = accounts)
-                if (support != HistorySupport.SUPPORTED) {
-                    historyController.unsupported(entryId, support, TextRef.Resource(historySupportMessageRes(support)))
+                // A manual profile never reads upstream bindings; a Wealthfolio profile reads both,
+                // because one card may hold a remote and a local account at the same time.
+                val connection = if (isRemote) remoteConnection.firstOrNull() else null
+                val remoteIds = if (!isRemote) {
+                    emptyList()
+                } else {
+                    db.remoteDao().bindingsForEntry(profileId, entryId)
+                        .map { it.accountId }.distinct().sorted()
+                }
+                var visibleRemoteIds = remoteIds
+                if (connection != null && remoteIds.isNotEmpty()) {
+                    val accounts = db.remoteDao().accounts(connection.id)
+                        .filter { it.accountId in remoteIds }
+                        .associate { it.accountId to HistoryAccount(it.accountId, it.currency, it.type) }
+                    val support = historySupport(connection.authMode, remoteIds.toSet(), accounts)
+                    if (support != HistorySupport.SUPPORTED) {
+                        // Upstream cannot value these accounts. Without a local ledger there is
+                        // nothing honest to draw; with one, the local curve is still real and the
+                        // source label names it instead of implying a complete card total.
+                        if (localIds.isEmpty()) {
+                            historyController.unsupported(entryId, support, TextRef.Resource(historySupportMessageRes(support)))
+                            return@launch
+                        }
+                        visibleRemoteIds = emptyList()
+                    }
+                }
+                if (visibleRemoteIds.isEmpty() && localIds.isEmpty()) {
+                    historyController.unsupported(
+                        entryId,
+                        HistorySupport.UNBOUND,
+                        TextRef.Resource(historySupportMessageRes(HistorySupport.UNBOUND)),
+                    )
                     return@launch
                 }
-                historyController.show(HistoryRequest.create(entryId, connection.id, ids, historyRange))
+                historyController.show(
+                    HistoryRequest.create(entryId, connection?.id, visibleRemoteIds, localIds, historyRange)
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

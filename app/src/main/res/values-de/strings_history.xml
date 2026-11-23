@@ -7,15 +7,15 @@
     <string name="history_range_year">1J</string>
     <string name="history_balance">Saldoverlauf</string>
 
-    <string name="history_idle_detail">Tippen, um den Bewertungsverlauf von Wealthfolio zu laden.</string>
-    <string name="history_read_at">Wealthfolio · %1$s</string>
+    <string name="history_idle_detail">Tippen, um den Verlauf der Konten dieser Karte zu lesen.</string>
+    <string name="history_read_at">%1$s · %2$s</string>
     <string name="history_flip_back">Tippen zum Zurückdrehen</string>
     <string name="history_daily_valuation">Tägliche Gesamtbewertung · %1$s</string>
     <string name="history_unavailable">Nicht verfügbar</string>
     <string name="history_read_failed">Lesen fehlgeschlagen</string>
     <string name="history_loading">Wird gelesen</string>
     <string name="history_loading_detail">Saldoverlauf wird gelesen…</string>
-    <string name="history_only_saved">Es werden nur die von Wealthfolio gespeicherten Tagesbewertungen angezeigt</string>
+    <string name="history_only_saved">Gelesen aus den mit dieser Karte verknüpften Konten</string>
     <string name="history_read_failed_title">Saldoverlauf konnte nicht gelesen werden</string>
     <string name="history_no_data">Kein Saldoverlauf</string>
     <string name="history_no_data_detail">In diesem Zeitraum gibt es keine vollständige tägliche Gesamtbewertung.</string>
@@ -25,7 +25,6 @@
     <string name="history_change_since_start">Veränderung seit Periodenbeginn: %1$s</string>
     <string name="history_chart_description">Saldoverlaufskurve, letzte %1$s, %2$s bis %3$s</string>
     <string name="history_chart_description_hidden">Saldoverlaufskurve, Beträge ausgeblendet, %1$s bis %2$s</string>
-    <string name="history_manual_unsupported_title">Manuelle Konten werden nicht unterstützt</string>
     <string name="history_no_connection_title">Wealthfolio nicht verbunden</string>
     <string name="history_unbound_title">Kein Remote-Konto verknüpft</string>
     <string name="history_mcp_unsupported_title">MCP-Verbindungen werden nicht unterstützt</string>
@@ -33,13 +32,18 @@
     <string name="history_credit_card_title">Kreditkarten werden nicht unterstützt</string>
     <string name="history_account_type_unsupported">Kontotyp nicht unterstützt</string>
     <string name="history_not_supported">Nicht unterstützt</string>
-    <string name="history_message_manual">Manuelle Konten unterstützen noch keinen Saldoverlauf. Es wird nur die Bewertung verknüpfter Wealthfolio-REST-Konten gelesen.</string>
     <string name="history_message_no_connection">Dieses Profil ist nicht mit Wealthfolio verbunden, daher kann der Saldoverlauf nicht gelesen werden.</string>
-    <string name="history_message_unbound">Kein Remote-Konto ist verknüpft. Manuelle Konten unterstützen keinen Saldoverlauf; verknüpfen Sie zuerst ein Wealthfolio-REST-Konto.</string>
+    <string name="history_message_unbound">Dieser Karte ist noch kein Konto zugeordnet. Verknüpfe ein lokales Konto oder ein Wealthfolio-Konto, um den Verlauf zu sehen.</string>
     <string name="history_message_mcp">Diese Verbindung nutzt MCP, das keinen Saldoverlauf in der Originalwährung unterstützt. Der offizielle MCP-Verlauf liefert nur die Basiswährung und keinen Vollständigkeitsstatus.</string>
     <string name="history_message_missing_account">Das verknüpfte Remote-Konto existiert nicht mehr. Aktualisieren Sie die Verbindung oder verknüpfen Sie erneut.</string>
     <string name="history_message_credit_card">Der Bewertungsverlauf von Wealthfolio enthält keine Kreditkartenverbindlichkeiten, daher kann kein vollständiger Saldoverlauf erzeugt werden.</string>
     <string name="history_message_unsupported_account">Dieser Remote-Kontotyp bietet keinen Bewertungsverlauf.</string>
+    <string name="history_source_local">Lokale Konten</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">Alle</string>
+    <string name="history_total_fx_note">Zu aktuellen Kursen umgerechnet</string>
+
     <string name="history_error_auth">Authentifizierung fehlgeschlagen. Aktualisieren Sie die Anmeldedaten der Verbindung in der Kontoverwaltung.</string>
     <string name="history_error_incompatible">Dieser Server unterstützt den Endpunkt für den Bewertungsverlauf nicht.</string>
     <string name="history_error_network">Server nicht erreichbar. Prüfen Sie das Netzwerk und versuchen Sie es erneut.</string>

@@ -160,7 +160,7 @@ class CardBalanceAggregationTest {
         assertEquals(Money.parse("78.40", "CNY"), result.amount)
     }
 
-    @Test fun missingAccountSuppressesTheTotal() {
+    @Test fun missingAccountKeepsTheConvertedTotalAndNamesTheAccount() {
         val result = aggregateCardBalance(
             listOf(
                 part(id = "a", amount = Money.parse("10.00", "CNY")),
@@ -169,10 +169,57 @@ class CardBalanceAggregationTest {
             null,
             null,
         )!!
-        assertNull(result.amount)
-        assertEquals(listOf(Money.parse("10.00", "CNY")), result.subtotals)
+        assertEquals(Money.parse("10.00", "CNY"), result.amount)
+        assertEquals(listOf(MissingBalanceAccount("Gone")), result.missingAccounts)
         assertEquals(
             listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf("Gone"))),
+            result.note,
+        )
+        assertTrue(result.subtotals.isEmpty())
+    }
+
+    @Test fun missingAccountStillConvertsTheUsableAccountsToTheTargetCurrency() {
+        val result = aggregateCardBalance(
+            listOf(
+                part(id = "a", amount = Money.parse("10.00", "USD")),
+                part(id = "b", name = "Gone", amount = null),
+            ),
+            "CNY",
+            rates,
+        )!!
+        assertEquals(Money.parse("70.00", "CNY"), result.amount)
+        assertEquals(listOf(MissingBalanceAccount("Gone")), result.missingAccounts)
+        // Never a second line of currencies on a card that has a display currency.
+        assertTrue(result.subtotals.isEmpty())
+    }
+
+    @Test fun incompleteAmountIsMarkedOnTheFaceButACompleteOneIsNot() {
+        val incomplete = aggregateCardBalance(
+            listOf(
+                part(id = "a", amount = Money.parse("10.00", "CNY")),
+                part(id = "b", name = "Gone", amount = null),
+            ),
+            null,
+            null,
+        )!!
+        val complete = aggregateCardBalance(listOf(part(id = "a", amount = Money.parse("10.00", "CNY"))), null, null)!!
+        // The card face branches on these; asserting only the data fields would not catch a field
+        // that no renderer reads.
+        assertTrue(incomplete.isPartial)
+        assertFalse(complete.isPartial)
+        assertEquals(Money.parse("10.00", "CNY"), complete.amount)
+    }
+
+    @Test fun everyAccountMissingNeverInventsAZero() {
+        val result = aggregateCardBalance(
+            listOf(part(id = "a", name = "Gone", amount = null), part(id = "b", name = "Also gone", amount = null)),
+            "CNY",
+            rates,
+        )!!
+        assertNull(result.amount)
+        assertEquals(listOf(MissingBalanceAccount("Gone"), MissingBalanceAccount("Also gone")), result.missingAccounts)
+        assertEquals(
+            listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf("Gone, Also gone"))),
             result.note,
         )
     }

@@ -32,6 +32,9 @@ private fun majorUnits(money: Money): BigDecimal =
 internal fun cardCurrency(card: DisplayCard, parts: List<CardBalancePart>?, fallback: String): String =
     card.displayCurrency?.takeIf { it.isNotBlank() } ?: dominantCurrency(parts.orEmpty()) ?: fallback
 
+/** One bound account the card cannot value: [reason] is what upstream said is missing, if known. */
+data class MissingBalanceAccount(val accountName: String, val reason: TextRef? = null)
+
 /** One account's contribution to a card face. */
 internal data class CardBalancePart(
     val accountId: String,
@@ -52,9 +55,11 @@ internal data class CardBalancePart(
  *
  * Accounts may hold different currencies. The card face always shows one total converted to
  * [targetCurrency]; [CardBalance.perCurrency] keeps the untouched per-currency totals for the
- * card detail page. When FX rates are unavailable the card falls back to per-currency subtotals
- * instead of inventing a total. User-visible labels stay as [TextRef]s so the presentation layer
- * resolves them in the active app language.
+ * card detail page. An account without a usable amount is named in [CardBalance.missingAccounts]
+ * but never turns the remaining convertible accounts into a list of currencies. Only when no rate
+ * can be had for a multi-currency card does it fall back to per-currency subtotals instead of
+ * inventing a total. User-visible labels stay as [TextRef]s so the presentation layer resolves them
+ * in the active app language.
  */
 internal fun aggregateCardBalance(
     parts: List<CardBalancePart>,
@@ -79,8 +84,8 @@ internal fun aggregateCardBalance(
     fun label(extra: List<TextRef> = emptyList()): List<TextRef> =
         if (single) (listOfNotNull(parts.single().label) + extra).distinct()
         else (listOf(count) + statuses + extra).distinct()
-    fun noteText(extra: TextRef? = null): List<TextRef> =
-        (notes + listOfNotNull(extra)).distinct()
+    fun noteText(extra: List<TextRef> = emptyList()): List<TextRef> =
+        (notes + extra).distinct()
 
     if (parts.any { it.loading && it.amount == null }) {
         return CardBalance(
@@ -100,24 +105,14 @@ internal fun aggregateCardBalance(
     val present = amounts.filterNotNull()
     val perCurrency = subtotals(present)
     val missing = parts.filter { it.amount == null }
-    if (missing.isNotEmpty()) {
-        return CardBalance(
-            accountName = accountName,
-            amount = null,
-            archived = archived,
-            label = label(),
-            syncedAt = syncedAt,
-            note = noteText(
-                TextRef.Resource(
-                    R.string.balance_partial_unavailable,
-                    listOf(missing.joinToString(", ") { it.accountName.ifBlank { it.accountId } }),
-                )
-            ),
-            unavailable = unavailable,
-            dataTime = dataTime,
-            subtotals = perCurrency,
-            perCurrency = perCurrency,
-        )
+    // A missing account never erases the usable ones and is never counted as zero. Its name and
+    // the reason upstream gave are carried structurally in [CardBalance.missingAccounts] so the
+    // presentation layer can mark an incomplete amount and name what is missing.
+    val missingAccounts = missing.map {
+        MissingBalanceAccount(it.accountName.ifBlank { it.accountId }, it.unavailable)
+    }
+    val missingNotes: List<TextRef> = if (missingAccounts.isEmpty()) emptyList() else {
+        listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf(missingAccounts.joinToString(", ") { it.accountName })))
     }
 
     if (present.isEmpty()) {
@@ -127,9 +122,10 @@ internal fun aggregateCardBalance(
             archived = archived,
             label = label(),
             syncedAt = syncedAt,
-            note = noteText(),
+            note = noteText(missingNotes),
             unavailable = unavailable,
             dataTime = dataTime,
+            missingAccounts = missingAccounts,
         )
     }
 
@@ -152,11 +148,14 @@ internal fun aggregateCardBalance(
                     archived = archived,
                     label = label(),
                     syncedAt = syncedAt,
-                    note = noteText(if (convertedSome) TextRef.Resource(R.string.balance_converted) else null),
+                    note = noteText(
+                        listOfNotNull(if (convertedSome) TextRef.Resource(R.string.balance_converted) else null) + missingNotes
+                    ),
                     unavailable = unavailable,
                     dataTime = dataTime,
                     converted = convertedSome,
                     perCurrency = perCurrency,
+                    missingAccounts = missingAccounts,
                 )
             }
         }
@@ -173,17 +172,20 @@ internal fun aggregateCardBalance(
             label = label(),
             syncedAt = syncedAt,
             note = noteText(
-                if (missingRate) {
-                    TextRef.Resource(if (ratesPending) R.string.balance_rate_loading else R.string.balance_missing_rate_original)
-                } else {
-                    null
-                }
+                listOfNotNull(
+                    if (missingRate) {
+                        TextRef.Resource(if (ratesPending) R.string.balance_rate_loading else R.string.balance_missing_rate_original)
+                    } else {
+                        null
+                    }
+                ) + missingNotes
             ),
             unavailable = unavailable,
             dataTime = dataTime,
             subtotals = if (total == null) perCurrency else emptyList(),
             missingRate = missingRate,
             perCurrency = perCurrency,
+            missingAccounts = missingAccounts,
         )
     }
 
@@ -194,7 +196,7 @@ internal fun aggregateCardBalance(
         label = label(),
         syncedAt = syncedAt,
         note = noteText(
-            TextRef.Resource(
+            missingNotes + TextRef.Resource(
                 when {
                     target == null -> R.string.balance_per_currency
                     ratesPending -> R.string.balance_rate_loading
@@ -207,6 +209,7 @@ internal fun aggregateCardBalance(
         subtotals = perCurrency,
         missingRate = target != null,
         perCurrency = perCurrency,
+        missingAccounts = missingAccounts,
     )
 }
 

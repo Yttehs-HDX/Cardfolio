@@ -333,6 +333,12 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     } else {
                                         val content: @Composable (DisplayCard) -> Unit = { card ->
                                             val open = { selected = card.entry.id }
+                                            val cardBalance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState, bindingCounts?.get(card.entry.id)?.let { count -> count > 0 })) {
+                                                BalanceUiState.Hidden, BalanceUiState.Unbound -> null
+                                                BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
+                                                BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance(stringResource(R.string.wallet_account_fallback), null, false)
+                                                is BalanceUiState.Available -> state.balance
+                                            }
                                             val sharedFace = if (LocalCardCanShare.current) {
                                                 Modifier.sharedElement(rememberSharedContentState(key = "card:${card.entry.id}"), animatedVisibilityScope = this@AnimatedContent)
                                             } else Modifier
@@ -342,13 +348,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                                                 onClick = open
                                             ).cardAccessibility(
                                                 card, profile?.name ?: stringResource(R.string.wallet_default_name), bindingCounts?.get(card.entry.id) ?: if (bindingCounts == null) null else 0,
-                                                hideBalances, open
-                                            ), balance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState, bindingCounts?.get(card.entry.id)?.let { count -> count > 0 })) {
-                                                BalanceUiState.Hidden, BalanceUiState.Unbound -> null
-                                                BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
-                                                BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance(stringResource(R.string.wallet_account_fallback), null, false)
-                                                is BalanceUiState.Available -> state.balance
-                                            }, decorativeFace = true)
+                                                hideBalances, open, cardBalance
+                                            ), balance = cardBalance, decorativeFace = true)
                                         }
                                         when (profile?.layout ?: "Stack") {
                                             "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }

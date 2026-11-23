@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
-data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: List<TextRef> = emptyList(), val syncedAt: Long? = null, val note: List<TextRef> = emptyList(), val unavailable: List<TextRef> = emptyList(), val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false, val missingRate: Boolean = false, val perCurrency: List<Money> = emptyList())
+data class CardBalance(val accountName: String, val amount: Money?, val archived: Boolean, val loading: Boolean = false, val label: List<TextRef> = emptyList(), val syncedAt: Long? = null, val note: List<TextRef> = emptyList(), val unavailable: List<TextRef> = emptyList(), val dataTime: String? = null, val subtotals: List<Money> = emptyList(), val converted: Boolean = false, val missingRate: Boolean = false, val perCurrency: List<Money> = emptyList(), val missingAccounts: List<MissingBalanceAccount> = emptyList())
 /** Rates shown to the balance UI; [pending] is true while the first snapshot is still loading. */
 data class FxUiState(val rates: FxRates?, val pending: Boolean)
 sealed interface WalletBalanceState {

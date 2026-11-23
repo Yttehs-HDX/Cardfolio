@@ -11,6 +11,7 @@
     <string name="balance_rate_loading">Obteniendo tipos de cambio</string>
     <string name="balance_no_balance">Sin saldo</string>
     <string name="balance_partial_unavailable_total">Algunas cuentas no están disponibles</string>
+    <string name="balance_partial_amount">%1$s (parcial)</string>
     <string name="balance_rate_unavailable">Tipo de cambio no disponible</string>
     <string name="balance_cache_incomplete">La caché puede estar incompleta</string>
     <string name="balance_original_currency">Moneda original %1$s</string>

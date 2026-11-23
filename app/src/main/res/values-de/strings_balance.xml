@@ -11,6 +11,7 @@
     <string name="balance_rate_loading">Wechselkurse werden geladen</string>
     <string name="balance_no_balance">Kein Saldo</string>
     <string name="balance_partial_unavailable_total">Einige Konten nicht verfügbar</string>
+    <string name="balance_partial_amount">%1$s (teilweise)</string>
     <string name="balance_rate_unavailable">Wechselkurs nicht verfügbar</string>
     <string name="balance_cache_incomplete">Cache möglicherweise unvollständig</string>
     <string name="balance_original_currency">Originalwährung %1$s</string>

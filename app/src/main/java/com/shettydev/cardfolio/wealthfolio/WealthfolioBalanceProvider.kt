@@ -9,9 +9,8 @@ import com.shettydev.cardfolio.finance.ProfileBalances
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.math.RoundingMode
 import java.util.Currency
@@ -27,24 +26,43 @@ class WealthfolioBalanceProvider(
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(profileId: String): Flow<ProfileBalances> =
         dao.observeConnection(profileId).flatMapLatest { connection ->
-            if (connection == null) flowOf(ProfileBalances(emptyMap()))
-            else dao.observeAccounts(connection.id).map { accounts ->
-                ProfileBalances(accounts.associate { account ->
-                    account.accountId to account.toAccountBalance(connection)
-                })
-            }
+            // Stay silent rather than emit an empty map: the empty map marked every bound account
+            // as missing, which is the false "partial accounts unavailable" report. Room re-runs
+            // this query only after a transaction commits, and remote_bindings cascades from
+            // remote_connections on delete, so a null row here is a transient selection change, not
+            // a state where bindings outlive their connection.
+            if (connection == null) emptyFlow()
+            else dao.observeAccounts(connection.id).map { accounts -> profileBalances(connection, accounts) }
         }
 
     override suspend fun refresh(profileId: String): Result<ProfileBalances> = try {
         refreshAction(profileId)
-        Result.success(observe(profileId).first())
+        // A direct read, not observe(...).first(): `observe` stays silent while the selection row
+        // is being rebuilt, so first() there could suspend forever and leave the UI spinning.
+        Result.success(snapshot(profileId))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
 
+    /**
+     * The selected connection's cached accounts. No connection means the caller's profile has no
+     * selected connection yet, so there is genuinely nothing to report.
+     */
+    private suspend fun snapshot(profileId: String): ProfileBalances {
+        val connection = dao.connection(profileId) ?: return ProfileBalances(emptyMap())
+        return profileBalances(connection, dao.accounts(connection.id))
+    }
 }
+
+/** Maps cached account rows of one live connection to a profile snapshot. */
+internal fun profileBalances(
+    connection: RemoteConnectionEntity,
+    accounts: List<RemoteAccountEntity>,
+): ProfileBalances = ProfileBalances(
+    accounts.associate { account -> account.accountId to account.toAccountBalance(connection) }
+)
 
 internal fun remoteValueType(valueType: String?): TextRef? {
     val raw = valueType?.trim().orEmpty()
@@ -73,9 +91,13 @@ internal fun RemoteAccountEntity.toAccountBalance(connection: RemoteConnectionEn
         TextRef.Resource(R.string.remote_value_securities_unsupported)
     } else null
     val unavailable = when {
-        connection.authMode == "REST" && type in setOf("SECURITIES", "CRYPTOCURRENCY") ->
-            TextRef.Resource(R.string.balance_valuation_unavailable)
-        type == "CREDIT_CARD" && value == null -> TextRef.Resource(R.string.remote_value_credit_unsupported)
+        // REST account values come from /api/v1/valuations/latest, which parseAccounts only maps
+        // into `investmentMarketValue` when that valuation exists and its valueStatus is complete
+        // (WealthfolioClient.parseAccounts). So a non-null value here is an actual valuation; the
+        // old unconditional flag reported "valuation unavailable" for accounts that had one.
+        value == null && type in setOf("SECURITIES", "CRYPTOCURRENCY") &&
+            connection.authMode == "REST" -> TextRef.Resource(R.string.balance_valuation_unavailable)
+        value == null && type == "CREDIT_CARD" -> TextRef.Resource(R.string.remote_value_credit_unsupported)
         else -> null
     }
     return AccountBalance(

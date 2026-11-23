@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">Tipo de cambio no disponible; mostrado por moneda</string>
     <string name="balance_multi_currency_missing_rate">Varias monedas (falta el tipo de cambio)</string>
     <string name="balance_multi_currency">Varias monedas</string>
+    <string name="balance_multi_currency_count">%1$d monedas</string>
     <string name="balance_missing_rate">Falta el tipo de cambio</string>
     <string name="balance_rate_loading">Obteniendo tipos de cambio</string>
     <string name="balance_no_balance">Sin saldo</string>

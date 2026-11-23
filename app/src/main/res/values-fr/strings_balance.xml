@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">Taux de change indisponible ; affiché par devise</string>
     <string name="balance_multi_currency_missing_rate">Plusieurs devises (taux de change manquant)</string>
     <string name="balance_multi_currency">Plusieurs devises</string>
+    <string name="balance_multi_currency_count">%1$d devises</string>
     <string name="balance_missing_rate">Taux de change manquant</string>
     <string name="balance_rate_loading">Récupération des taux de change</string>
     <string name="balance_no_balance">Aucun solde</string>

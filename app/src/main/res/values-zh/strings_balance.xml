@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">汇率不可用，按币种显示</string>
     <string name="balance_multi_currency_missing_rate">多币种（缺少汇率）</string>
     <string name="balance_multi_currency">多币种</string>
+    <string name="balance_multi_currency_count">多币种（%1$d 种）</string>
     <string name="balance_missing_rate">缺少汇率</string>
     <string name="balance_rate_loading">正在获取汇率</string>
     <string name="balance_no_balance">暂无余额</string>

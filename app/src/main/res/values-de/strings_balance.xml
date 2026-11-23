@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">Wechselkurs nicht verfügbar; nach Währung angezeigt</string>
     <string name="balance_multi_currency_missing_rate">Mehrere Währungen (Wechselkurs fehlt)</string>
     <string name="balance_multi_currency">Mehrere Währungen</string>
+    <string name="balance_multi_currency_count">%1$d Währungen</string>
     <string name="balance_missing_rate">Wechselkurs fehlt</string>
     <string name="balance_rate_loading">Wechselkurse werden geladen</string>
     <string name="balance_no_balance">Kein Saldo</string>

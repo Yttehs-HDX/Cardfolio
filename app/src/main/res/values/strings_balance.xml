@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">Exchange rate unavailable; shown by currency</string>
     <string name="balance_multi_currency_missing_rate">Multiple currencies (missing exchange rate)</string>
     <string name="balance_multi_currency">Multiple currencies</string>
+    <string name="balance_multi_currency_count">%1$d currencies</string>
     <string name="balance_missing_rate">Missing exchange rate</string>
     <string name="balance_rate_loading">Fetching exchange rates</string>
     <string name="balance_no_balance">No balance</string>

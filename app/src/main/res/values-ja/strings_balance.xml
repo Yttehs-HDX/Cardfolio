@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">為替レートを取得できないため、通貨別に表示</string>
     <string name="balance_multi_currency_missing_rate">複数の通貨（為替レートなし）</string>
     <string name="balance_multi_currency">複数の通貨</string>
+    <string name="balance_multi_currency_count">%1$d 通貨</string>
     <string name="balance_missing_rate">為替レートがありません</string>
     <string name="balance_rate_loading">為替レートを取得中</string>
     <string name="balance_no_balance">残高なし</string>

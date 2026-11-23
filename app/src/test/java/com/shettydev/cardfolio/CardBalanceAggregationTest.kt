@@ -210,6 +210,17 @@ class CardBalanceAggregationTest {
         assertEquals(Money.parse("10.00", "CNY"), complete.amount)
     }
 
+    @Test fun faceStopsListingCurrenciesBeforeItOverflowsTheCard() {
+        val one = listOf(Money.parse("10.00", "CNY"))
+        val two = one + Money.parse("20.00", "USD")
+        val three = two + Money.parse("30.00", "HKD")
+        // Two currencies still fit one line on an ID-1 face; three overflow it and painted over
+        // the card artwork on a real device, so the face must switch to a count.
+        assertTrue(faceShowsCurrencyList(one))
+        assertTrue(faceShowsCurrencyList(two))
+        assertFalse(faceShowsCurrencyList(three))
+    }
+
     @Test fun everyAccountMissingNeverInventsAZero() {
         val result = aggregateCardBalance(
             listOf(part(id = "a", name = "Gone", amount = null), part(id = "b", name = "Also gone", amount = null)),

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shettydev.cardfolio.finance.Money
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,10 +153,46 @@ fun CardDetailScreen(
                         spendCurrencyAuto = card.spendCurrencyAuto,
                         effectiveCurrency = cardCurrency,
                     )
+                    balance?.takeIf { it.perCurrency.size > 1 }?.let { multi ->
+                        PerCurrencyNote(multi.perCurrency)
+                    }
                     balance?.takeIf { it.missingAccounts.isNotEmpty() }?.let { partial ->
                         PartialBalanceNote(partial.missingAccounts)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The exact per-currency totals behind the card's single converted amount. The face only has room
+ * for a count once more than two currencies are involved, so this is where the real numbers stay
+ * readable.
+ */
+@Composable
+private fun PerCurrencyNote(subtotals: List<Money>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.balance_per_currency),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            subtotals.forEach { money ->
+                Text(
+                    money.format(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("detail-currency-${money.currencyCode}"),
+                )
             }
         }
     }

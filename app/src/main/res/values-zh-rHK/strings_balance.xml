@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">匯率無法取得，按貨幣顯示</string>
     <string name="balance_multi_currency_missing_rate">多種貨幣（缺少匯率）</string>
     <string name="balance_multi_currency">多種貨幣</string>
+    <string name="balance_multi_currency_count">多種貨幣（%1$d 種）</string>
     <string name="balance_missing_rate">缺少匯率</string>
     <string name="balance_rate_loading">正在取得匯率</string>
     <string name="balance_no_balance">無餘額</string>

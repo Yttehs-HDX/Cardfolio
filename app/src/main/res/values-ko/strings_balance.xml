@@ -7,6 +7,7 @@
     <string name="balance_missing_rate_per_currency">환율을 불러올 수 없어 통화별로 표시</string>
     <string name="balance_multi_currency_missing_rate">여러 통화(환율 없음)</string>
     <string name="balance_multi_currency">여러 통화</string>
+    <string name="balance_multi_currency_count">%1$d개 통화</string>
     <string name="balance_missing_rate">환율 없음</string>
     <string name="balance_rate_loading">환율을 가져오는 중</string>
     <string name="balance_no_balance">잔액 없음</string>

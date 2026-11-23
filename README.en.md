@@ -58,13 +58,18 @@ Switch between Stack, Grid and Carousel at any time. Each profile keeps its own 
 Create separate profiles for different purposes, such as everyday, travel or collection, each with its own name, ordering and visible cards. Removing a card from a profile keeps it in the library, where you can add it back or delete it permanently. The library can be searched by name, provider, category or description.
 
 ### Balance overview
-The top bar de-duplicates accounts, totals the balances of every card included in the summary, and converts each currency to your primary currency. A card can use its own balance-display currency, or be excluded from the total. Balances can be hidden globally, and archived accounts are excluded automatically.
+The top bar de-duplicates accounts and totals the balances of every card included in the summary. Accounts in the same currency are summed first, then converted **once** to your primary currency, so repeated conversion never accumulates rounding error. A card can use its own balance-display currency: every account on that card is converted to that one amount at current rates instead of being listed side by side, falling back to per-currency amounts only when a rate is missing. A card can also be excluded from the total; its display currency never changes the top-bar figure. Balances can be hidden globally, and archived accounts are excluded automatically.
+
+When a linked account has no usable balance, the total covers only the accounts that do, the face gains a partial marker, and the detail page names each missing account with the reason upstream gave. A missing account is never counted as zero.
+
+### Balance history
+The back of a card charts balance changes over periods from one day to one year, for local accounts and Wealthfolio accounts alike. A card linked to both kinds shows both, and the footer names the source: local accounts, Wealthfolio, or both. Each day is sampled at the last instant of that day; days with no record are skipped rather than filled with zero, and the incomplete-day count is stated. Accounts sharing a currency are summed only on days where every one of them has data, so a partial subset can never produce a total that looks complete. A multi-currency card also offers an "All" currency that converts each series to the card's own currency at **current** rates, and the interface says so instead of implying historical rates.
+
+### Wealthfolio integration
+An optional Wealthfolio connection supports password sign-in or a read-only token. Accounts and card links are managed separately. Balances and daily valuations are read-only and never written back to the remote server. Whether a credit-card liability or a securities account reports a valuation is up to the server; when it does not, Cardfolio names the account instead of showing zero.
 
 ### Ledger
 A manual account supports two ways to record money: a **snapshot** of the real balance at a point in time, or individual **income and expenses**. Both share the same ledger, so switching views never double-counts anything. Amounts are stored in the account's original currency and validated against that currency's decimal places.
-
-### Wealthfolio integration
-An optional Wealthfolio connection supports password sign-in or a read-only token. Accounts and card links are managed separately. Balances and daily valuation charts are read-only and never written back to the remote server. The back of a card can show historical valuations from one day to one year.
 
 ### Backup and restore
 Export a `.cardfolio` backup, optionally protected with a password (AES-256). Before restoring, Cardfolio validates the backup and then replaces the current data as a whole. Remote connection credentials are never included in backups and must be re-entered after a restore.

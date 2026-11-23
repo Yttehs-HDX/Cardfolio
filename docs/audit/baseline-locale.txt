@@ -1,0 +1,6 @@
+# audit-locale — ./app/src/main/res
+# base keys: 807  folders compared: 10
+# findings: 0
+# exit: 0 clean / 1 findings / 3 usage error
+
+  all full locales match values/; overlays are valid subsets

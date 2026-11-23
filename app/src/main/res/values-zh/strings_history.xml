@@ -7,15 +7,15 @@
     <string name="history_range_year">1年</string>
     <string name="history_balance">历史余额</string>
 
-    <string name="history_idle_detail">轻点读取 Wealthfolio 历史估值。</string>
-    <string name="history_read_at">Wealthfolio · %1$s</string>
+    <string name="history_idle_detail">轻点读取该卡账户的历史余额。</string>
+    <string name="history_read_at">%1$s · %2$s</string>
     <string name="history_flip_back">点击翻回</string>
     <string name="history_daily_valuation">每日总估值 · %1$s</string>
     <string name="history_unavailable">不可用</string>
     <string name="history_read_failed">读取失败</string>
     <string name="history_loading">读取中</string>
     <string name="history_loading_detail">正在读取历史余额…</string>
-    <string name="history_only_saved">仅显示 Wealthfolio 已保存的每日估值</string>
+    <string name="history_only_saved">读取当前卡绑定的账户</string>
     <string name="history_read_failed_title">历史余额读取失败</string>
     <string name="history_no_data">暂无历史余额</string>
     <string name="history_no_data_detail">该日期范围内没有完整的每日总估值。</string>
@@ -25,7 +25,6 @@
     <string name="history_change_since_start">较区间起点 %1$s</string>
     <string name="history_chart_description">历史余额曲线，最新 %1$s，%2$s 至 %3$s</string>
     <string name="history_chart_description_hidden">历史余额曲线，金额已隐藏，%1$s 至 %2$s</string>
-    <string name="history_manual_unsupported_title">Manual 账户暂不支持</string>
     <string name="history_no_connection_title">尚未连接 Wealthfolio</string>
     <string name="history_unbound_title">未绑定远程账户</string>
     <string name="history_mcp_unsupported_title">MCP 连接暂不支持</string>
@@ -33,13 +32,18 @@
     <string name="history_credit_card_title">信用卡暂不支持</string>
     <string name="history_account_type_unsupported">账户类型暂不支持</string>
     <string name="history_not_supported">暂不支持</string>
-    <string name="history_message_manual">Manual 账户暂不支持历史余额。只读取实际绑定的 Wealthfolio REST 账户估值。</string>
     <string name="history_message_no_connection">当前卡包尚未连接 Wealthfolio，无法读取历史余额。</string>
-    <string name="history_message_unbound">未绑定远程账户。Manual 账户暂不支持历史余额，请先绑定 Wealthfolio REST 账户。</string>
+    <string name="history_message_unbound">这张卡还没有绑定账户。绑定本地账户或 Wealthfolio 账户后即可查看历史余额。</string>
     <string name="history_message_mcp">当前连接使用 MCP，暂不支持原币历史余额。官方 MCP 历史估值只返回基础币种，且没有完整性状态。</string>
     <string name="history_message_missing_account">绑定的远程账户不存在，请刷新连接或重新绑定。</string>
     <string name="history_message_credit_card">Wealthfolio 估值历史不包含信用卡负债，无法生成完整的历史余额。</string>
     <string name="history_message_unsupported_account">该远程账户类型不提供历史估值。</string>
+    <string name="history_source_local">本地账户</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">全部</string>
+    <string name="history_total_fx_note">按当前汇率折算</string>
+
     <string name="history_error_auth">认证失败，请在账户管理中更新连接凭据</string>
     <string name="history_error_incompatible">当前服务器不支持历史估值接口</string>
     <string name="history_error_network">无法连接服务器，请检查网络后重试</string>

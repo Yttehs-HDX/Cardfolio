@@ -38,6 +38,12 @@
 
 <p align="center"><sub>Card details and the card-face editor · Fictional demo data</sub></p>
 
+<p align="center">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="Balance history on the card back">
+</p>
+
+<p align="center"><sub>Balance history on the card back · Demo data</sub></p>
+
 ## What it is
 
 Cardfolio is an **offline-first, private card wallet for Android**. It brings card faces, card details and optional account balances together, so you can browse your cards like a physical card album. It does not process payments and never reads real card numbers.

@@ -38,6 +38,12 @@
 
 <p align="center"><sub>卡片详情与卡面编辑器 · 截图为虚构演示数据</sub></p>
 
+<p align="center">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="卡背面余额曲线">
+</p>
+
+<p align="center"><sub>卡背面余额曲线 · 演示数据</sub></p>
+
 ## 它是什么
 
 Cardfolio 是一个 **离线优先的 Android 私人卡包**。它把卡面、卡片信息和可选的账户余额放在一起，让你像翻阅实体卡册一样管理自己的卡；它不处理支付，也不读取真实卡号。

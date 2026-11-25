@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,6 +180,73 @@ class CardHistoryTest {
         assertEquals(listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-04")), series.points.map { it.date })
         assertEquals(listOf(BigDecimal("100"), BigDecimal("120")), series.points.map { it.total })
         assertEquals(2, series.skippedDates)
+    }
+
+    @Test fun changedBindingSetResetsTheVisibleHistory() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.YEAR, today)
+            val controller = CardHistoryController(
+                scope,
+                loader = { aggregateCardHistory(listOf(history("a", "USD", point("2026-01-01", "10"))), request, 1L).series },
+                clock = { 1L },
+                today = { today },
+            )
+            val contexts = MutableStateFlow(
+                HistoryBindings(
+                    connectionId = "connection",
+                    authMode = "REST",
+                    remote = mapOf("card" to listOf("a")),
+                )
+            )
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            assertTrue(controller.state.value is CardHistoryUiState.Ready)
+
+            // Binding the card to a different remote account invalidates the curve above.
+            contexts.value = contexts.value.copy(remote = mapOf("card" to listOf("a", "b")))
+            assertTrue("a changed remote binding must clear the card back", controller.state.value is CardHistoryUiState.Idle)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun changedLocalBindingSetResetsAManualProfileToo() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
+            val controller = CardHistoryController(scope, loader = { emptyList() }, clock = { 1L }, today = { today })
+            // A manual profile: no connection and no remote bindings, only the local ledger.
+            val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1"))))
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            assertTrue(controller.state.value is CardHistoryUiState.Ready)
+
+            contexts.value = contexts.value.copy(local = mapOf("card" to listOf("l1", "l2")))
+            assertTrue("a changed local binding must clear the card back", controller.state.value is CardHistoryUiState.Idle)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun unchangedBindingSetKeepsTheLoadedHistory() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
+            var loads = 0
+            val controller = CardHistoryController(scope, loader = { loads++; emptyList() }, clock = { 1L }, today = { today })
+            // Reordered but identical ids must not count as a change, or every database emission
+            // would throw away the curve the user is looking at.
+            val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1", "l2"))))
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            val ready = controller.state.value as CardHistoryUiState.Ready
+            contexts.value = HistoryBindings(local = mapOf("card" to listOf("l1", "l2")))
+            assertEquals(ready.history, (controller.state.value as CardHistoryUiState.Ready).history)
+            assertEquals(1, loads)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun duplicateAccountHistoryIsRejected() {

@@ -14,9 +14,11 @@ import com.shettydev.cardfolio.wealthfolio.WealthfolioException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.MathContext
@@ -446,6 +448,18 @@ sealed interface CardHistoryUiState {
 }
 
 /**
+ * Everything an already-loaded history depends on: the connection and both binding kinds per card.
+ * A change to any of them invalidates what the card back is showing, because the request itself
+ * would differ. Bindings are sorted per card so an unchanged set never looks like a change.
+ */
+data class HistoryBindings(
+    val connectionId: String? = null,
+    val authMode: String? = null,
+    val remote: Map<String, List<String>> = emptyMap(),
+    val local: Map<String, List<String>> = emptyMap(),
+)
+
+/**
  * Owns one card's history request. Every new request increments a generation, so a late response
  * from a previous card, connection, binding set or range can never replace the current state.
  * Successful responses are cached for this ViewModel's lifetime; flipping the card again does not
@@ -501,6 +515,27 @@ internal class CardHistoryController(
         job?.cancel()
         active = null
         _state.value = CardHistoryUiState.Idle
+    }
+
+    /**
+     * Clears the visible history whenever the context it was read from changes: the connection, its
+     * auth mode, or either binding kind for any card. The first emission only records the baseline,
+     * because nothing has been loaded yet; without that guard every card back would be dropped the
+     * moment the database produced its initial read.
+     *
+     * Comparing here rather than at the call site keeps one definition of "the bindings changed" for
+     * remote cards, mixed cards and manual-only cards alike. [onInvalidate] runs first, so a
+     * binding lookup still in flight cannot re-show the card with the old context.
+     */
+    fun invalidateOn(context: Flow<HistoryBindings>, onInvalidate: () -> Unit = {}): Job = scope.launch {
+        var previous: HistoryBindings? = null
+        context.catch { }.collect { current ->
+            if (previous != null && previous != current) {
+                onInvalidate()
+                reset()
+            }
+            previous = current
+        }
     }
 
     private fun load(request: HistoryRequest, force: Boolean) {

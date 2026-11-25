@@ -21,7 +21,7 @@
     <string name="history_no_data_detail">In diesem Zeitraum gibt es keine vollständige tägliche Gesamtbewertung.</string>
     <string name="history_latest">Letzte Bewertung</string>
     <string name="history_selected">Ausgewähltes Datum</string>
-    <string name="history_single_point">Nur ein vollständiger Bewertungstag</string>
+    <string name="history_single_point">Nur ein Tag in diesem Zeitraum hat eine echte Bewertung; die übrigen zählen als null</string>
     <string name="history_change_since_start">Veränderung seit Periodenbeginn: %1$s</string>
     <string name="history_chart_description">Saldoverlaufskurve, letzte %1$s, %2$s bis %3$s</string>
     <string name="history_chart_description_hidden">Saldoverlaufskurve, Beträge ausgeblendet, %1$s bis %2$s</string>

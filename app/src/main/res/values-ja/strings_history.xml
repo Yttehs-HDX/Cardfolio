@@ -21,7 +21,7 @@
     <string name="history_no_data_detail">この期間には完全な日次合計評価額がありません。</string>
     <string name="history_latest">最新の評価額</string>
     <string name="history_selected">選択した日付</string>
-    <string name="history_single_point">完全な評価日が1日のみです</string>
+    <string name="history_single_point">この期間で実際の評価があるのは 1 日のみで、残りは 0 として計算されます</string>
     <string name="history_change_since_start">期間開始からの変化：%1$s</string>
     <string name="history_chart_description">残高履歴のグラフ、最新 %1$s、%2$s〜%3$s</string>
     <string name="history_chart_description_hidden">残高履歴のグラフ、金額は非表示、%1$s〜%2$s</string>

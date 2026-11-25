@@ -182,6 +182,56 @@ class CardHistoryTest {
         assertEquals(2, series.skippedDates)
     }
 
+    /**
+     * Documents the current merge behaviour, which is pending design rather than confirmed
+     * correct: two same-currency members whose date sets never overlap still produce a `merged:`
+     * series with zero points. Every date it could report is missing from at least one member, so
+     * the every-series-covers-this-date rule admits none of them.
+     *
+     * What that costs the card back today: the empty sum is a chip like any other, and selecting it
+     * reads `series.points.isEmpty()` and shows "no balance history" while both member curves hold
+     * real data. Pinned here so a future change to the merge rule is a deliberate decision with a
+     * failing test to update, not an accident. `sumSeries` is left exactly as it is.
+     */
+    @Test fun sameCurrencyMembersWithNoSharedDateCurrentlyYieldAnEmptySum() {
+        val request = HistoryRequest.create(
+            "card", "connection", listOf("r"), listOf("l"), HistoryRange.YEAR, today,
+        )
+        val remote = remoteHistorySeries(
+            listOf(history("r", "CNY", point("2026-01-01", "100"))),
+            request,
+        )
+        // The local ledger's first record is 2026-01-05, so it samples 01-05 onwards and the
+        // upstream valuation on 01-01 is the only day it lacks.
+        val local = localHistorySeries(
+            listOf(account("l", "CNY")),
+            mapOf("l" to listOf(snapshot("s1", "l", "2026-01-05T00:00:00Z", "50", "CNY"))),
+            emptyMap(),
+            request,
+            zone,
+        )
+        assertEquals(listOf(LocalDate.parse("2026-01-01")), remote.single().points.map { it.date })
+        assertEquals(LocalDate.parse("2026-01-05"), local.single().points.first().date)
+
+        val merged = mergeHistorySeries(remote + local)
+
+        // Not an exception and not a drop: one sum series survives with no point at all.
+        val sum = merged.single { it.id == "merged:CNY" }
+        assertTrue("the sum is expected to be empty here", sum.points.isEmpty())
+        assertEquals(2, sum.accountCount)
+        // Every candidate date is dropped: the union of the members' dates, none of them shared.
+        val union = remote.single().points.map { it.date }.toSet() + local.single().points.map { it.date }
+        assertEquals(union.size, sum.skippedDates)
+        assertTrue(sum.aggregated)
+        assertEquals(setOf(HistorySource.LOCAL, HistorySource.REMOTE), sum.sources)
+        // The members that feed it are real: one upstream point and a month of ledger samples.
+        assertEquals(1, remote.single().points.size)
+        assertEquals(27, local.single().points.size)
+        // Because both are CNY they are one group, so the empty sum is the card's only series and
+        // its only chip: nothing on the card back can reach either member curve.
+        assertEquals(listOf("merged:CNY"), merged.map { it.id })
+    }
+
     @Test fun changedBindingSetResetsTheVisibleHistory() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
         try {

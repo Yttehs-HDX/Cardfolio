@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.5-1A2B4F?logo=github&logoColor=white" alt="Release"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.6-1A2B4F?logo=github&logoColor=white" alt="Release"></a>
   <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white" alt="Download APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/languages-13-6E56CF" alt="13 languages">

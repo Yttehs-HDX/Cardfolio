@@ -194,11 +194,27 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
     }
     private var historyRange = HistoryRange.YEAR
     private var historyLookup: Job? = null
-    private data class HistoryContext(
-        val connectionId: String?,
-        val authMode: String?,
-        val bindings: Map<String, List<String>>,
-    )
+
+    /**
+     * Every input an already-loaded history was read from: the selected connection, its auth mode,
+     * and both binding kinds per card. A manual profile has no connection, which is itself a value
+     * that changes when the profile source does.
+     */
+    private fun historyBindings(): Flow<HistoryBindings> =
+        combine(
+            if (isRemote) remoteConnection.map { it?.id to it?.authMode } else flowOf(null to null),
+            db.financeDao().observeProfileBindings(profileId),
+            if (isRemote) db.remoteDao().observeBindings(profileId) else flowOf(emptyList()),
+        ) { connection, localRows, remoteRows ->
+            HistoryBindings(
+                connectionId = connection.first,
+                authMode = connection.second,
+                local = localRows.groupBy({ it.entryId }, { it.accountId })
+                    .mapValues { (_, ids) -> ids.sorted() },
+                remote = remoteRows.groupBy({ it.entryId }, { it.accountId })
+                    .mapValues { (_, ids) -> ids.sorted() },
+            )
+        }
 
     /**
      * Reads the series behind one request: upstream valuations for remote accounts, the local
@@ -476,28 +492,11 @@ class WalletViewModel(private val app: Application, val profileId: String, val i
         // Local-only cache read so the first balance emission already sees stored rates.
         viewModelScope.launch { fxRates.loadCached() }
         if (isRemote) autoRefreshOnOpen()
-        if (isRemote) {
-            viewModelScope.launch {
-                var previous: HistoryContext? = null
-                combine(
-                    remoteConnection.map { it?.id to it?.authMode },
-                    db.remoteDao().observeBindings(profileId),
-                ) { connection, rows ->
-                    HistoryContext(
-                        connectionId = connection.first,
-                        authMode = connection.second,
-                        bindings = rows.groupBy({ it.entryId }, { it.accountId }).mapValues { it.value.sorted() },
-                    )
-                }.catch { }.collect { context ->
-                    // A late history response must not survive a connection or binding change.
-                    if (previous != null && previous != context) {
-                        historyLookup?.cancel()
-                        historyController.reset()
-                    }
-                    previous = context
-                }
-            }
-        }
+        // A late history response must not survive a connection or binding change, and the card
+        // back must not keep showing a curve read from accounts it no longer binds. Both binding
+        // kinds take part because one card can hold a remote account and a manual ledger at the
+        // same time, and a manual-only profile has no remote bindings to watch at all.
+        historyController.invalidateOn(historyBindings()) { historyLookup?.cancel() }
         viewModelScope.launch {
             combine(rawBalances, repo.cards, primaryCurrency) { raw, cards, primary ->
                 val primaryTarget = primary ?: defaultCurrencyCode()

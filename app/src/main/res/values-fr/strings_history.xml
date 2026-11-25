@@ -21,7 +21,7 @@
     <string name="history_no_data_detail">Aucune valorisation totale quotidienne complète dans cette période.</string>
     <string name="history_latest">Dernière valorisation</string>
     <string name="history_selected">Date sélectionnée</string>
-    <string name="history_single_point">Un seul jour de valorisation complet</string>
+    <string name="history_single_point">Un seul jour de cette période a une valorisation réelle ; les autres comptent pour zéro</string>
     <string name="history_change_since_start">Variation depuis le début de la période : %1$s</string>
     <string name="history_chart_description">Courbe de l\'historique du solde, dernière %1$s, du %2$s au %3$s</string>
     <string name="history_chart_description_hidden">Courbe de l\'historique du solde, montants masqués, du %1$s au %2$s</string>

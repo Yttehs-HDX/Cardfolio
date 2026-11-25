@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,7 +106,7 @@ class CardHistoryTest {
 
     // ---- remote aggregation ----
 
-    @Test fun sameCurrencyAccountsSumOnlyDatesEveryAccountCovers() {
+    @Test fun sameCurrencyAccountsSumOverEveryDateEitherAccountHas() {
         val result = aggregateCardHistory(
             listOf(
                 history("a", "USD", point("2026-01-01", "100"), point("2026-01-02", "110")),
@@ -119,15 +120,19 @@ class CardHistoryTest {
         assertEquals("merged:USD", series.id)
         assertEquals(2, series.accountCount)
         assertTrue(series.aggregated)
-        // Only 2026-01-02 exists in both accounts; a partial total is never shown.
-        assertEquals(listOf(LocalDate.parse("2026-01-02")), series.points.map { it.date })
-        assertEquals(listOf(BigDecimal("160")), series.points.map { it.total })
-        assertEquals(2, series.skippedDates)
+        // The dates are unioned and a missing member counts as zero, so no day is dropped.
+        assertEquals(
+            listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")),
+            series.points.map { it.date },
+        )
+        // 01-01: 100 + 0, 01-02: 110 + 50, 01-03: 0 + 60.
+        assertTotals(listOf("100", "160", "60"), series)
+        assertEquals(0, series.skippedDates)
         assertEquals(42L, result.fetchedAt)
         assertEquals(setOf(HistorySource.REMOTE), series.sources)
     }
 
-    @Test fun sparseAccountNeverCollapsesIntoAPartialTotal() {
+    @Test fun aSparseAccountContributesZeroOnTheDaysItLacks() {
         val result = aggregateCardHistory(
             listOf(
                 history(
@@ -142,9 +147,13 @@ class CardHistoryTest {
             7L,
         )
         val series = result.series.single()
-        assertEquals(listOf(LocalDate.parse("2026-01-03")), series.points.map { it.date })
-        assertEquals(listOf(BigDecimal("125")), series.points.map { it.total })
-        assertEquals(2, series.skippedDates)
+        // b reports only 01-03, so it contributes zero on 01-01 and 01-02 and 5 on 01-03.
+        assertEquals(
+            listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")),
+            series.points.map { it.date },
+        )
+        assertTotals(listOf("100", "110", "125"), series)
+        assertEquals(0, series.skippedDates)
     }
 
     @Test fun differentCurrenciesAreNeverAddedTogether() {
@@ -179,6 +188,162 @@ class CardHistoryTest {
         assertEquals(listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-04")), series.points.map { it.date })
         assertEquals(listOf(BigDecimal("100"), BigDecimal("120")), series.points.map { it.total })
         assertEquals(2, series.skippedDates)
+    }
+
+    /**
+     * Two same-currency members whose date sets never overlap. The merge reports the union of the
+     * dates and counts a member with no value on a date as zero, so the sum keeps every day it
+     * could report and a sparse member can no longer cut a dense one short.
+     */
+    @Test fun sameCurrencyMembersMergeOverTheUnionOfTheirDates() {
+        val request = HistoryRequest.create(
+            "card", "connection", listOf("r"), listOf("l"), HistoryRange.YEAR, today,
+        )
+        val remote = remoteHistorySeries(
+            listOf(history("r", "CNY", point("2026-01-01", "100"))),
+            request,
+        )
+        // The local ledger's first record is 2026-01-05, so it samples 01-05 onwards and the
+        // upstream valuation on 01-01 is the only day it lacks.
+        val local = localHistorySeries(
+            listOf(account("l", "CNY")),
+            mapOf("l" to listOf(snapshot("s1", "l", "2026-01-05T00:00:00Z", "50", "CNY"))),
+            emptyMap(),
+            request,
+            zone,
+        )
+        assertEquals(listOf(LocalDate.parse("2026-01-01")), remote.single().points.map { it.date })
+        assertEquals(LocalDate.parse("2026-01-05"), local.single().points.first().date)
+
+        val merged = mergeHistorySeries(remote + local)
+
+        val sum = merged.single { it.id == "merged:CNY" }
+        val union = (remote.single().points.map { it.date } + local.single().points.map { it.date }).toSortedSet()
+        assertEquals(union.size, sum.points.size)
+        assertEquals(union.toList(), sum.points.map { it.date })
+        assertEquals(0, sum.skippedDates)
+        assertEquals(2, sum.accountCount)
+        assertTrue(sum.aggregated)
+        assertEquals(setOf(HistorySource.LOCAL, HistorySource.REMOTE), sum.sources)
+        // 01-01 is the remote 100 plus the ledger's zero; the ledger's own days add its 50.
+        assertEquals(0, BigDecimal("100").compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-01") }.total))
+        assertEquals(0, BigDecimal("50").compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-05") }.total))
+        assertEquals(listOf("merged:CNY"), merged.map { it.id })
+    }
+
+    /**
+     * The shape the user reported: one account has 41 consecutive days, another has only the last
+     * of them, and the merged curve used to collapse to that single shared day. It must now carry
+     * all 41 days, with each day equal to the dense account's own value because the sparse one is
+     * zero throughout.
+     */
+    @Test fun aSparseAccountNeverTruncatesADenseOne() {
+        val dates = (0 until 41).map { LocalDate.parse("2026-01-01").plusDays(it.toLong()) }
+        val daily = dates.mapIndexed { i, date -> point(date.toString(), BigDecimal("1000.10").add(BigDecimal("0.02").multiply(i.toBigDecimal())).toPlainString()) }
+        val request = HistoryRequest.create(
+            "card", "connection", listOf("dense", "sparse"), emptyList(), HistoryRange.YEAR, today,
+        )
+        val result = aggregateCardHistory(
+            listOf(
+                history("dense", "CNY", *daily.toTypedArray()),
+                history("sparse", "CNY", point(dates.last().toString(), "0")),
+            ),
+            request,
+            1L,
+        )
+        val sum = result.series.single()
+        assertEquals("merged:CNY", sum.id)
+        assertEquals(41, sum.points.size)
+        assertEquals(dates, sum.points.map { it.date })
+        // Every day equals the dense account's value: the sparse account contributes zero to all
+        // but the last, where its real zero is also zero.
+        assertEquals(daily.map { it.totalValue }, sum.points.map { it.total })
+        assertEquals(0, sum.skippedDates)
+        assertEquals(2, sum.accountCount)
+    }
+
+    /**
+     * An account with no COMPLETE valuation is dropped rather than carrying zeros, so a card that
+     * binds only such an account has no series at all and reads as having no data. Keeping it as a
+     * zero series would add no number, and dropping it keeps "a series implies a point" true.
+     */
+    @Test fun onlyUnvaluedAccountsProduceNoCurve() {
+        val result = aggregateCardHistory(
+            listOf(
+                history("empty", "CNY"),
+                history("partial", "CNY", point("2026-01-01", "100", RemoteValueStatus.PARTIAL)),
+            ),
+            HistoryRequest.create("card", "connection", listOf("empty", "partial"), emptyList(), HistoryRange.YEAR, today),
+            1L,
+        )
+        assertTrue(result.series.isEmpty())
+    }
+
+    @Test fun changedBindingSetResetsTheVisibleHistory() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.YEAR, today)
+            val controller = CardHistoryController(
+                scope,
+                loader = { aggregateCardHistory(listOf(history("a", "USD", point("2026-01-01", "10"))), request, 1L).series },
+                clock = { 1L },
+                today = { today },
+            )
+            val contexts = MutableStateFlow(
+                HistoryBindings(
+                    connectionId = "connection",
+                    authMode = "REST",
+                    remote = mapOf("card" to listOf("a")),
+                )
+            )
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            assertTrue(controller.state.value is CardHistoryUiState.Ready)
+
+            // Binding the card to a different remote account invalidates the curve above.
+            contexts.value = contexts.value.copy(remote = mapOf("card" to listOf("a", "b")))
+            assertTrue("a changed remote binding must clear the card back", controller.state.value is CardHistoryUiState.Idle)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun changedLocalBindingSetResetsAManualProfileToo() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
+            val controller = CardHistoryController(scope, loader = { emptyList() }, clock = { 1L }, today = { today })
+            // A manual profile: no connection and no remote bindings, only the local ledger.
+            val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1"))))
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            assertTrue(controller.state.value is CardHistoryUiState.Ready)
+
+            contexts.value = contexts.value.copy(local = mapOf("card" to listOf("l1", "l2")))
+            assertTrue("a changed local binding must clear the card back", controller.state.value is CardHistoryUiState.Idle)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun unchangedBindingSetKeepsTheLoadedHistory() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
+            var loads = 0
+            val controller = CardHistoryController(scope, loader = { loads++; emptyList() }, clock = { 1L }, today = { today })
+            // Reordered but identical ids must not count as a change, or every database emission
+            // would throw away the curve the user is looking at.
+            val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1", "l2"))))
+            controller.invalidateOn(contexts)
+            controller.show(request)
+            val ready = controller.state.value as CardHistoryUiState.Ready
+            contexts.value = HistoryBindings(local = mapOf("card" to listOf("l1", "l2")))
+            assertEquals(ready.history, (controller.state.value as CardHistoryUiState.Ready).history)
+            assertEquals(1, loads)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun duplicateAccountHistoryIsRejected() {
@@ -266,7 +431,12 @@ class CardHistoryTest {
         assertTrue(localHistorySeries(listOf(account("a")), emptyMap(), emptyMap(), request, zone).isEmpty())
     }
 
-    @Test fun localMultiAccountSameCurrencyMergesOnCommonDates() {
+    /**
+     * A ledger account samples from its own first record, so a later-starting account has no point
+     * on the earlier days. Those days still belong to the card, and the merge counts the absent
+     * account as zero rather than dropping them.
+     */
+    @Test fun localMultiAccountSameCurrencyMergesOverTheirDateUnion() {
         val request = localRequest("2026-01-01", "2026-01-03", "a", "b")
         val series = localHistorySeries(
             listOf(account("a"), account("b")),
@@ -280,9 +450,13 @@ class CardHistoryTest {
         )
         val merged = series.single()
         assertEquals("merged:USD", merged.id)
-        assertEquals(listOf(LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")), merged.points.map { it.date })
-        assertTotals(listOf("110", "110"), merged)
-        assertEquals(1, merged.skippedDates)
+        // b has no sample on 01-01 because its first record is on 01-02, so it counts as zero.
+        assertEquals(
+            listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")),
+            merged.points.map { it.date },
+        )
+        assertTotals(listOf("100", "110", "110"), merged)
+        assertEquals(0, merged.skippedDates)
     }
 
     @Test fun localAndRemoteSeriesMergeIntoOneCurrency() {
@@ -364,17 +538,29 @@ class CardHistoryTest {
         1L,
     )
 
-    @Test fun totalSeriesOnlyUsesDatesEveryCurrencyCovers() {
-        // 1 EUR = 2 HKD = 1 USD, so 100 USD + 780 HKD = 100 + 390 = 490 HKD on 2026-01-01.
+    /**
+     * The converted total follows the same union rule as a same-currency sum, so the two chip kinds
+     * cannot disagree: a currency with no value on a date contributes zero, and every date any
+     * currency covers appears in the total.
+     */
+    @Test fun totalSeriesCoversEveryDateAnyCurrencyHas() {
+        // 1 EUR = 2 HKD = 1 USD: 100 USD = 200 HKD on the USD-only day, 780 HKD stays native.
         val result = withTotalSeries(multiCurrencyHistory(), "HKD", rates("USD" to "1", "HKD" to "2"))
         val total = requireNotNull(result.total)
         assertEquals(HistorySeries.TOTAL_SERIES_ID, total.id)
         assertEquals("HKD", total.currency)
-        assertEquals(listOf(LocalDate.parse("2026-01-01")), total.points.map { it.date })
-        // 1 EUR = 1 USD = 2 HKD: 100 USD becomes 200 HKD, plus the native 780 HKD.
-        assertEquals(0, BigDecimal("980").compareTo(total.points.single().total))
-        // 01-02 (only USD) and 01-03 (only HKD) are excluded from the total.
-        assertEquals(2, total.skippedDates)
+        assertEquals(
+            listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"), LocalDate.parse("2026-01-03")),
+            total.points.map { it.date },
+        )
+        // 01-01: 200 HKD from USD (100 * 1 USD -> 200 HKD at 2 HKD per EUR against 1 USD per EUR)
+        // plus 780 native HKD.
+        assertEquals(0, BigDecimal("980").compareTo(total.points[0].total))
+        // 01-02: only the USD series exists, 110 USD -> 220 HKD, HKD contributes zero.
+        assertEquals(0, BigDecimal("220").compareTo(total.points[1].total))
+        // 01-03: only the HKD series exists, 800 native, USD contributes zero.
+        assertEquals(0, BigDecimal("800").compareTo(total.points[2].total))
+        assertEquals(0, total.skippedDates)
         assertEquals(2, total.accountCount)
     }
 

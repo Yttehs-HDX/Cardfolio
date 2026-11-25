@@ -21,7 +21,7 @@
     <string name="history_no_data_detail">该日期范围内没有完整的每日总估值。</string>
     <string name="history_latest">最新估值</string>
     <string name="history_selected">所选日期</string>
-    <string name="history_single_point">该区间仅 1 个完整估值日</string>
+    <string name="history_single_point">该区间仅 1 天有真实估值，其余按 0 计入</string>
     <string name="history_change_since_start">较区间起点 %1$s</string>
     <string name="history_chart_description">历史余额曲线，最新 %1$s，%2$s 至 %3$s</string>
     <string name="history_chart_description_hidden">历史余额曲线，金额已隐藏，%1$s 至 %2$s</string>

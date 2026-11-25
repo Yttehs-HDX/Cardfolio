@@ -182,7 +182,7 @@ jobs:
 
           tag = os.environ["TAG"]
           escaped = tag.replace("-", "--").replace("_", "__")
-          url = f"https://img.shields.io/badge/Release-{escaped}-1A2B4F?logo=github&logoColor=white"
+          url = f"https://img.shields.io/badge/Release-{escaped}-1A2B4F?logo=github&logoColor=white&style=for-the-badge"
           pattern = re.compile(r"https://img\.shields\.io/badge/Release-[^\"]*")
 
           for name in ("README.md", "README.en.md"):

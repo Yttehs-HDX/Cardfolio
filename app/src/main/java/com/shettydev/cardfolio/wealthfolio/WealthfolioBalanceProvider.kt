@@ -9,8 +9,8 @@ import com.shettydev.cardfolio.finance.ProfileBalances
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.math.RoundingMode
 import java.util.Currency
@@ -25,14 +25,8 @@ class WealthfolioBalanceProvider(
 ) : BalanceProvider {
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(profileId: String): Flow<ProfileBalances> =
-        dao.observeConnection(profileId).flatMapLatest { connection ->
-            // Stay silent rather than emit an empty map: the empty map marked every bound account
-            // as missing, which is the false "partial accounts unavailable" report. Room re-runs
-            // this query only after a transaction commits, and remote_bindings cascades from
-            // remote_connections on delete, so a null row here is a transient selection change, not
-            // a state where bindings outlive their connection.
-            if (connection == null) emptyFlow()
-            else dao.observeAccounts(connection.id).map { accounts -> profileBalances(connection, accounts) }
+        remoteProfileBalances(dao.observeConnection(profileId)) { connectionId ->
+            dao.observeAccounts(connectionId)
         }
 
     override suspend fun refresh(profileId: String): Result<ProfileBalances> = try {
@@ -63,6 +57,27 @@ internal fun profileBalances(
 ): ProfileBalances = ProfileBalances(
     accounts.associate { account -> account.accountId to account.toAccountBalance(connection) }
 )
+
+/**
+ * The profile's balances, always emitting.
+ *
+ * A profile with no selected connection emits an empty snapshot instead of staying silent. Its
+ * callers combine this flow with the card bindings and the local ledger, and `combine` waits for
+ * every source: silence there leaves every card face and the top-bar total in Loading forever,
+ * with no error and no way back. An empty snapshot is the same answer [snapshot] already gives for
+ * this state, so it is the honest one. Bound accounts resolve to the "account missing" marker
+ * rather than a false zero.
+ */
+internal fun remoteProfileBalances(
+    connections: Flow<RemoteConnectionEntity?>,
+    accountsFor: (connectionId: String) -> Flow<List<RemoteAccountEntity>>,
+): Flow<ProfileBalances> = connections.flatMapLatest { connection ->
+    if (connection == null) {
+        flowOf(ProfileBalances(emptyMap()))
+    } else {
+        accountsFor(connection.id).map { accounts -> profileBalances(connection, accounts) }
+    }
+}
 
 internal fun remoteValueType(valueType: String?): TextRef? {
     val raw = valueType?.trim().orEmpty()

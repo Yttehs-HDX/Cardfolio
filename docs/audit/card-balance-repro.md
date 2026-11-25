@@ -82,3 +82,49 @@ path is not involved.
 - **`WealthfolioBalanceProvider.observe` returning `emptyFlow()` when the selection row is
   missing.** The profile row, the selected connection and 34 bindings are all present and
   consistent; no binding lacks its `remote_accounts` row.
+
+## The anomaly: permanent Loading when the remote source never emits
+
+Steady state was correct, so the anomaly had to be a state the app cannot leave. It is.
+
+`WealthfolioBalanceProvider.observe` returned `emptyFlow()` when the profile had no
+`remote_selection` row. `WalletViewModel.rawBalances` builds the card balances with
+`combine(remoteBalanceProvider.observe, localBalanceProvider.observe, bindingRefs)`, and `combine`
+waits for every source before its first emission. With the remote source silent, `balanceState`
+never leaves its `Loading` seed.
+
+### Reproduction, before the fix
+
+Back up the data, delete only `remote_selection`, push the database back, cold start:
+
+```sh
+adb shell am force-stop com.shettydev.cardfolio
+# pull wallet.db, delete from remote_selection, push it back (bindings untouched)
+adb shell am start -n com.shettydev.cardfolio/.MainActivity
+```
+
+Observed on `9a0b93c5`, unchanged across 6 samples over 50 s:
+
+```
+text="加载中…" text="加载中…" text="加载中…" text="Wallet" text="余额已隐藏" text="Grid"
+```
+
+Three visible card faces stuck on 加载中…, the top bar stuck on 余额已隐藏, and no error in logcat.
+The local-only card (上海交通卡•东方Project, `account_bindings` intact) stayed on 加载中… too,
+because the whole `combine` blocks, not just the remote cards. A second, purely natural trigger,
+a `WEALTHFOLIO` profile with no `remote_connections` row at all, produced the same output.
+
+### Reproduction, after the fix
+
+Same mutated database, fixed build:
+
+```
+text="Wallet" text="¥970.00" text="Grid"
+```
+
+Cards render, and the top bar shows ¥970.00, exactly the one card whose local binding survives.
+With no connection row at all, the same `¥970.00`. Cards whose remote binding went with the
+connection read 关联账户 0 个 and show no amount, never a false zero.
+
+Root cause: `app/src/main/java/com/shettydev/cardfolio/wealthfolio/WealthfolioBalanceProvider.kt`,
+`observe`, the `if (connection == null) emptyFlow()` branch (introduced by `bbf39e2`).

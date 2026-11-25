@@ -21,7 +21,7 @@
     <string name="history_no_data_detail">There is no complete daily total valuation in this date range.</string>
     <string name="history_latest">Latest valuation</string>
     <string name="history_selected">Selected date</string>
-    <string name="history_single_point">Only one complete valuation day</string>
+    <string name="history_single_point">Only one day in this range has a real valuation; the rest count as zero</string>
     <string name="history_change_since_start">Change since range start: %1$s</string>
     <string name="history_chart_description">Balance history curve, latest %1$s, %2$s to %3$s</string>
     <string name="history_chart_description_hidden">Balance history curve, amounts hidden, %1$s to %2$s</string>

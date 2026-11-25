@@ -180,10 +180,19 @@ fun historySupportMessageRes(support: HistorySupport): Int = when (support) {
 /**
  * Groups daily series by currency. Different currencies are never added together.
  *
- * A summed currency total is only reported on dates where every participating series has a
- * value. Dates missing from any series are excluded whole: they never contribute a zero and
- * never sum a subset of accounts, so a partial total cannot pass for the card's full balance.
- * A single series keeps every date it returned.
+ * A currency total reports every date any member has a complete valuation: the dates are unioned
+ * and a member with no value on one of them contributes zero. Wealthfolio itself treats an account
+ * with no record on a day as holding nothing that day, and this mirrors that, so one sparse account
+ * no longer truncates a card's whole curve down to the days both accounts share.
+ *
+ * The cost is that "no row" and "a row that is not COMPLETE" sum identically. Upstream marks a day
+ * PARTIAL when it knows holdings exist but cannot price them; see [remoteSeries], which keeps only
+ * complete valuations, so such a day now enters the total as a zero for that account rather than
+ * as an absent day. Deleting a zero-balance account's rows and having unpriced holdings therefore
+ * look the same in the curve. This is the behaviour the product decided on: an account with no
+ * record counts as zero.
+ *
+ * A single series keeps every date it returned and is never touched.
  */
 internal fun mergeHistorySeries(series: List<HistorySeries>): List<HistorySeries> =
     series.groupBy { it.currency.trim().uppercase(Locale.ROOT) }
@@ -193,19 +202,27 @@ internal fun mergeHistorySeries(series: List<HistorySeries>): List<HistorySeries
             else sumSeries(currency, group.sortedBy { it.id })
         }
 
-private fun sumSeries(currency: String, series: List<HistorySeries>): HistorySeries {
-    val byDate = series.map { source -> source.points.associateBy { it.date } }
+/**
+ * Adds same-currency series over the union of their dates, counting a member with no value on a
+ * date as zero. Every date in the union becomes a point, so a summed series never skips one.
+ */
+private fun sumOverDateUnion(pointsBySeries: List<List<HistoryPoint>>): List<HistoryPoint> {
+    val byDate = pointsBySeries.map { points -> points.associateBy { it.date } }
     val dates = byDate.flatMap { it.keys }.toSortedSet()
-    val points = dates.mapNotNull { date ->
-        val values = byDate.map { it[date] ?: return@mapNotNull null }
-        HistoryPoint(date, values.fold(BigDecimal.ZERO) { sum, point -> sum + point.total })
+    return dates.map { date ->
+        HistoryPoint(date, byDate.fold(BigDecimal.ZERO) { sum, source -> sum + (source[date]?.total ?: BigDecimal.ZERO) })
     }
+}
+
+private fun sumSeries(currency: String, series: List<HistorySeries>): HistorySeries {
+    val points = sumOverDateUnion(series.map { it.points })
     return HistorySeries(
         id = "merged:$currency",
         currency = currency,
         accountCount = series.sumOf { it.accountCount },
         points = points,
-        skippedDates = dates.size - points.size,
+        // Nothing is dropped: a member without a value contributes zero instead.
+        skippedDates = 0,
         aggregated = true,
         calculatedAt = series.mapNotNull { it.calculatedAt }.maxOrNull(),
         sources = series.flatMap { it.sources }.toSet(),
@@ -213,13 +230,17 @@ private fun sumSeries(currency: String, series: List<HistorySeries>): HistorySer
 }
 
 /**
- * Groups upstream account histories by currency, keeping only complete valuations. A currency
- * shared by several accounts only reports dates every account covers.
+ * Groups upstream account histories by currency, keeping only complete valuations.
  *
- * An account with no complete valuation is dropped here rather than carried as an empty series:
- * it can never share a date with its currency's other accounts, and an empty intersection would
- * erase them. This mirrors [localHistorySeries], which only emits a series once an account has a
- * record, so both producers agree that a series implies at least one point.
+ * An account with no complete valuation at all is dropped here rather than carried as an empty
+ * series. It contributes nothing to a sum under the zero-fill rule in [mergeHistorySeries], so
+ * dropping it changes no number, and every series still implies at least one point. A card whose
+ * only bound accounts are all in that state therefore has no series and reads as having no data,
+ * which is the honest result: upstream has nothing to report for it.
+ *
+ * Note that a date where upstream returned PARTIAL or UNAVAILABLE is not the same fact as a date
+ * with no row, but [mergeHistorySeries] cannot tell them apart: both enter a sum as zero. That is
+ * the product decision recorded there.
  */
 internal fun remoteHistorySeries(
     histories: List<RemoteAccountHistory>,
@@ -341,9 +362,11 @@ private fun amountInMajorUnits(money: Money): BigDecimal =
 
 /**
  * Adds one total over every currency, converted to [targetCurrency] with the current rate
- * snapshot. Only dates present in every series become points, and a missing rate removes the
- * total instead of guessing one. The result is flagged by [HistorySeries.TOTAL_SERIES_ID] so the
- * card back can label it as converted at current rates.
+ * snapshot. Dates are unioned exactly as [mergeHistorySeries] does, so a currency with no
+ * valuation on a day contributes zero rather than shortening the total: the two chip kinds must
+ * agree, because they are two views of the same card. A missing rate still removes the total
+ * instead of guessing one. The result is flagged by [HistorySeries.TOTAL_SERIES_ID] so the card
+ * back can label it as converted at current rates.
  */
 internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rates: FxRates?): CardHistory {
     // Idempotent: a history that already carries a total is returned untouched, so re-applying it
@@ -368,19 +391,15 @@ internal fun withTotalSeries(history: CardHistory, targetCurrency: String?, rate
             HistoryPoint(point.date, value)
         }
     }
-    val byDate = converted.map { points -> points.associateBy { it.date } }
-    val dates = byDate.flatMap { it.keys }.toSortedSet()
-    val points = dates.mapNotNull { date ->
-        val values = byDate.map { it[date] ?: return@mapNotNull null }
-        HistoryPoint(date, values.fold(BigDecimal.ZERO) { sum, point -> sum + point.total })
-    }
+    val points = sumOverDateUnion(converted)
     if (points.isEmpty()) return history
     val total = HistorySeries(
         id = HistorySeries.TOTAL_SERIES_ID,
         currency = target,
         accountCount = series.sumOf { it.accountCount },
         points = points,
-        skippedDates = dates.size - points.size,
+        // Nothing is dropped: a currency without a value on a date contributes zero instead.
+        skippedDates = 0,
         aggregated = true,
         calculatedAt = series.mapNotNull { it.calculatedAt }.maxOrNull(),
         sources = series.flatMap { it.sources }.toSet(),

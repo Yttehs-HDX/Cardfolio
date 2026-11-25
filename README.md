@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.6-1A2B4F?logo=github&logoColor=white" alt="Release"></a>
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white" alt="Download APK"></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
-  <img src="https://img.shields.io/badge/languages-13-6E56CF" alt="13 languages">
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Yttehs-HDX/Cardfolio/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI" height="28"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.6-1A2B4F?logo=github&logoColor=white&style=for-the-badge" alt="Release" height="28"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Download APK" height="28"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android 8.0+" height="28">
+  <img src="https://img.shields.io/badge/languages-13-6E56CF?style=for-the-badge" alt="13 languages" height="28">
 </p>
 
 <p align="center">
@@ -34,9 +34,11 @@
   <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情">
   &nbsp;&nbsp;
   <img src="docs/assets/screenshots/editor.webp" width="250" alt="编辑卡片">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="卡背面余额曲线">
 </p>
 
-<p align="center"><sub>卡片详情与卡面编辑器 · 截图为虚构演示数据</sub></p>
+<p align="center"><sub>卡片详情、卡面编辑器与卡背面余额曲线 · 截图为虚构演示数据</sub></p>
 
 ## 它是什么
 

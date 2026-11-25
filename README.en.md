@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" height="28"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Yttehs-HDX/Cardfolio/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI" height="28"></a>
   <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.6-1A2B4F?logo=github&logoColor=white&style=for-the-badge" alt="Release" height="28"></a>
   <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Download APK" height="28"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android 8.0+" height="28">

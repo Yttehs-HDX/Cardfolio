@@ -23,7 +23,6 @@ class WealthfolioBalanceProvider(
     private val dao: RemoteDao,
     private val refreshAction: suspend (String) -> Unit,
 ) : BalanceProvider {
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(profileId: String): Flow<ProfileBalances> =
         remoteProfileBalances(dao.observeConnection(profileId)) { connectionId ->
             dao.observeAccounts(connectionId)
@@ -68,6 +67,7 @@ internal fun profileBalances(
  * this state, so it is the honest one. Bound accounts resolve to the "account missing" marker
  * rather than a false zero.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun remoteProfileBalances(
     connections: Flow<RemoteConnectionEntity?>,
     accountsFor: (connectionId: String) -> Flow<List<RemoteAccountEntity>>,

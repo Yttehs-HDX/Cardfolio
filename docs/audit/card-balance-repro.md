@@ -128,3 +128,13 @@ connection read 关联账户 0 个 and show no amount, never a false zero.
 
 Root cause: `app/src/main/java/com/shettydev/cardfolio/wealthfolio/WealthfolioBalanceProvider.kt`,
 `observe`, the `if (connection == null) emptyFlow()` branch (introduced by `bbf39e2`).
+
+### Residual risk accepted by this change
+
+`RemoteDao.observeBindings` inner-joins `remote_selection` (`RemoteData.kt:62`), so with no
+selection row the binding list is empty and those cards read as unbound. During the single Room
+invalidation that rebuilds the selection row, a card bound only to remote accounts can flash
+"no balance" / unbound for one frame. There is no error state, and the next emission heals it.
+Persistent absence is unreachable through the UI: `deleteConnection` reselects a surviving
+connection inside the same transaction (`RemoteRepository.kt:269-272`), the selection migration
+backfills from `remote_connections` (`WalletData.kt:201`), and restore copies the row verbatim.

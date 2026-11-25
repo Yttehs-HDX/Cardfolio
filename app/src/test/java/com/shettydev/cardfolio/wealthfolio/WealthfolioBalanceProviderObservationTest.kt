@@ -1,30 +1,56 @@
 package com.shettydev.cardfolio.wealthfolio
 
-import kotlinx.coroutines.flow.flowOf
+import com.shettydev.cardfolio.finance.AccountBalance
+import com.shettydev.cardfolio.finance.Money
+import com.shettydev.cardfolio.finance.ProfileBalances
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The wallet combines this provider with the binding and local-ledger flows. `combine` waits for
- * every source to emit, so a provider that stays silent for a profile with no selected connection
- * leaves every card face and the top-bar total in Loading forever. That is the reported "balance
- * fetch anomaly": a Wealthfolio profile holding cards but no connection row shows 加载中… with no
- * error and no recovery.
+ * The wallet builds its balances with `combine(remote, local, bindings)`, and `combine` waits for
+ * every source before its first emission. A provider that stays silent for a profile with no
+ * selected connection therefore leaves every card face and the top-bar total in Loading forever.
+ * That is the reported "balance fetch anomaly": a Wealthfolio profile holding cards but no
+ * connection row shows 加载中… with no error and no recovery.
  */
 class WealthfolioBalanceProviderObservationTest {
 
-    @Test fun aProfileWithoutASelectedConnectionStillEmits() = runBlocking {
+    @Test fun combineEmitsWhenNoConnectionIsSelected() = runBlocking {
+        val remote = flowOf(null)
+        val local = ProfileBalances(mapOf("local" to cash("local", "7.00")))
+        val bindings = flowOf(listOf("local", "remote"))
+
+        // Mirrors WalletViewModel.rawBalances: the wallet's own shapes, no Room involved.
+        val combined = withTimeoutOrNull(1_000) {
+            combine(
+                remoteProfileBalances(remote) { flowOf(emptyList()) },
+                flowOf(local),
+                bindings,
+            ) { remoteBalances, localBalances, bound -> Triple(remoteBalances, localBalances, bound) }.first()
+        }
+
+        assertNotNull(
+            "a silent remote flow makes combine wait forever; the wallet stays in Loading",
+            combined,
+        )
+        val (remoteBalances, localBalances, bound) = combined!!
+        assertTrue(remoteBalances.accounts.isEmpty())
+        assertEquals(local.accounts.keys, localBalances.accounts.keys)
+        assertEquals(listOf("local", "remote"), bound)
+    }
+
+    @Test fun aProfileWithoutASelectedConnectionEmitsAnEmptySnapshot() = runBlocking {
         val emitted = withTimeoutOrNull(1_000) {
             remoteProfileBalances(flowOf(null)) { flowOf(emptyList()) }.first()
         }
-        assertNotNull(
-            "a silent remote flow makes combine wait forever; the wallet stays in Loading",
-            emitted,
-        )
+        assertNotNull(emitted)
         assertTrue(emitted!!.accounts.isEmpty())
     }
 
@@ -39,4 +65,7 @@ class WealthfolioBalanceProviderObservationTest {
         assertNotNull(emitted)
         assertTrue(emitted!!.accounts.containsKey("a"))
     }
+
+    private fun cash(id: String, amount: String) =
+        AccountBalance(id, id, Money.parse(amount, "CNY"))
 }

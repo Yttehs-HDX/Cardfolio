@@ -22,8 +22,11 @@ import androidx.compose.ui.unit.dp
 import com.shettydev.cardfolio.PredictiveBackLayer
 import com.shettydev.cardfolio.R
 import java.text.DateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
-import java.util.UUID
+import java.util.Locale
 
 internal data class BackupScreenState(
     val busy: Boolean = false,
@@ -35,6 +38,18 @@ internal data class BackupScreenState(
     val restored: Boolean = false,
     val needsPassword: Boolean = false
 )
+
+private val exportNameFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm", Locale.ROOT)
+
+/**
+ * Sortable, filename-safe export name. Uses the prepared snapshot time when there is one and
+ * [now] otherwise. Colons are excluded so FAT and SD-card volumes accept the name.
+ */
+internal fun exportFileName(
+    createdAt: Long?,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault()
+): String = "Cardfolio-${exportNameFormat.format(Instant.ofEpochMilli(createdAt ?: now).atZone(zone))}.cardfolio"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +71,9 @@ internal fun BackupScreen(
     var confirmation by remember { mutableStateOf("") }
     var importPassword by remember { mutableStateOf("") }
     val passwordReady = password.length >= 8 && password == confirmation
-    val suggestedFileName = remember { state.suggestedFileName ?: "Cardfolio-${UUID.randomUUID().toString().take(8)}.cardfolio" }
+    val suggestedFileName = remember(state.suggestedFileName, state.exportCreatedAt) {
+        state.suggestedFileName ?: exportFileName(state.exportCreatedAt, System.currentTimeMillis())
+    }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.cardfolio")) { uri ->
         if (uri != null) publishExport(uri)
     }

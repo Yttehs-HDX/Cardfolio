@@ -118,6 +118,7 @@ fun WalletWheel(
         settleJob?.cancel()
     }
 
+    BoxWithConstraints(
         modifier.fillMaxSize().clipToBounds().walletTopFade(blurEnabled = false),
         contentAlignment = Alignment.Center,
     ) {

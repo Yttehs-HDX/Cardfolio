@@ -30,6 +30,8 @@
 
 <p align="center"><sub>Stack · Grid · Carousel</sub></p>
 
+<p align="center"><sub>Wheel is described in the feature list</sub></p>
+
 <p align="center">
   <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details">
   &nbsp;&nbsp;
@@ -53,8 +55,8 @@ Cardfolio is an **offline-first, private card wallet for Android**. It brings ca
 ### Card-face workbench
 Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the card name and balance shown on the face.
 
-### Three ways to browse
-Switch between Stack, Grid and Carousel at any time. Each profile keeps its own layout, card order and balance visibility. On phones, Grid stays at one column; tablets and unfolded foldables add columns automatically based on width. Carousel uses dots to show the current position and moves at most one card per gesture.
+### Four ways to browse
+Switch between Stack, Grid, Carousel and Wheel at any time. Each profile keeps its own layout, card order and balance visibility. On phones, Grid stays at one column; tablets and unfolded foldables add columns automatically based on width. Carousel uses dots to show the current position and moves at most one card per gesture. Wheel fans cards along a semicircle centered on the right-middle. Swipe up or down to rotate the fan without changing the saved card order.
 
 ### Multiple profiles and a card library
 Create separate profiles for different purposes, such as everyday, travel or collection, each with its own name, ordering and visible cards. Removing a card from a profile keeps it in the library, where you can add it back or delete it permanently. The library can be searched by name, provider, category or description.

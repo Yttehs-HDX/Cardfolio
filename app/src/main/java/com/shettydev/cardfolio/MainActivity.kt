@@ -354,6 +354,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                         when (profile?.layout ?: "Stack") {
                                             "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
                                             "Carousel" -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
+                                            "Wheel" -> WalletWheel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
                                             else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, content = content) }
                                         }
                                     }

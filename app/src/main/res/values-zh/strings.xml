@@ -126,6 +126,11 @@
     <string name="layout_switcher_description">当前样式 %1$s；上下滑动切换，点击选择</string>
     <string name="layout_next">下一个样式</string>
     <string name="layout_previous">上一个样式</string>
+    <string name="layout_wheel_name">轮盘</string>
+    <string name="layout_wheel_description">卡片沿右侧中心呈半圆展开；上下滑动旋转</string>
+    <string name="layout_wheel_state">第 %1$d 张，共 %2$d 张；上下滑动旋转</string>
+    <string name="layout_wheel_next">下一张卡片</string>
+    <string name="layout_wheel_previous">上一张卡片</string>
     <string name="layout_label">卡片样式</string>
     <string name="topbar_toggle_balance">切换余额显示</string>
     <string name="topbar_more">更多操作</string>

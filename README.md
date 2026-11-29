@@ -25,20 +25,20 @@
 ## 界面截图
 
 <p align="center">
-  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="同一卡包的三种视图：Stack 重叠卡片、Grid 单列排列、Carousel 居中显示当前卡片">
+  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="同一卡包的四种布局：Stack 重叠卡片、Grid 单列排列、Carousel 居中显示当前卡片、Wheel 呈扇形展开">
 </p>
 
-<p align="center"><sub>从左到右：Stack、Grid、Carousel。第四种布局见 <a href="#四种浏览方式">Wheel 使用说明</a>。</sub></p>
+<p align="center"><sub>从左到右：Stack、Grid、Carousel、<a href="#四种浏览方式">Wheel</a>。</sub></p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情页，显示卡面和余额信息">
+  <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情页，显示 NOVA 卡面和卡片属性">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/editor.webp" width="250" alt="卡面编辑器，显示预览和外观设置">
+  <img src="docs/assets/screenshots/editor.webp" width="250" alt="卡面编辑器，显示预设卡面预览和基本信息字段">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="卡片背面的本地账户余额折线图">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="NOVA 卡片背面的近一个月本地账户余额曲线">
 </p>
 
-<p align="center"><sub>从左到右：卡片详情、卡面编辑器、余额曲线。所有截图均使用虚构演示数据。</sub></p>
+<p align="center"><sub>从左到右：卡片详情、卡面编辑器、卡背余额曲线。所有截图均使用浅色主题、靛蓝配色和虚构演示数据。</sub></p>
 
 ## 它是什么
 

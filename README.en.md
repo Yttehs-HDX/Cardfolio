@@ -25,20 +25,20 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="One wallet in three layouts: overlapping cards in Stack, one column in Grid, and a centered card in Carousel">
+  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="One wallet in four layouts: overlapping cards in Stack, one column in Grid, a centered card in Carousel, and a fan of cards in Wheel">
 </p>
 
-<p align="center"><sub>Left to right: Stack, Grid, and Carousel. See <a href="#four-ways-to-browse">how to use Wheel</a> for the fourth layout.</sub></p>
+<p align="center"><sub>Left to right: Stack, Grid, Carousel, and <a href="#four-ways-to-browse">Wheel</a>.</sub></p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details with a preview and balance information">
+  <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details showing the NOVA card face and its properties">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card-face editor with a preview and appearance controls">
+  <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card-face editor showing a preset face preview and basic information fields">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="Local account balance history plotted on the back of a card">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="One month of local account balance history on the back of the NOVA card">
 </p>
 
-<p align="center"><sub>Left to right: card details, card-face editor, and balance history. All screenshots use fictional demo data.</sub></p>
+<p align="center"><sub>Left to right: card details, card-face editor, and balance history on the card back. All screenshots use the Light theme, the Indigo palette, and fictional demo data.</sub></p>
 
 ## What it is
 

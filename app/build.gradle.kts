@@ -2,8 +2,9 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.multiplatform")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
     id("com.google.devtools.ksp")
 }
 val keystoreProperties = Properties().apply {
@@ -36,6 +37,48 @@ val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").o
 val wheelFrameRateCap = providers.gradleProperty("cardfolioWheelFrameRateCap").orNull?.toIntOrNull() ?: 90
 require(!deviceCheck || !restoreCheck) { "Choose exactly one isolated device variant" }
 require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
+kotlin {
+    jvmToolchain(17)
+    androidTarget()
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.components.resources)
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
+        }
+        androidMain.dependencies {
+            implementation("androidx.activity:activity-compose:1.10.1")
+            implementation("androidx.compose.material:material-icons-extended")
+            implementation("sh.calvin.reorderable:reorderable:2.5.0")
+            implementation("androidx.compose.ui:ui-tooling-preview")
+            implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
+            implementation("androidx.room:room-runtime:2.7.2")
+            implementation("androidx.room:room-ktx:2.7.2")
+            implementation("androidx.datastore:datastore-preferences:1.1.7")
+            implementation("io.coil-kt:coil-compose:2.7.0")
+            implementation("com.squareup.okhttp3:okhttp:4.12.0")
+            implementation("com.google.code.gson:gson:2.11.0")
+        }
+        androidUnitTest.dependencies {
+            implementation("junit:junit:4.13.2")
+            implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+        }
+    }
+
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "Cardfolio"
+            isStatic = true
+        }
+    }
+}
+
 android {
     namespace = "com.shettydev.cardfolio"
     compileSdk = 36
@@ -96,7 +139,6 @@ android {
     testBuildType = when { restoreCheck -> "restorecheck"; deviceCheck -> "devicecheck"; else -> "sandbox" }
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     bundle { language { enableSplit = false } }
     lint { checkReleaseBuilds = !skipReleaseLint }
@@ -109,25 +151,8 @@ gradle.taskGraph.whenReady {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
-    implementation(composeBom)
     androidTestImplementation(composeBom)
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("sh.calvin.reorderable:reorderable:2.5.0")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
-    implementation("androidx.room:room-runtime:2.7.2")
-    implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
-    implementation("androidx.datastore:datastore-preferences:1.1.7")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.code.gson:gson:2.11.0")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

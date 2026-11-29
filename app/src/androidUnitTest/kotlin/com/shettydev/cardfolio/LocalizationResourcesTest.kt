@@ -28,8 +28,8 @@ class LocalizationResourcesTest {
     private val overlayFolders = setOf("values-en-rGB", "values-en-rAU")
 
     private fun resourceDir(name: String): File {
-        val direct = File("src/main/res/$name")
-        return if (direct.isDirectory) direct else File("app/src/main/res/$name")
+        val direct = File("src/androidMain/res/$name")
+        return if (direct.isDirectory) direct else File("app/src/androidMain/res/$name")
     }
 
     private fun readFolder(name: String): Map<String, Element> {
@@ -143,8 +143,8 @@ class LocalizationResourcesTest {
     }
 
     @Test fun localeConfigListsEverySupportedLanguage() {
-        val direct = File("src/main/res/xml/locales_config.xml")
-        val file = if (direct.isFile) direct else File("app/src/main/res/xml/locales_config.xml")
+        val direct = File("src/androidMain/res/xml/locales_config.xml")
+        val file = if (direct.isFile) direct else File("app/src/androidMain/res/xml/locales_config.xml")
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val locales = document.getElementsByTagName("locale")
         val declared = (0 until locales.length)

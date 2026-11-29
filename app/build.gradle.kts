@@ -32,6 +32,8 @@ val skipReleaseLint = providers.gradleProperty("cardfolioSkipReleaseLint").orNul
 val deviceCheck = providers.gradleProperty("cardfolioDeviceCheck").orNull == "true"
 val restoreCheck = providers.gradleProperty("cardfolioRestoreCheck").orNull == "true"
 val scopedRestoreTest = providers.gradleProperty("cardfolioScopedRestoreTest").orNull == "true"
+// The Wheel asks the window for 90 Hz. Override with -PcardfolioWheelFrameRateCap=<hz>; 0 opts out.
+val wheelFrameRateCap = providers.gradleProperty("cardfolioWheelFrameRateCap").orNull?.toIntOrNull() ?: 90
 require(!deviceCheck || !restoreCheck) { "Choose exactly one isolated device variant" }
 require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
 android {
@@ -45,8 +47,9 @@ android {
         versionCode = releaseVersionCode
         versionName = releaseVersionName
         testInstrumentationRunner = when { restoreCheck -> "com.shettydev.cardfolio.FreshRestoreTestRunner"; scopedRestoreTest -> "com.shettydev.cardfolio.ScopedRestoreTestRunner"; else -> "com.shettydev.cardfolio.SandboxTestRunner" }
+        buildConfigField("int", "WHEEL_FRAME_RATE_CAP", wheelFrameRateCap.toString())
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     if (abiSplits) {
         splits {
             abi {

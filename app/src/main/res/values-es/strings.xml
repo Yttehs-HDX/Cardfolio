@@ -127,6 +127,11 @@
     <string name="layout_switcher_description">Estilo actual %1$s; desliza hacia arriba o abajo para cambiar y toca para elegir</string>
     <string name="layout_next">Estilo siguiente</string>
     <string name="layout_previous">Estilo anterior</string>
+    <string name="layout_wheel_name">Rueda</string>
+    <string name="layout_wheel_description">Las tarjetas forman un ciclo cerrado de aspas alrededor del punto medio del borde derecho; desliza hacia arriba o abajo para girar</string>
+    <string name="layout_wheel_state">Tarjeta %1$d de %2$d; desliza hacia arriba o abajo para girar</string>
+    <string name="layout_wheel_next">Tarjeta siguiente</string>
+    <string name="layout_wheel_previous">Tarjeta anterior</string>
     <string name="layout_label">Estilo de tarjeta</string>
     <string name="topbar_toggle_balance">Mostrar u ocultar el saldo</string>
     <string name="topbar_more">Más acciones</string>

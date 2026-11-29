@@ -127,6 +127,11 @@
     <string name="layout_switcher_description">Aktueller Stil %1$s; nach oben oder unten wischen zum Wechseln, tippen zum Auswählen</string>
     <string name="layout_next">Nächster Stil</string>
     <string name="layout_previous">Vorheriger Stil</string>
+    <string name="layout_wheel_name">Rad</string>
+    <string name="layout_wheel_description">Karten bilden einen geschlossenen Fächerkreis um den rechten Randmittelpunkt; nach oben oder unten wischen zum Drehen</string>
+    <string name="layout_wheel_state">Karte %1$d von %2$d; nach oben oder unten wischen zum Drehen</string>
+    <string name="layout_wheel_next">Nächste Karte</string>
+    <string name="layout_wheel_previous">Vorherige Karte</string>
     <string name="layout_label">Kartenstil</string>
     <string name="topbar_toggle_balance">Saldo ein- oder ausblenden</string>
     <string name="topbar_more">Weitere Aktionen</string>

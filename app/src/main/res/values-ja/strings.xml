@@ -126,6 +126,11 @@
     <string name="layout_switcher_description">現在のスタイル %1$s。上下にスワイプして切り替え、タップして選択します</string>
     <string name="layout_next">次のスタイル</string>
     <string name="layout_previous">前のスタイル</string>
+    <string name="layout_wheel_name">ホイール</string>
+    <string name="layout_wheel_description">カードが右端の中央を軸に、両側へ閉じた輪の羽根のように広がります。上下にスワイプして回転</string>
+    <string name="layout_wheel_state">%2$d枚中%1$d枚目；上下にスワイプして回転</string>
+    <string name="layout_wheel_next">次のカード</string>
+    <string name="layout_wheel_previous">前のカード</string>
     <string name="layout_label">カードのスタイル</string>
     <string name="topbar_toggle_balance">残高の表示を切り替え</string>
     <string name="topbar_more">その他の操作</string>

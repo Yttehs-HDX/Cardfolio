@@ -23,6 +23,8 @@ import org.junit.Test
 class CardDetailNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun wheelCardReturnsThroughToolbarBack() = compose.cardReturnsThroughToolbarBack("Wheel")
+
     @Test fun cardOpensDetailSurvivesRecreationAndReturnsToWallet() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         check(app.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
@@ -129,36 +131,49 @@ class CardDetailNoMotionTest {
     private val noMotion = object : androidx.compose.ui.MotionDurationScale { override val scaleFactor = 0f }
     @get:Rule val compose = createComposeRule(effectContext = noMotion)
 
-    @Test fun detailOpensAndReturnsWithAnimationsDisabled() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        check(app.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
-        val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
-        val tag = UUID.randomUUID().toString()
-        val settings = PreferenceDataStoreFactory.create(produceFile = { File(app.cacheDir, "detail-motion-$tag.preferences_pb") })
-        val isolatedContext = object : ContextWrapper(app) {
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences("detail-motion-$tag-$name", mode)
+    @Test fun detailOpensAndReturnsWithAnimationsDisabled() = compose.cardReturnsThroughToolbarBack("Grid")
+
+    @Test fun wheelReturnsWithAnimationsDisabled() = compose.cardReturnsThroughToolbarBack("Wheel")
+}
+
+private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.cardReturnsThroughToolbarBack(layout: String) {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    check(app.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
+    val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
+    val tag = UUID.randomUUID().toString()
+    val settings = PreferenceDataStoreFactory.create(produceFile = { File(app.cacheDir, "detail-motion-$tag.preferences_pb") })
+    val isolatedContext = object : ContextWrapper(app) {
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+            super.getSharedPreferences("detail-motion-$tag-$name", mode)
+    }
+    runBlocking {
+        db.walletDao().insertProfile(ProfileEntity("detail-$tag", "Test", layout))
+        repeat(if (layout == "Wheel") 8 else 1) { n ->
+            db.walletDao().save(FaceEntity("face-$tag-$n", "/missing", "Crop", 1.586f, 20),
+                EntryEntity("card-$tag-$n", "face-$tag-$n", "Navigation card $n", "", "Test"), true, "detail-$tag")
         }
-        runBlocking {
-            db.walletDao().insertProfile(ProfileEntity("detail-$tag", "Test", "Grid"))
-            db.walletDao().save(FaceEntity("face-$tag", "/missing", "Crop", 1.586f, 20),
-                EntryEntity("card-$tag", "face-$tag", "No motion card", "", "Test"), true, "detail-$tag")
-        }
-        val store = ViewModelStore()
-        val vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, "detail-$tag", false, db, settings, isolatedContext) as T
-        })[WalletViewModel::class.java]
-        try {
-            compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
-            compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("No motion card", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("No motion card", substring = true).performClick()
-            compose.onNodeWithText("卡片详情").assertIsDisplayed()
-            compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.onNodeWithContentDescription("No motion card", substring = true).assertIsDisplayed()
-        } finally {
-            store.clear()
-            db.close()
-        }
+    }
+    val store = ViewModelStore()
+    val vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, "detail-$tag", false, db, settings, isolatedContext) as T
+    })[WalletViewModel::class.java]
+    try {
+        setContent { MaterialTheme { WalletScreen(vm, {}) } }
+        val card = onNodeWithContentDescription("Navigation card 0", substring = true)
+        waitUntil(15000) { onAllNodesWithContentDescription("Navigation card 0", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val wheel = onNode(hasContentDescription("卡片以右边界中点为轴", substring = true))
+        if (layout == "Wheel") {
+            val center = card.fetchSemanticsNode().boundsInRoot.center - wheel.fetchSemanticsNode().boundsInRoot.topLeft
+            wheel.performTouchInput { click(center) }
+        } else card.performTouchInput { click() }
+        onNodeWithText("卡片详情").assertIsDisplayed()
+        onNodeWithContentDescription("返回卡包").performTouchInput { click() }
+        onNodeWithText("卡片详情").assertDoesNotExist()
+        if (layout == "Wheel") wheel.assertIsDisplayed()
+        card.assertIsDisplayed()
+    } finally {
+        store.clear()
+        db.close()
     }
 }

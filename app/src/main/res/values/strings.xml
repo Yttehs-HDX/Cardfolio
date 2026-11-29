@@ -127,6 +127,11 @@
     <string name="layout_switcher_description">Current style %1$s; swipe up or down to change, tap to choose</string>
     <string name="layout_next">Next style</string>
     <string name="layout_previous">Previous style</string>
+    <string name="layout_wheel_name">Wheel</string>
+    <string name="layout_wheel_description">Cards form a closed loop of fan blades around the right-edge midpoint; swipe up or down to rotate</string>
+    <string name="layout_wheel_state">Card %1$d of %2$d; swipe up or down to rotate</string>
+    <string name="layout_wheel_next">Next card</string>
+    <string name="layout_wheel_previous">Previous card</string>
     <string name="layout_label">Card style</string>
     <string name="topbar_toggle_balance">Toggle balance visibility</string>
     <string name="topbar_more">More actions</string>

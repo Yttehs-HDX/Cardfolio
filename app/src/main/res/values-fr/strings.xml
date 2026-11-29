@@ -127,6 +127,11 @@
     <string name="layout_switcher_description">Style actuel %1$s ; balayez vers le haut ou le bas pour changer, touchez pour choisir</string>
     <string name="layout_next">Style suivant</string>
     <string name="layout_previous">Style précédent</string>
+    <string name="layout_wheel_name">Roue</string>
+    <string name="layout_wheel_description">Les cartes forment une boucle fermée de pales autour du milieu du bord droit ; balayez vers le haut ou le bas pour tourner</string>
+    <string name="layout_wheel_state">Carte %1$d sur %2$d ; balayez vers le haut ou le bas pour tourner</string>
+    <string name="layout_wheel_next">Carte suivante</string>
+    <string name="layout_wheel_previous">Carte précédente</string>
     <string name="layout_label">Style de carte</string>
     <string name="topbar_toggle_balance">Afficher ou masquer le solde</string>
     <string name="topbar_more">Plus d\'actions</string>

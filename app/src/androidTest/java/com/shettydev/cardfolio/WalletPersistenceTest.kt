@@ -42,6 +42,23 @@ class WalletPersistenceTest {
         assertEquals(.3f, restored.first().face.offsetX, 0f)
         assertEquals(-.2f, restored.first().face.offsetY, 0f)
     }
+
+    @Test fun wheelStyleAndCardOrderSurviveReopen() = runBlocking {
+        val dao = db.walletDao()
+        dao.insertProfile(Profile("p", "Personal", layout = "Wheel").toEntity())
+        val face = CardFace("face", "")
+        dao.save(face.toEntity(), WalletEntry("one", face.id, "One", "", "").toEntity(), true, "p")
+        dao.save(face.toEntity(), WalletEntry("two", face.id, "Two", "", "").toEntity(), true, "p")
+        dao.reorder("p", listOf("two", "one"))
+        db.close()
+        db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), WalletDatabase::class.java, "test-wallet.db")
+            .addMigrations(*WalletDatabase.MIGRATIONS)
+            .build()
+        val restored = db.walletDao()
+        assertEquals("Wheel", restored.profile("p").first()!!.layout)
+        assertEquals(listOf("two", "one"), restored.cards("p").first().map { it.entry.id })
+    }
+
     @Test fun overlaySettingsSurviveBothCardProjections() = runBlocking {
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())

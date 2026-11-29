@@ -22,23 +22,23 @@
 
 ---
 
-## 界面
+## 界面截图
 
 <p align="center">
-  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="Stack、Grid 与 Carousel 三种布局">
+  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="同一卡包的四种布局：Stack 重叠卡片、Grid 单列排列、Carousel 居中显示当前卡片、Wheel 呈扇形展开">
 </p>
 
-<p align="center"><sub>Stack · Grid · Carousel</sub></p>
+<p align="center"><sub>从左到右：Stack、Grid、Carousel、<a href="#四种浏览方式">Wheel</a>。</sub></p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情">
+  <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情页，显示 NOVA 卡面和卡片属性">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/editor.webp" width="250" alt="编辑卡片">
+  <img src="docs/assets/screenshots/editor.webp" width="250" alt="卡面编辑器，显示预设卡面预览和基本信息字段">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="卡背面余额曲线">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="NOVA 卡片背面的近一个月本地账户余额曲线">
 </p>
 
-<p align="center"><sub>卡片详情、卡面编辑器与卡背面余额曲线 · 截图为虚构演示数据</sub></p>
+<p align="center"><sub>从左到右：卡片详情、卡面编辑器、卡背余额曲线。所有截图均使用浅色主题、靛蓝配色和虚构演示数据。</sub></p>
 
 ## 它是什么
 
@@ -53,8 +53,10 @@ Cardfolio 是一个 **离线优先的 Android 私人卡包**。它把卡面、�
 ### 卡面工作台
 从系统图片选择器导入卡面，自由裁剪、缩放与调整圆角；也可以直接使用内置预设卡面。编辑文字大小、颜色、对齐与位置，设置卡片名称、描述、提供方、借记/信用/预付类型、卡组织与等级。一张卡可以绑定多个本地或 Wealthfolio 账户，并在卡面上显示卡片名称与余额。
 
-### 三种浏览方式
-Stack 堆叠、Grid 网格与 Carousel 轮播，随时切换；每个卡包独立保存布局、卡片顺序和余额显示设置。手机上 Grid 固定为单列，平板和展开的大折叠屏才按宽度自动增加列数。Carousel 使用圆点指示当前位置，单次手势最多移动一张卡。
+### 四种浏览方式
+点击卡包顶部的布局按钮，在 Stack 堆叠、Grid 网格、Carousel 轮播和 Wheel 轮盘之间切换。每个卡包独立保存布局、卡片顺序和余额显示设置。手机上的 Grid 为单列，平板和展开的大折叠屏按宽度增加列数。Carousel 用圆点标记当前位置，每次滑动最多切换一张卡片。
+
+**Wheel** 将卡片呈扇形排列在卡包右侧。上下滑动可以循环浏览，不会改变已保存的卡片顺序。轻点当前卡片可打开详情。卡包少于七张卡片时，选择 Wheel 会显示 Carousel。
 
 ### 多卡包与素材库
 为不同用途建立独立卡包（例如「日常」「旅行」「收藏」），各自维护名称、排序和可见卡片。卡片从卡包移除后仍保留在素材库，可以重新加入或永久删除；素材库支持按名称、提供方、分类或描述搜索。

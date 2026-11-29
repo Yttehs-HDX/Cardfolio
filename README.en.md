@@ -25,20 +25,20 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="Stack, Grid and Carousel layouts">
+  <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="One wallet in four layouts: overlapping cards in Stack, one column in Grid, a centered card in Carousel, and a fan of cards in Wheel">
 </p>
 
-<p align="center"><sub>Stack · Grid · Carousel</sub></p>
+<p align="center"><sub>Left to right: Stack, Grid, Carousel, and <a href="#four-ways-to-browse">Wheel</a>.</sub></p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details">
+  <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details showing the NOVA card face and its properties">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card-face editor">
+  <img src="docs/assets/screenshots/editor.webp" width="250" alt="Card-face editor showing a preset face preview and basic information fields">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="Balance history on the card back">
+  <img src="docs/assets/screenshots/balance-back.webp" width="250" alt="One month of local account balance history on the back of the NOVA card">
 </p>
 
-<p align="center"><sub>Card details, card-face editor and balance history on the back · Fictional demo data</sub></p>
+<p align="center"><sub>Left to right: card details, card-face editor, and balance history on the card back. All screenshots use the Light theme, the Indigo palette, and fictional demo data.</sub></p>
 
 ## What it is
 
@@ -53,8 +53,10 @@ Cardfolio is an **offline-first, private card wallet for Android**. It brings ca
 ### Card-face workbench
 Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the card name and balance shown on the face.
 
-### Three ways to browse
-Switch between Stack, Grid and Carousel at any time. Each profile keeps its own layout, card order and balance visibility. On phones, Grid stays at one column; tablets and unfolded foldables add columns automatically based on width. Carousel uses dots to show the current position and moves at most one card per gesture.
+### Four ways to browse
+Tap the layout button at the top of the wallet to switch between Stack, Grid, Carousel, and Wheel. Each profile keeps its own layout, card order, and balance visibility. Grid uses one column on phones and adds columns when there is room on tablets and unfolded foldables. Carousel marks your position with dots and moves at most one card per swipe.
+
+**Wheel** fans the cards out along the right side of the wallet. Swipe up or down to cycle through them without changing the saved order. Tap the current card to open its details. If the wallet has fewer than seven cards, selecting Wheel shows Carousel instead.
 
 ### Multiple profiles and a card library
 Create separate profiles for different purposes, such as everyday, travel or collection, each with its own name, ordering and visible cards. Removing a card from a profile keeps it in the library, where you can add it back or delete it permanently. The library can be searched by name, provider, category or description.

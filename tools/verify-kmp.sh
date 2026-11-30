@@ -27,6 +27,27 @@ if "Embed Frameworks" in project:
     raise SystemExit("Xcode project still has an Embed Frameworks phase")
 if 'FRAMEWORK_SEARCH_PATHS' not in project or 'build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)' not in project:
     raise SystemExit("Xcode project does not link the framework from the Kotlin/Native output")
+if "sourceTree = BUILT_PRODUCTS_DIR; path = Cardfolio.framework" in project:
+    raise SystemExit("Xcode project links Cardfolio.framework from the products directory")
+if '"-framework",' not in project or 'ESCAPE_CARDFOLIO' in project:
+    raise SystemExit("Xcode project does not link Cardfolio through OTHER_LDFLAGS")
+if 'ENABLE_USER_SCRIPT_SANDBOXING = NO;' not in project:
+    raise SystemExit("Gradle build phase is not exempt from Xcode user script sandboxing")
+# Paths must resolve against the real tree, not merely be well-formed identifiers.
+root = pathlib.Path("iosApp")
+group = re.search(r"/\* iosApp \*/ = \{\s*isa = PBXGroup;(.*?)\};", project, re.S).group(1)
+group_path = re.search(r"path = ([^;]+);", group)
+if group_path and group_path.group(1).strip() not in ("", "\"iosApp\""):
+    raise SystemExit(f"iosApp group adds a path segment: {group_path.group(1).strip()}")
+for name in ("iosApp.swift", "Info.plist"):
+    if not (root / name).is_file():
+        raise SystemExit(f"missing source file: iosApp/{name}")
+for info in set(re.findall(r"^\s*INFOPLIST_FILE = ([^;]+);", project, re.MULTILINE)):
+    info = info.strip().strip('"')
+    if info == "NO":
+        continue
+    if not (root / info).is_file():
+        raise SystemExit(f"INFOPLIST_FILE does not resolve: iosApp/{info}")
 if ':app:embedAndSignAppleFrameworkForXcode' not in project:
     raise SystemExit("Xcode build phase does not run embedAndSignAppleFrameworkForXcode")
 # KGP resolves the framework through Xcode's FRAMEWORK_SEARCH_PATHS, so the lowercase

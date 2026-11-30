@@ -7,13 +7,11 @@
 
 /* Begin PBXBuildFile section */
 		A00000000000000000000021 /* iosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002 /* iosApp.swift */; };
-		A00000000000000000000022 /* Cardfolio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* Cardfolio.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A00000000000000000000001 /* Cardfolio */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cardfolio; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000002 /* iosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosApp.swift; sourceTree = "<group>"; };
-		A00000000000000000000003 /* Cardfolio.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Cardfolio.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -22,7 +20,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A00000000000000000000022 /* Cardfolio.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -46,7 +43,7 @@
 				A00000000000000000000002 /* iosApp.swift */,
 				A00000000000000000000004 /* Info.plist */,
 			);
-			path = iosApp;
+			name = iosApp;
 			sourceTree = "<group>";
 		};
 		A00000000000000000000008 /* Products */ = {
@@ -196,7 +193,7 @@
 					"$(SRCROOT)/../app/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
 				);
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = iosApp/Info.plist;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -209,6 +206,17 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Cardfolio,
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-F",
+					"$(SRCROOT)/../app/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 			};
 			name = Debug;
 		};
@@ -225,7 +233,7 @@
 					"$(SRCROOT)/../app/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
 				);
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = iosApp/Info.plist;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -238,6 +246,17 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Cardfolio,
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-F",
+					"$(SRCROOT)/../app/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 			};
 			name = Release;
 		};

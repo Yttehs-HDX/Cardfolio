@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio.wealthfolio
 
-import kotlinx.coroutines.CompletableDeferred
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -9,12 +10,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.fail
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
-import java.time.LocalDate
 
 class RemoteSessionStoreTest {
-    private val startDate = LocalDate.of(2026, 1, 1)
-    private val endDate = LocalDate.of(2026, 1, 2)
+    private val startDate = LocalDate(2026, 1, 1)
+    private val endDate = LocalDate(2026, 1, 2)
     private val currencies = mapOf("a" to "USD")
 
     private class FakeSession(
@@ -132,7 +133,7 @@ class RemoteSessionStoreTest {
             FakeSession(accountsAnswer = {
                 accountCalls++
                 if (accountCalls == 1) throw WealthfolioException(WealthfolioException.Reason.AUTH)
-                listOf(RemoteAccount("a", "A", "USD", "CASH", java.math.BigDecimal.ONE, "现金余额", null, "complete"))
+                listOf(RemoteAccount("a", "A", "USD", "CASH", BigDecimal.ONE, "现金余额", null, "complete"))
             }) { emptyList() }
         })
 

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">Card details</string>
+    <string name="detail_back">Back to wallet</string>
+    <string name="detail_bind_account">Bind account</string>
+    <string name="detail_manage_balance">Balance management</string>
+    <string name="detail_include_in_total">Include in total</string>
+    <string name="detail_remove_from_profile">Remove from profile</string>
+    <string name="detail_unavailable">This card is unavailable or was removed from the profile.</string>
+    <string name="detail_flip">Flip card</string>
+    <string name="detail_info_title">Card information</string>
+    <string name="detail_info_subtitle">Balance, name, type and card attributes</string>
+    <string name="detail_no_description">No description</string>
+    <string name="detail_currency_balances">Currency balances</string>
+    <string name="detail_no_currency_balances">No currency balance to show</string>
+    <string name="detail_converted_currency">Converted display currency</string>
+    <string name="detail_type">Type</string>
+    <string name="detail_provider">Provider</string>
+    <string name="detail_spend_currencies">Spend currencies</string>
+    <string name="detail_spend_currency_auto">Auto · %1$s · %2$s</string>
+    <string name="detail_card_type">Card type</string>
+    <string name="detail_network">Network</string>
+    <string name="detail_tier">Card tier</string>
+    <string name="card_preset_label">CARD</string>
+</resources>

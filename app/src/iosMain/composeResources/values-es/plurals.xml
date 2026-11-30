@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="one">%1$d cuenta vinculada</item>
+        <item quantity="other">%1$d cuentas vinculadas</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="one">%1$d cuenta</item>
+        <item quantity="other">%1$d cuentas</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="one">%1$d perfil</item>
+        <item quantity="other">%1$d perfiles</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="one">Se omitió %1$d fecha incompleta o desalineada.</item>
+        <item quantity="other">Se omitieron %1$d fechas incompletas o desalineadas.</item>
+    </plurals>
+    <plurals name="history_skipped_short_plural">
+        <item quantity="one">%1$d día incompleto</item>
+        <item quantity="other">%1$d días incompletos</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="one">Se cuenta %1$d transacción después de la línea base; las transacciones del momento de la instantánea no se cuentan dos veces.</item>
+        <item quantity="other">Se cuentan %1$d transacciones después de la línea base; las transacciones del momento de la instantánea no se cuentan dos veces.</item>
+    </plurals>
+</resources>

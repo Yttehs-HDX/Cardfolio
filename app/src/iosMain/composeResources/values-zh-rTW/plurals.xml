@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="other">%1$d 個已綁定帳戶</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="other">%1$d 個帳戶</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="other">%1$d 個卡包</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="other">已略過 %1$d 個不完整或未對齊的日期。</item>
+    </plurals>
+    <plurals name="history_skipped_short_plural">
+        <item quantity="other">%1$d 天資料不完整</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="other">基準點之後計入 %1$d 筆交易；快照當下的交易不會重複計算。</item>
+    </plurals>
+</resources>

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import java.time.Instant
+import kotlinx.datetime.Clock
 
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -46,7 +46,7 @@ class AccountBindingUiTest {
             db.walletDao().save(CardFace(id, "/missing").toEntity(), WalletEntry(id, id, id, "", "").toEntity(), true, "default")
             db.walletDao().moveToEdge("default", id, true)
             accounts.createAccount("default", id, AccountCategory.BANK, AccountKind.ASSET, "TWD").also {
-                events.addSnapshot("default", it.id, Instant.now(), Money.parse("1234.00", "TWD"))
+                events.addSnapshot("default", it.id, Clock.System.now(), Money.parse("1234.00", "TWD"))
             }
         }
         try {
@@ -96,10 +96,10 @@ class AccountBindingUiTest {
             db.walletDao().save(CardFace(id, "/missing").toEntity(), WalletEntry(id, id, id, "", "").toEntity(), true, "default")
             db.walletDao().moveToEdge("default", id, true)
             val first = accounts.createAccount("default", "$id-first", AccountCategory.BANK, AccountKind.ASSET, "TWD").also {
-                events.addSnapshot("default", it.id, Instant.now(), Money.parse("100.00", "TWD"))
+                events.addSnapshot("default", it.id, Clock.System.now(), Money.parse("100.00", "TWD"))
             }
             val second = accounts.createAccount("default", "$id-second", AccountCategory.BANK, AccountKind.ASSET, "TWD").also {
-                events.addSnapshot("default", it.id, Instant.now(), Money.parse("23.45", "TWD"))
+                events.addSnapshot("default", it.id, Clock.System.now(), Money.parse("23.45", "TWD"))
             }
             first to second
         }

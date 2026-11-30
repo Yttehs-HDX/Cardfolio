@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Yttehs-HDX/Cardfolio/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Yttehs-HDX/Cardfolio/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI" height="28"></a>
-  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.7-1A2B4F?logo=github&logoColor=white&style=for-the-badge" alt="Release" height="28"></a>
+  <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.9-1A2B4F?logo=github&logoColor=white&style=for-the-badge" alt="Release" height="28"></a>
   <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Download APK" height="28"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android 8.0+" height="28">
   <img src="https://img.shields.io/badge/languages-13-6E56CF?style=for-the-badge" alt="13 languages" height="28">
@@ -42,7 +42,7 @@
 
 ## What it is
 
-Cardfolio is an **offline-first, private card wallet for Android**. It brings card faces, card details and optional account balances together, so you can browse your cards like a physical card album. It does not process payments and never reads real card numbers.
+Cardfolio is an **offline-first, private card wallet for Android and iOS**. It brings card faces, card details and optional account balances together, so you can browse your cards like a physical card album. It does not process payments and never reads real card numbers.
 
 - **Not a banking app**: it does not connect to banks, initiate payments or authenticate bank cards.
 - **Your data stays yours**: cards, accounts and ledgers live on this device by default. No account system, ads or telemetry.
@@ -101,6 +101,8 @@ Releases include APKs split by device architecture plus a universal APK:
 | `x86_64` / `x86` | Android emulators |
 | `universal` | Use when unsure; larger, but compatible with every device |
 
+Tag releases also include an unsigned device `XCFramework` and an unsigned iOS simulator app. The simulator app runs on an Apple silicon simulator. Installing the device framework on a physical iPhone or iPad requires your own signing identity.
+
 > [!WARNING]
 > Uninstalling the app deletes all data in its private storage. Export and keep backups regularly; a lost backup password cannot be recovered.
 
@@ -114,7 +116,7 @@ On first launch, Cardfolio guides you through creating your first profile. Then 
 
 ## Privacy and data
 
-- **Local-first**: cards, accounts, ledgers and images are stored in the app's private storage and excluded from Android auto backup.
+- **Local-first**: cards, accounts, ledgers and images are stored in the app's private Android or iOS storage and excluded from Android auto backup.
 - **No telemetry**: no analytics, advertising or crash-reporting SDKs, and no account to create.
 - **Limited network use**: Cardfolio requests European Central Bank reference rates from Frankfurter when currency conversion is needed, sending only currency codes. If you configure Wealthfolio, it accesses the server you entered.
 - **No real card numbers**: Cardfolio does not process payments or authenticate bank cards, and never asks for a card number, CVV or expiry date.
@@ -132,7 +134,7 @@ No. Cards, accounts and ledgers work offline by default. Cardfolio only goes onl
 All local data is deleted. Export a backup from Settings → Backup and restore first; a lost backup password cannot be recovered.
 
 **Which devices are supported?**
-Android 8.0 and newer. Releases provide arm64, armv7 and x86 builds; choose universal if you are unsure.
+Android 8.0 and newer, plus iOS 15 and newer. Android releases provide arm64, armv7 and x86 builds; choose universal if you are unsure. iOS release artifacts are unsigned.
 
 **Is my data uploaded to the cloud?**
 No. There is no account system, advertising or telemetry, and remote connection credentials are not included in backups.

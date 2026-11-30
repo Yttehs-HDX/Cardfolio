@@ -48,35 +48,55 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
-            implementation(compose.components.resources)
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
-        }
-        androidMain.dependencies {
-            implementation("androidx.activity:activity-compose:1.10.1")
-            implementation("androidx.compose.material:material-icons-extended")
+            implementation(compose.materialIconsExtended)
             implementation("sh.calvin.reorderable:reorderable:2.5.0")
-            implementation("androidx.compose.ui:ui-tooling-preview")
-            implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
+            implementation(compose.components.resources)
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+            implementation("com.squareup.okio:okio:3.10.2")
+            implementation("com.ionspin.kotlin:bignum:0.3.10")
+            implementation("com.benasher44:uuid:0.8.4")
+            implementation("androidx.sqlite:sqlite-bundled:2.5.1")
+            implementation("io.ktor:ktor-client-core:3.1.3")
             implementation("androidx.room:room-runtime:2.7.2")
             implementation("androidx.room:room-ktx:2.7.2")
             implementation("androidx.datastore:datastore-preferences:1.1.7")
-            implementation("io.coil-kt:coil-compose:2.7.0")
-            implementation("com.squareup.okhttp3:okhttp:4.12.0")
-            implementation("com.google.code.gson:gson:2.11.0")
+            implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        androidMain.dependencies {
+            implementation("io.ktor:ktor-client-okhttp:3.1.3")
+            implementation("androidx.activity:activity-compose:1.10.1")
+            implementation("androidx.compose.ui:ui-tooling-preview")
+            implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.1")
+        }
+        iosMain.dependencies {
+            implementation("io.ktor:ktor-client-darwin:3.1.3")
         }
         androidUnitTest.dependencies {
             implementation("junit:junit:4.13.2")
             implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+            implementation("com.squareup.okhttp3:okhttp:4.12.0")
+            implementation("com.google.code.gson:gson:2.11.0")
         }
     }
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
+            linkerOpts.add("-lsqlite3")
             baseName = "Cardfolio"
             isStatic = true
         }
     }
+}
+compose.resources {
+    packageOfResClass = "com.shettydev.cardfolio.resources"
+    publicResClass = true
 }
 
 android {
@@ -152,7 +172,9 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     androidTestImplementation(composeBom)
-    ksp("androidx.room:room-compiler:2.7.2")
+    add("kspAndroid", "androidx.room:room-compiler:2.7.2")
+    add("kspIosArm64", "androidx.room:room-compiler:2.7.2")
+    add("kspIosSimulatorArm64", "androidx.room:room-compiler:2.7.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

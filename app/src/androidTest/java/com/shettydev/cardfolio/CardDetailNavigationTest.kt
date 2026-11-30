@@ -1,9 +1,7 @@
 package com.shettydev.cardfolio
 
 import android.app.Application
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,10 +30,7 @@ class CardDetailNavigationTest {
         val tag = UUID.randomUUID().toString()
         val settingsFile = File(app.cacheDir, "detail-settings-$tag.preferences_pb")
         val settings = PreferenceDataStoreFactory.create(produceFile = { settingsFile })
-        val isolatedContext = object : ContextWrapper(app) {
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences("detail-$tag-$name", mode)
-        }
+
         runBlocking {
             db.walletDao().insertProfile(ProfileEntity("detail-$tag", "Test", "Grid"))
             db.walletDao().save(FaceEntity("face-$tag", "/missing", "Crop", 1.586f, 20),
@@ -47,9 +42,10 @@ class CardDetailNavigationTest {
             }
         }
         val store = ViewModelStore()
+        val appScope = testAppScope(app, db, settings)
         val vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, "detail-$tag", false, db, settings, isolatedContext) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, "detail-$tag", false, db, settings) as T
         })[WalletViewModel::class.java]
         try {
             val restoration = StateRestorationTester(compose)
@@ -142,10 +138,7 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.cardReturnsTh
     val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
     val tag = UUID.randomUUID().toString()
     val settings = PreferenceDataStoreFactory.create(produceFile = { File(app.cacheDir, "detail-motion-$tag.preferences_pb") })
-    val isolatedContext = object : ContextWrapper(app) {
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-            super.getSharedPreferences("detail-motion-$tag-$name", mode)
-    }
+
     runBlocking {
         db.walletDao().insertProfile(ProfileEntity("detail-$tag", "Test", layout))
         repeat(if (layout == "Wheel") 8 else 1) { n ->
@@ -154,9 +147,10 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.cardReturnsTh
         }
     }
     val store = ViewModelStore()
+    val appScope = testAppScope(app, db, settings)
     val vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, "detail-$tag", false, db, settings, isolatedContext) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, "detail-$tag", false, db, settings) as T
     })[WalletViewModel::class.java]
     try {
         setContent { MaterialTheme { WalletScreen(vm, {}) } }

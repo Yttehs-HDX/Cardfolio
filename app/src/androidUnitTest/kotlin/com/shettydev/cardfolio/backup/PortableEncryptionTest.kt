@@ -1,12 +1,14 @@
 package com.shettydev.cardfolio.backup
 
 import kotlinx.coroutines.runBlocking
+import okio.Path.Companion.toPath
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import okio.Path.Companion.toOkioPath
 import java.util.Random
 
 class PortableEncryptionTest {
@@ -22,11 +24,11 @@ class PortableEncryptionTest {
         val bytes = ByteArray(2 * 1024 * 1024).also { Random(7).nextBytes(it) }
         source.writeBytes(bytes)
 
-        PortableEncryption.encrypt(source, ciphertext, password)
-        assertTrue(PortableEncryption.isEncrypted(ciphertext))
+        PortableEncryption.encrypt(UnitTestPlatform, source.toOkioPath(), ciphertext.toOkioPath(), password)
+        assertTrue(PortableEncryption.isEncrypted(ciphertext.toOkioPath()))
         assertFalse(ciphertext.readBytes().copyOfRange(0, 8).contentEquals(bytes.copyOfRange(0, 8)))
 
-        PortableEncryption.decrypt(ciphertext, restored, password)
+        PortableEncryption.decrypt(UnitTestPlatform, ciphertext.toOkioPath(), restored.toOkioPath(), password)
         assertArrayEquals(bytes, restored.readBytes())
     }
 
@@ -36,11 +38,11 @@ class PortableEncryptionTest {
         val ciphertext = temp("ciphertext")
         val restored = temp("restored")
         source.writeBytes("plain backup".toByteArray())
-        PortableEncryption.encrypt(source, ciphertext, password)
+        PortableEncryption.encrypt(UnitTestPlatform, source.toOkioPath(), ciphertext.toOkioPath(), password)
 
         var failed = false
         try {
-            PortableEncryption.decrypt(ciphertext, restored, "not the password")
+            PortableEncryption.decrypt(UnitTestPlatform, ciphertext.toOkioPath(), restored.toOkioPath(), "not the password")
         } catch (_: PortableEncryption.WrongPasswordException) {
             failed = true
         }
@@ -54,14 +56,14 @@ class PortableEncryptionTest {
         val ciphertext = temp("ciphertext")
         val restored = temp("restored")
         source.writeBytes(ByteArray(4096) { it.toByte() })
-        PortableEncryption.encrypt(source, ciphertext, password)
+        PortableEncryption.encrypt(UnitTestPlatform, source.toOkioPath(), ciphertext.toOkioPath(), password)
         val bytes = ciphertext.readBytes()
         bytes[bytes.size - 1] = (bytes.last().toInt() xor 1).toByte()
         ciphertext.writeBytes(bytes)
 
         var failed = false
         try {
-            PortableEncryption.decrypt(ciphertext, restored, password)
+            PortableEncryption.decrypt(UnitTestPlatform, ciphertext.toOkioPath(), restored.toOkioPath(), password)
         } catch (_: PortableEncryption.WrongPasswordException) {
             failed = true
         }
@@ -76,14 +78,14 @@ class PortableEncryptionTest {
         val names = listOf("cards", "profiles", "accounts", "ledger", "bindings", "remote", "preferences")
         val sources: List<PortableContainer.EntrySource> = names.map { name: String ->
             val bytes = """{"$name":[]}""".toByteArray()
-            PortableContainer.EntrySource("cardfolio-backup/data/$name.json") { bytes.inputStream() }
+            PortableContainer.EntrySource("cardfolio-backup/data/$name.json") { output -> output.write(bytes) }
         }
-        PortableContainer.write(plain, "test", 1_000, 10, emptyMap<String, Int>(), sources)
+        PortableContainer.write(UnitTestPlatform, plain.toOkioPath(), "test", 1_000, 10, emptyMap<String, Int>(), sources)
 
-        PortableEncryption.encrypt(plain, ciphertext, password)
-        PortableEncryption.decrypt(ciphertext, decrypted, password)
+        PortableEncryption.encrypt(UnitTestPlatform, plain.toOkioPath(), ciphertext.toOkioPath(), password)
+        PortableEncryption.decrypt(UnitTestPlatform, ciphertext.toOkioPath(), decrypted.toOkioPath(), password)
 
-        val manifest = PortableContainer.validate(decrypted)
+        val manifest = PortableContainer.validate(UnitTestPlatform, decrypted.toOkioPath())
         assertEquals(10, manifest.schemaVersion)
         assertEquals(plain.readBytes().size, decrypted.readBytes().size)
     }
@@ -92,7 +94,7 @@ class PortableEncryptionTest {
     fun plaintextArchiveIsNotReportedAsEncrypted() {
         val file = temp("plain")
         file.writeBytes("PK\u0003\u0004not-encrypted".toByteArray())
-        assertFalse(PortableEncryption.isEncrypted(file))
+        assertFalse(PortableEncryption.isEncrypted(file.toOkioPath()))
     }
 
     @Test
@@ -102,7 +104,7 @@ class PortableEncryptionTest {
         source.writeBytes("x".toByteArray())
         var failed = false
         try {
-            PortableEncryption.encrypt(source, ciphertext, "short")
+            PortableEncryption.encrypt(UnitTestPlatform, source.toOkioPath(), ciphertext.toOkioPath(), "short")
         } catch (_: IllegalArgumentException) {
             failed = true
         }

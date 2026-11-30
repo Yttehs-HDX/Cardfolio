@@ -1,6 +1,6 @@
 package com.shettydev.cardfolio.wealthfolio
 
-import com.shettydev.cardfolio.R
+import com.shettydev.cardfolio.CardfolioResources
 import com.shettydev.cardfolio.TextRef
 import com.shettydev.cardfolio.finance.Money
 import org.junit.Assert.assertEquals
@@ -27,7 +27,7 @@ class WealthfolioBalanceProviderTest {
     @Test fun restSecuritiesWithoutAValuationIsStillFlagged() {
         val balance = account("SECURITIES", null).toAccountBalance(connection("REST"))
         assertNull(balance.amount)
-        assertEquals(TextRef.Resource(R.string.balance_valuation_unavailable), balance.unavailable)
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_valuation_unavailable), balance.unavailable)
     }
 
     @Test fun missingValueNeverBecomesZero() {

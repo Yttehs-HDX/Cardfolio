@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio
 
-import com.shettydev.cardfolio.finance.AccountCategory
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import com.shettydev.cardfolio.finance.AccountKind
 import com.shettydev.cardfolio.finance.BalanceSnapshot
 import com.shettydev.cardfolio.finance.FinancialAccount
@@ -27,18 +28,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
-import java.math.BigDecimal
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import com.shettydev.cardfolio.finance.AccountCategory
+import kotlinx.datetime.TimeZone
 
 class CardHistoryTest {
-    private val today = LocalDate.of(2026, 1, 31)
-    private val zone = ZoneId.of("UTC")
+    private val today = LocalDate(2026, 1, 31)
+    private val zone = TimeZone.of("UTC")
     private val year = HistoryRequest.create("card", "connection", listOf("a", "b"), emptyList(), HistoryRange.YEAR, today)
 
     private fun point(date: String, value: String, status: RemoteValueStatus = RemoteValueStatus.COMPLETE) =
-        RemoteValuationPoint(LocalDate.parse(date), BigDecimal(value), status, "2026-02-01T00:00:00Z")
+        RemoteValuationPoint(LocalDate.parse(date), value.toBigDecimal(), status, "2026-02-01T00:00:00Z")
 
     private fun history(id: String, currency: String, vararg points: RemoteValuationPoint) =
         RemoteAccountHistory(id, currency, points.toList())
@@ -52,8 +53,8 @@ class CardHistoryTest {
         currencyCode = currency,
         sourceType = ProfileSource.MANUAL,
         archived = false,
-        createdAt = Instant.EPOCH,
-        updatedAt = Instant.EPOCH,
+        createdAt = Instant.fromEpochMilliseconds(0),
+        updatedAt = Instant.fromEpochMilliseconds(0),
     )
 
     private fun snapshot(id: String, accountId: String, at: String, amount: String, currency: String = "USD") =
@@ -65,8 +66,8 @@ class CardHistoryTest {
             amount = Money.parse(amount, currency),
             description = "",
             note = "",
-            createdAt = Instant.EPOCH,
-            updatedAt = Instant.EPOCH,
+            createdAt = Instant.fromEpochMilliseconds(0),
+            updatedAt = Instant.fromEpochMilliseconds(0),
             deletedAt = null,
         )
 
@@ -82,8 +83,8 @@ class CardHistoryTest {
             description = "",
             externalId = null,
             transferGroupId = null,
-            createdAt = Instant.EPOCH,
-            updatedAt = Instant.EPOCH,
+            createdAt = Instant.fromEpochMilliseconds(0),
+            updatedAt = Instant.fromEpochMilliseconds(0),
             deletedAt = null,
         )
 
@@ -92,7 +93,7 @@ class CardHistoryTest {
     ).copy(startDate = LocalDate.parse(start), endDate = LocalDate.parse(end))
 
     private fun rates(vararg values: Pair<String, String>) = FxRates(
-        perEur = values.associate { (code, rate) -> code to BigDecimal(rate) } + ("EUR" to BigDecimal.ONE),
+        perEur = values.associate { (code, rate) -> code to rate.toBigDecimal() } + ("EUR" to BigDecimal.ONE),
         fetchedAt = 1L,
     )
 
@@ -100,7 +101,7 @@ class CardHistoryTest {
     private fun assertTotals(expected: List<String>, series: HistorySeries) {
         assertEquals("point count", expected.size, series.points.size)
         expected.zip(series.points).forEach { (value, point) ->
-            assertEquals("total on ${point.date}", 0, BigDecimal(value).compareTo(point.total))
+            assertEquals("total on ${point.date}", 0, value.toBigDecimal().compareTo(point.total))
         }
     }
 
@@ -166,8 +167,8 @@ class CardHistoryTest {
             1L,
         )
         assertEquals(listOf("EUR", "USD"), result.series.map { it.currency })
-        assertEquals(BigDecimal("90"), result.series.first { it.currency == "EUR" }.points.single().total)
-        assertEquals(BigDecimal("100"), result.series.first { it.currency == "USD" }.points.single().total)
+        assertEquals("90".toBigDecimal(), result.series.first { it.currency == "EUR" }.points.single().total)
+        assertEquals("100".toBigDecimal(), result.series.first { it.currency == "USD" }.points.single().total)
         assertTrue(result.series.none { it.aggregated })
         assertNull(result.total)
     }
@@ -186,7 +187,7 @@ class CardHistoryTest {
         )
         val series = result.series.single()
         assertEquals(listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-04")), series.points.map { it.date })
-        assertEquals(listOf(BigDecimal("100"), BigDecimal("120")), series.points.map { it.total })
+        assertEquals(listOf("100".toBigDecimal(), "120".toBigDecimal()), series.points.map { it.total })
         assertEquals(2, series.skippedDates)
     }
 
@@ -226,8 +227,8 @@ class CardHistoryTest {
         assertTrue(sum.aggregated)
         assertEquals(setOf(HistorySource.LOCAL, HistorySource.REMOTE), sum.sources)
         // 01-01 is the remote 100 plus the ledger's zero; the ledger's own days add its 50.
-        assertEquals(0, BigDecimal("100").compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-01") }.total))
-        assertEquals(0, BigDecimal("50").compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-05") }.total))
+        assertEquals(0, "100".toBigDecimal().compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-01") }.total))
+        assertEquals(0, "50".toBigDecimal().compareTo(sum.points.first { it.date == LocalDate.parse("2026-01-05") }.total))
         assertEquals(listOf("merged:CNY"), merged.map { it.id })
     }
 
@@ -238,8 +239,8 @@ class CardHistoryTest {
      * zero throughout.
      */
     @Test fun aSparseAccountNeverTruncatesADenseOne() {
-        val dates = (0 until 41).map { LocalDate.parse("2026-01-01").plusDays(it.toLong()) }
-        val daily = dates.mapIndexed { i, date -> point(date.toString(), BigDecimal("1000.10").add(BigDecimal("0.02").multiply(i.toBigDecimal())).toPlainString()) }
+        val dates = (0 until 41).map { LocalDate.parse("2026-01-01").plusDays(it) }
+        val daily = dates.mapIndexed { i, date -> point(date.toString(), "1000.10".toBigDecimal().add("0.02".toBigDecimal().multiply(i.toBigDecimal())).toPlainString()) }
         val request = HistoryRequest.create(
             "card", "connection", listOf("dense", "sparse"), emptyList(), HistoryRange.YEAR, today,
         )
@@ -462,12 +463,12 @@ class CardHistoryTest {
     @Test fun localAndRemoteSeriesMergeIntoOneCurrency() {
         val merged = mergeHistorySeries(
             listOf(
-                HistorySeries("remote:USD", "USD", 1, listOf(HistoryPoint(LocalDate.parse("2026-01-01"), BigDecimal("5"))), 0, false, null, setOf(HistorySource.REMOTE)),
-                HistorySeries("local:USD", "USD", 1, listOf(HistoryPoint(LocalDate.parse("2026-01-01"), BigDecimal("7"))), 0, false, null, setOf(HistorySource.LOCAL)),
+                HistorySeries("remote:USD", "USD", 1, listOf(HistoryPoint(LocalDate.parse("2026-01-01"), "5".toBigDecimal())), 0, false, null, setOf(HistorySource.REMOTE)),
+                HistorySeries("local:USD", "USD", 1, listOf(HistoryPoint(LocalDate.parse("2026-01-01"), "7".toBigDecimal())), 0, false, null, setOf(HistorySource.LOCAL)),
             ),
         )
         val series = merged.single()
-        assertEquals(BigDecimal("12"), series.points.single().total)
+        assertEquals("12".toBigDecimal(), series.points.single().total)
         assertEquals(setOf(HistorySource.LOCAL, HistorySource.REMOTE), series.sources)
     }
 
@@ -523,10 +524,10 @@ class CardHistoryTest {
         )
         val hkd = result.series.single { it.currency == "HKD" }
         // 1 EUR = 2 HKD = 1 USD, so the HKD accounts simply add up.
-        assertEquals(0, BigDecimal("1259.57").compareTo(hkd.points.single().total))
+        assertEquals(0, "1259.57".toBigDecimal().compareTo(hkd.points.single().total))
         val total = requireNotNull(withTotalSeries(result, "HKD", rates("USD" to "1", "HKD" to "2")).total)
         // 100 USD becomes 200 HKD on top of the native 1259.57 HKD.
-        assertEquals(0, BigDecimal("1459.57").compareTo(total.points.single().total))
+        assertEquals(0, "1459.57".toBigDecimal().compareTo(total.points.single().total))
     }
 
     private fun multiCurrencyHistory() = aggregateCardHistory(
@@ -555,11 +556,11 @@ class CardHistoryTest {
         )
         // 01-01: 200 HKD from USD (100 * 1 USD -> 200 HKD at 2 HKD per EUR against 1 USD per EUR)
         // plus 780 native HKD.
-        assertEquals(0, BigDecimal("980").compareTo(total.points[0].total))
+        assertEquals(0, "980".toBigDecimal().compareTo(total.points[0].total))
         // 01-02: only the USD series exists, 110 USD -> 220 HKD, HKD contributes zero.
-        assertEquals(0, BigDecimal("220").compareTo(total.points[1].total))
+        assertEquals(0, "220".toBigDecimal().compareTo(total.points[1].total))
         // 01-03: only the HKD series exists, 800 native, USD contributes zero.
-        assertEquals(0, BigDecimal("800").compareTo(total.points[2].total))
+        assertEquals(0, "800".toBigDecimal().compareTo(total.points[2].total))
         assertEquals(0, total.skippedDates)
         assertEquals(2, total.accountCount)
     }
@@ -632,7 +633,7 @@ class CardHistoryTest {
         val mixed = remoteOnly.copy(
             series = remoteOnly.series + HistorySeries(
                 id = "local:CNY", currency = "CNY", accountCount = 1,
-                points = listOf(HistoryPoint(LocalDate.parse("2026-01-01"), BigDecimal("1"))),
+                points = listOf(HistoryPoint(LocalDate.parse("2026-01-01"), "1".toBigDecimal())),
                 skippedDates = 0, aggregated = false, calculatedAt = null, sources = setOf(HistorySource.LOCAL),
             ),
         )
@@ -678,10 +679,10 @@ class CardHistoryTest {
     }
 
     @Test fun changeFractionIsRelativeToAbsoluteStartAndHandlesZero() {
-        assertEquals(0, BigDecimal("0.25").compareTo(requireNotNull(historyChangeFraction(BigDecimal("100"), BigDecimal("125")))))
-        assertEquals(0, BigDecimal("-0.25").compareTo(requireNotNull(historyChangeFraction(BigDecimal("100"), BigDecimal("75")))))
-        assertEquals(0, BigDecimal("0.5").compareTo(requireNotNull(historyChangeFraction(BigDecimal("-100"), BigDecimal("-50")))))
-        assertNull(historyChangeFraction(BigDecimal.ZERO, BigDecimal("10")))
+        assertEquals(0, "0.25".toBigDecimal().compareTo(requireNotNull(historyChangeFraction("100".toBigDecimal(), "125".toBigDecimal()))))
+        assertEquals(0, "-0.25".toBigDecimal().compareTo(requireNotNull(historyChangeFraction("100".toBigDecimal(), "75".toBigDecimal()))))
+        assertEquals(0, "0.5".toBigDecimal().compareTo(requireNotNull(historyChangeFraction("-100".toBigDecimal(), "-50".toBigDecimal()))))
+        assertNull(historyChangeFraction(BigDecimal.ZERO, "10".toBigDecimal()))
     }
 
     @Test fun requestedRangeSurvivesLoadingAndError() = runBlocking {
@@ -716,8 +717,10 @@ class CardHistoryTest {
             historySupport("REST", setOf("loan"), mapOf("loan" to HistoryAccount("loan", "USD", "LOAN"))),
         )
         assertEquals(HistorySupport.SUPPORTED, historySupport("REST", setOf("a", "b"), account + ("b" to HistoryAccount("b", "EUR", "SECURITIES"))))
-        assertEquals(R.string.history_message_mcp, historySupportMessageRes(HistorySupport.MCP))
-        assertEquals(0, historySupportMessageRes(HistorySupport.SUPPORTED))
+        assertEquals(CardfolioResources.string.history_message_mcp, historySupportMessageRes(HistorySupport.MCP))
+        // SUPPORTED draws history; it never has a message. ResourceId is no longer Int, so
+        // the old 0 sentinel is null.
+        assertNull(historySupportMessageRes(HistorySupport.SUPPORTED))
     }
 
     @Test fun controllerCachesSuccessfulFlipAndDoesNotReload() = runBlocking {
@@ -831,7 +834,7 @@ class CardHistoryTest {
         try {
             var calls = 0
             val controller = CardHistoryController(scope, loader = { calls++; emptyList() })
-            controller.unsupported("card", HistorySupport.MCP, TextRef.Resource(historySupportMessageRes(HistorySupport.MCP)))
+            controller.unsupported("card", HistorySupport.MCP, TextRef.Resource(checkNotNull(historySupportMessageRes(HistorySupport.MCP))))
             val state = controller.state.value
             assertNotNull(state)
             assertTrue(state is CardHistoryUiState.Unsupported)

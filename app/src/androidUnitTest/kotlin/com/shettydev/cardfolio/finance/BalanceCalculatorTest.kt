@@ -2,13 +2,15 @@ package com.shettydev.cardfolio.finance
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.Instant
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
+import kotlinx.datetime.plus
 import kotlin.random.Random
 
 class BalanceCalculatorTest {
     private val start = Instant.parse("2026-01-01T00:00:00Z")
 
-    private fun at(seconds: Long): Instant = start.plusSeconds(seconds)
+    private fun at(seconds: Long): Instant = start.plus(seconds, DateTimeUnit.SECOND)
 
     private fun account(
         kind: AccountKind = AccountKind.ASSET,

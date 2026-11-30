@@ -9,6 +9,23 @@ if [[ "$actual_ci_hash" != "$expected_ci_hash" ]]; then
   echo "CI workflow changed. Expected $expected_ci_hash, got $actual_ci_hash." >&2
   exit 1
 fi
+tools/generate-kmp-resources.py --check
+python3 tools/verify-domain-port.py --self-test
+python3 - <<'PY'
+import pathlib
+import re
+
+project = pathlib.Path("iosApp/iosApp.xcodeproj/project.pbxproj").read_text()
+definitions = re.findall(r"^\s*([A-Z0-9]{24}) /\*.*?\*/ = \{", project, re.MULTILINE)
+if len(definitions) != len(set(definitions)):
+    raise SystemExit("Xcode project contains duplicate object IDs")
+if "dstSubfolderSpec = 10;" not in project:
+    raise SystemExit("Xcode project does not embed Cardfolio.framework")
+if "${mode}Framework/Cardfolio.framework" not in project:
+    raise SystemExit("Xcode project does not use lowercase Kotlin/Native framework paths")
+if not re.search(r"^fun MainViewController\(\): UIViewController", pathlib.Path("app/src/iosMain/kotlin/com/shettydev/cardfolio/MainViewController.kt").read_text(), re.MULTILINE):
+    raise SystemExit("iOS MainViewController export is missing")
+PY
 
 if [[ -z "${JAVA_HOME:-}" ]] || ! command -v java >/dev/null 2>&1; then
   if command -v nix >/dev/null 2>&1; then
@@ -19,7 +36,16 @@ if [[ -z "${JAVA_HOME:-}" ]] || ! command -v java >/dev/null 2>&1; then
     exit 1
   fi
 fi
+java tools/GenerateCurrencyData.java | cmp - app/src/commonMain/kotlin/com/shettydev/cardfolio/finance/CurrencyCodes.kt
 
+if command -v yq >/dev/null 2>&1; then
+  yq -e '.jobs.release.needs == "ios" and .jobs.ios != null and .jobs.badge.needs == "release"' .github/workflows/release.yml > /dev/null
+elif command -v nix >/dev/null 2>&1; then
+  nix shell nixpkgs#yq --command yq -e '.jobs.release.needs == "ios" and .jobs.ios != null and .jobs.badge.needs == "release"' .github/workflows/release.yml > /dev/null
+else
+  echo "yq is required to validate the release workflow." >&2
+  exit 1
+fi
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 case "${1:-all}" in
@@ -36,6 +62,7 @@ case "${1:-all}" in
       xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
         -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      test -d build/ios/Build/Products/Debug-iphonesimulator/Cardfolio.app/Frameworks/Cardfolio.framework
     else
       echo "xcodebuild is unavailable. Simulator app build requires macOS."
     fi

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">Certains comptes indisponibles : %1$s</string>
+    <string name="balance_converted">Converti avec les taux de change</string>
+    <string name="balance_missing_rate_original">Taux de change manquant ; affichage dans la devise d\'origine</string>
+    <string name="balance_per_currency">Affiché par devise</string>
+    <string name="balance_missing_rate_per_currency">Taux de change indisponible ; affiché par devise</string>
+    <string name="balance_multi_currency_missing_rate">Plusieurs devises (taux de change manquant)</string>
+    <string name="balance_multi_currency">Plusieurs devises</string>
+    <string name="balance_multi_currency_count">%1$d devises</string>
+    <string name="balance_missing_rate">Taux de change manquant</string>
+    <string name="balance_rate_loading">Récupération des taux de change</string>
+    <string name="balance_no_balance">Aucun solde</string>
+    <string name="balance_partial_unavailable_total">Certains comptes indisponibles</string>
+    <string name="balance_partial_amount">%1$s (partiel)</string>
+    <string name="balance_rate_unavailable">Taux de change indisponible</string>
+    <string name="balance_cache_incomplete">Le cache peut être incomplet</string>
+    <string name="balance_original_currency">Devise d\'origine %1$s</string>
+    <string name="balance_valuation_unavailable">Valorisation indisponible</string>
+    <string name="remote_value_cash">Solde en espèces</string>
+    <string name="remote_value_cash_original">Solde en espèces en devise d\'origine</string>
+    <string name="remote_value_securities">Valeur de marché (hors espèces)</string>
+    <string name="remote_value_total">Valeur totale (espèces incl.)</string>
+    <string name="remote_value_market">Valeur de marché</string>
+    <string name="remote_value_securities_unsupported">La valeur de marché n\'est pas encore prise en charge</string>
+    <string name="remote_value_credit">Montant dû actuel</string>
+    <string name="remote_value_credit_unsupported">Le montant dû actuel n\'est pas encore pris en charge</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">Detalles de la tarjeta</string>
+    <string name="detail_back">Volver a la cartera</string>
+    <string name="detail_bind_account">Vincular cuenta</string>
+    <string name="detail_manage_balance">Gestión de saldo</string>
+    <string name="detail_include_in_total">Incluir en el total</string>
+    <string name="detail_remove_from_profile">Quitar del perfil</string>
+    <string name="detail_unavailable">Esta tarjeta no está disponible o se ha quitado del perfil.</string>
+    <string name="detail_flip">Girar tarjeta</string>
+    <string name="detail_info_title">Información de la tarjeta</string>
+    <string name="detail_info_subtitle">Saldo, nombre, tipo y atributos de la tarjeta</string>
+    <string name="detail_no_description">Sin descripción</string>
+    <string name="detail_currency_balances">Saldos por moneda</string>
+    <string name="detail_no_currency_balances">No hay saldos por moneda que mostrar</string>
+    <string name="detail_converted_currency">Moneda de visualización convertida</string>
+    <string name="detail_type">Tipo</string>
+    <string name="detail_provider">Entidad emisora</string>
+    <string name="detail_spend_currencies">Monedas de gasto</string>
+    <string name="detail_spend_currency_auto">Automático · %1$s · %2$s</string>
+    <string name="detail_card_type">Tipo de tarjeta</string>
+    <string name="detail_network">Red de la tarjeta</string>
+    <string name="detail_tier">Nivel de la tarjeta</string>
+    <string name="card_preset_label">TARJETA</string>
+</resources>

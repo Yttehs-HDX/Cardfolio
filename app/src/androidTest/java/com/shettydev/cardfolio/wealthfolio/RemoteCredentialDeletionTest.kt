@@ -78,7 +78,7 @@ class RemoteCredentialDeletionTest {
             check(listOf("-wal", "-shm", "-journal").none { file.resolveSibling(file.name + it).exists() })
             check(file.createNewFile())
             db = Room.databaseBuilder(context, WalletDatabase::class.java, file.name).openHelperFactory(GateFactory(gate)).build()
-            repo = RemoteRepository(context, db, secrets = credentials)
+            repo = RemoteRepository(db, secrets = credentials)
         }
         suspend fun seed() {
             db.walletDao().insertProfile(Profile("remote", "Synthetic", sourceType = ProfileSource.WEALTHFOLIO).toEntity())

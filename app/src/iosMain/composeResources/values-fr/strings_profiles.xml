@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">Les connexions %1$s ne sont pas encore prises en charge</string>
+    <string name="profile_switch">Changer de profil</string>
+    <string name="profile_create_first">Créez votre premier profil</string>
+    <string name="profile_create_first_body">Les profils séparent les cartes, les comptes et leur ordre. Les données restent sur cet appareil.</string>
+    <string name="profile_name_label">Nom du profil</string>
+    <string name="profile_name_placeholder">Par exemple : Mon portefeuille</string>
+    <string name="profile_create">Créer un profil</string>
+    <string name="profile_connect_wealthfolio">Connecter Wealthfolio</string>
+    <string name="profile_restore_backup">Restaurer depuis une sauvegarde</string>
+    <string name="profile_dialog_title">Profils</string>
+    <string name="profile_backup_restore">Sauvegarde et restauration</string>
+    <string name="profile_current_subtitle">%1$s · Profil actuel</string>
+    <string name="profile_rename_description">Renommer le profil %1$s</string>
+    <string name="profile_delete_description">Supprimer le profil %1$s</string>
+    <string name="profile_keep_one">Conservez au moins un profil ; le dernier ne peut pas être supprimé.</string>
+    <string name="profile_add_wealthfolio">Ajouter Wealthfolio</string>
+    <string name="profile_create_manual">Nouveau profil Manual</string>
+    <string name="profile_create_title">Nouveau profil</string>
+    <string name="profile_rename_title">Renommer le profil</string>
+    <string name="profile_delete_title">Supprimer le profil ?</string>
+    <string name="profile_delete_wealthfolio_body">La suppression de %1$s retire sa connexion locale, ses identifiants, son cache et ses associations. Les comptes et les registres distants ainsi que les visuels de carte partagés ne sont pas modifiés.</string>
+    <string name="profile_delete_manual_body">La suppression de %1$s retire les comptes, les registres et les associations de ce profil. Les visuels de carte partagés et les autres profils sont conservés.</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

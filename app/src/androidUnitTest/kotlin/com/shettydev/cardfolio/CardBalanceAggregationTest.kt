@@ -9,7 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.math.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 
 class CardBalanceAggregationTest {
     private fun part(
@@ -26,19 +27,19 @@ class CardBalanceAggregationTest {
 
     private val rates = FxRates(mapOf(
         "EUR" to BigDecimal.ONE,
-        "USD" to BigDecimal("1.2"),
-        "CNY" to BigDecimal("8.4"),
+        "USD" to "1.2".toBigDecimal(),
+        "CNY" to "8.4".toBigDecimal(),
     ), fetchedAt = 1)
 
     @Test fun singlePartKeepsTextReferencesForPresentation() {
         val result = aggregateCardBalance(
-            listOf(part(label = TextRef.Resource(R.string.remote_value_cash), note = TextRef.Raw("note"))),
+            listOf(part(label = TextRef.Resource(CardfolioResources.string.remote_value_cash), note = TextRef.Raw("note"))),
             null,
             null,
         )!!
         assertEquals("Account", result.accountName)
         assertEquals(Money.parse("10.00", "USD"), result.amount)
-        assertEquals(listOf(TextRef.Resource(R.string.remote_value_cash)), result.label)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.remote_value_cash)), result.label)
         assertEquals(listOf(TextRef.Raw("note")), result.note)
         assertTrue(result.subtotals.isEmpty())
         assertFalse(result.converted)
@@ -54,7 +55,7 @@ class CardBalanceAggregationTest {
             null,
         )!!
         assertEquals(Money.parse("12.50", "CNY"), result.amount)
-        assertEquals(listOf(TextRef.Quantity(R.plurals.accounts_count, 2)), result.label)
+        assertEquals(listOf(TextRef.Quantity(CardfolioResources.plurals.accounts_count, 2)), result.label)
         assertTrue(result.subtotals.isEmpty())
     }
 
@@ -69,7 +70,7 @@ class CardBalanceAggregationTest {
         )!!
         assertEquals(Money.parse("78.40", "CNY"), result.amount)
         assertTrue(result.converted)
-        assertEquals(listOf(TextRef.Resource(R.string.balance_converted)), result.note)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.balance_converted)), result.note)
     }
 
     @Test fun mixedWithoutTargetShowsSubtotalsAndHint() {
@@ -83,7 +84,7 @@ class CardBalanceAggregationTest {
         )!!
         assertNull(result.amount)
         assertEquals(listOf(Money.parse("8.40", "CNY"), Money.parse("10.00", "USD")), result.subtotals)
-        assertEquals(listOf(TextRef.Resource(R.string.balance_per_currency)), result.note)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.balance_per_currency)), result.note)
         assertFalse(result.missingRate)
     }
 
@@ -98,7 +99,7 @@ class CardBalanceAggregationTest {
         )!!
         assertNull(result.amount)
         assertEquals(2, result.subtotals.size)
-        assertEquals(listOf(TextRef.Resource(R.string.balance_missing_rate_per_currency)), result.note)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.balance_missing_rate_per_currency)), result.note)
         assertTrue(result.missingRate)
     }
 
@@ -112,7 +113,7 @@ class CardBalanceAggregationTest {
             null,
             ratesPending = true,
         )!!
-        assertEquals(listOf(TextRef.Resource(R.string.balance_rate_loading)), result.note)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.balance_rate_loading)), result.note)
         assertEquals(2, result.subtotals.size)
     }
 
@@ -124,7 +125,7 @@ class CardBalanceAggregationTest {
             ratesPending = true,
         )!!
         assertEquals(Money.parse("10.00", "USD"), result.amount)
-        assertEquals(listOf(TextRef.Resource(R.string.balance_rate_loading)), result.note)
+        assertEquals(listOf(TextRef.Resource(CardfolioResources.string.balance_rate_loading)), result.note)
         assertTrue(result.missingRate)
     }
 
@@ -172,7 +173,7 @@ class CardBalanceAggregationTest {
         assertEquals(Money.parse("10.00", "CNY"), result.amount)
         assertEquals(listOf(MissingBalanceAccount("Gone")), result.missingAccounts)
         assertEquals(
-            listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf("Gone"))),
+            listOf(TextRef.Resource(CardfolioResources.string.balance_partial_unavailable, listOf("Gone"))),
             result.note,
         )
         assertTrue(result.subtotals.isEmpty())
@@ -230,7 +231,7 @@ class CardBalanceAggregationTest {
         assertNull(result.amount)
         assertEquals(listOf(MissingBalanceAccount("Gone"), MissingBalanceAccount("Also gone")), result.missingAccounts)
         assertEquals(
-            listOf(TextRef.Resource(R.string.balance_partial_unavailable, listOf("Gone, Also gone"))),
+            listOf(TextRef.Resource(CardfolioResources.string.balance_partial_unavailable, listOf("Gone, Also gone"))),
             result.note,
         )
     }
@@ -295,7 +296,7 @@ class CardBalanceAggregationTest {
             "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
             "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "USD"))),
         )
-        assertEquals(TextRef.Resource(R.string.balance_multi_currency), totalAccountBalance(cards, parts, false))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_multi_currency), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun totalConvertsEveryCurrencyTotalToPrimary() {
@@ -317,11 +318,11 @@ class CardBalanceAggregationTest {
             "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "USD"))),
         )
         assertEquals(
-            TextRef.Resource(R.string.balance_multi_currency_missing_rate),
+            TextRef.Resource(CardfolioResources.string.balance_multi_currency_missing_rate),
             totalAccountBalance(cards, parts, false, "CNY", null),
         )
         assertEquals(
-            TextRef.Resource(R.string.balance_multi_currency),
+            TextRef.Resource(CardfolioResources.string.balance_multi_currency),
             totalAccountBalance(cards, parts, false, null, rates),
         )
     }
@@ -332,7 +333,7 @@ class CardBalanceAggregationTest {
             "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
             "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("99.00", "CNY"), archived = true)),
         )
-        assertEquals(TextRef.Resource(R.string.state_balance_hidden), totalAccountBalance(cards, parts, true))
+        assertEquals(TextRef.Resource(CardfolioResources.string.state_balance_hidden), totalAccountBalance(cards, parts, true))
         assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
     }
 
@@ -421,7 +422,7 @@ class CardBalanceAggregationTest {
             "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
             "b" to listOf(part(id = "b", identity = manual("b"), amount = null, archived = true)),
         )
-        assertEquals(TextRef.Resource(R.string.balance_no_balance), totalAccountBalance(cards, parts, false))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_no_balance), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun totalMarksUnavailableAccountsInsteadOfShowingAPartialSum() {
@@ -430,7 +431,7 @@ class CardBalanceAggregationTest {
             "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"))),
             "second" to listOf(part(id = "gone", identity = manual("gone"), name = "Gone", amount = null)),
         )
-        assertEquals(TextRef.Resource(R.string.balance_partial_unavailable_total), totalAccountBalance(cards, parts, false))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_partial_unavailable_total), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun totalMarksMissingRateWhenTheOnlyCurrencyNeedsConversion() {
@@ -438,7 +439,7 @@ class CardBalanceAggregationTest {
         val parts = mapOf(
             "first" to listOf(part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD"))),
         )
-        assertEquals(TextRef.Resource(R.string.balance_missing_rate), totalAccountBalance(cards, parts, false, "CNY", null))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_missing_rate), totalAccountBalance(cards, parts, false, "CNY", null))
     }
 
     @Test fun totalShowsLoadingWhileTheFirstRateSnapshotIsPending() {
@@ -447,7 +448,7 @@ class CardBalanceAggregationTest {
             "first" to listOf(part(id = "usd", identity = manual("usd"), amount = Money.parse("10.00", "USD"))),
         )
         assertEquals(
-            TextRef.Resource(R.string.balance_rate_loading),
+            TextRef.Resource(CardfolioResources.string.balance_rate_loading),
             totalAccountBalance(cards, parts, false, "CNY", null, ratesPending = true),
         )
     }
@@ -461,7 +462,7 @@ class CardBalanceAggregationTest {
             ),
         )
         assertEquals(
-            TextRef.Resource(R.string.balance_rate_loading),
+            TextRef.Resource(CardfolioResources.string.balance_rate_loading),
             totalAccountBalance(cards, parts, false, "CNY", null, ratesPending = true),
         )
     }
@@ -472,7 +473,7 @@ class CardBalanceAggregationTest {
             "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"), archived = true)),
             "hidden" to listOf(part(id = "hidden", identity = manual("hidden"), amount = Money.parse("99.00", "CNY"))),
         )
-        assertEquals(TextRef.Resource(R.string.balance_no_balance), totalAccountBalance(cards, parts, false))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_no_balance), totalAccountBalance(cards, parts, false))
     }
 
     @Test fun dominantCurrencyComparesMajorUnitsAcrossScales() {

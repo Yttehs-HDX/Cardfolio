@@ -1,9 +1,7 @@
 package com.shettydev.cardfolio
 
 import android.app.Application
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
+
 import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
@@ -53,17 +51,7 @@ class ImageEditorConcurrencyTest {
         val image = File.createTempFile("editor-concurrency-", ".png", imageDir)
         val settingsFile = File.createTempFile("editor-settings-", ".preferences_pb", app.cacheDir)
         val testSettings = PreferenceDataStoreFactory.create(produceFile = { settingsFile })
-        val preferenceName = "editor-test-secrets-${UUID.randomUUID()}"
-        val preferencesDir = File(app.applicationInfo.dataDir, "shared_prefs")
-        check(preferencesDir.isDirectory || preferencesDir.mkdir())
-        val preferencesFile = File(preferencesDir, "$preferenceName.xml")
-        check(preferencesFile.createNewFile())
-        preferencesFile.outputStream().use { it.write("<?xml version=\"1.0\" encoding=\"utf-8\"?><map />".toByteArray()) }
-        val testSecrets = app.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
-        val isolatedRemoteContext = object : ContextWrapper(app) {
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                if (name == "wealthfolio_secrets") testSecrets else super.getSharedPreferences(name, mode)
-        }
+
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).let { bitmap ->
             image.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
@@ -79,9 +67,10 @@ class ImageEditorConcurrencyTest {
             db.walletDao().save(face, entry, true, profileId)
         }
         val store = ViewModelStore()
+        val appScope = testAppScope(app, db, testSettings)
         val provider = ViewModelProvider(store, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, profileId, false, db, testSettings, isolatedRemoteContext) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, profileId, false, db, testSettings) as T
         })
         val vm = provider[WalletViewModel::class.java]
         val restored = StateRestorationTester(compose)

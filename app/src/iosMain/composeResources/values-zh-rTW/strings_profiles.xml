@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">%1$s 連線尚不支援</string>
+    <string name="profile_switch">切換卡包</string>
+    <string name="profile_create_first">建立第一個卡包</string>
+    <string name="profile_create_first_body">卡包會分別保存卡片、帳戶與排序。資料只留在此裝置上。</string>
+    <string name="profile_name_label">卡包名稱</string>
+    <string name="profile_name_placeholder">例如：我的卡包</string>
+    <string name="profile_create">建立卡包</string>
+    <string name="profile_connect_wealthfolio">連接 Wealthfolio</string>
+    <string name="profile_restore_backup">從備份還原</string>
+    <string name="profile_dialog_title">卡包</string>
+    <string name="profile_backup_restore">備份與還原</string>
+    <string name="profile_current_subtitle">%1$s · 目前卡包</string>
+    <string name="profile_rename_description">重新命名卡包 %1$s</string>
+    <string name="profile_delete_description">刪除卡包 %1$s</string>
+    <string name="profile_keep_one">請至少保留一個卡包；最後一個卡包無法刪除。</string>
+    <string name="profile_add_wealthfolio">新增 Wealthfolio</string>
+    <string name="profile_create_manual">新增 Manual 卡包</string>
+    <string name="profile_create_title">新增卡包</string>
+    <string name="profile_rename_title">重新命名卡包</string>
+    <string name="profile_delete_title">刪除卡包？</string>
+    <string name="profile_delete_wealthfolio_body">刪除 %1$s 會移除其本機連線、憑據、快取與綁定。遠端帳戶、帳本與共用卡面不會變更。</string>
+    <string name="profile_delete_manual_body">刪除 %1$s 會移除該卡包的帳戶、帳本與綁定。共用卡面與其他卡包會保留。</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

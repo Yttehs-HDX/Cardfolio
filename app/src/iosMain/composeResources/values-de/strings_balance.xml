@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">Einige Konten nicht verfügbar: %1$s</string>
+    <string name="balance_converted">Mit Wechselkursen umgerechnet</string>
+    <string name="balance_missing_rate_original">Wechselkurs fehlt; Originalwährung wird angezeigt</string>
+    <string name="balance_per_currency">Nach Währung angezeigt</string>
+    <string name="balance_missing_rate_per_currency">Wechselkurs nicht verfügbar; nach Währung angezeigt</string>
+    <string name="balance_multi_currency_missing_rate">Mehrere Währungen (Wechselkurs fehlt)</string>
+    <string name="balance_multi_currency">Mehrere Währungen</string>
+    <string name="balance_multi_currency_count">%1$d Währungen</string>
+    <string name="balance_missing_rate">Wechselkurs fehlt</string>
+    <string name="balance_rate_loading">Wechselkurse werden geladen</string>
+    <string name="balance_no_balance">Kein Saldo</string>
+    <string name="balance_partial_unavailable_total">Einige Konten nicht verfügbar</string>
+    <string name="balance_partial_amount">%1$s (teilweise)</string>
+    <string name="balance_rate_unavailable">Wechselkurs nicht verfügbar</string>
+    <string name="balance_cache_incomplete">Cache möglicherweise unvollständig</string>
+    <string name="balance_original_currency">Originalwährung %1$s</string>
+    <string name="balance_valuation_unavailable">Bewertung nicht verfügbar</string>
+    <string name="remote_value_cash">Barguthaben</string>
+    <string name="remote_value_cash_original">Barguthaben in Originalwährung</string>
+    <string name="remote_value_securities">Marktwert (ohne Barvermögen)</string>
+    <string name="remote_value_total">Gesamtwert (inkl. Bargeld)</string>
+    <string name="remote_value_market">Marktwert</string>
+    <string name="remote_value_securities_unsupported">Marktwert wird noch nicht unterstützt</string>
+    <string name="remote_value_credit">Aktuell offener Betrag</string>
+    <string name="remote_value_credit_unsupported">Aktuell offener Betrag wird noch nicht unterstützt</string>
+</resources>

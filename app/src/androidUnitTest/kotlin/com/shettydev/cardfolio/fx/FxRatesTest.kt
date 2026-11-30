@@ -1,20 +1,23 @@
 package com.shettydev.cardfolio.fx
 
-import com.shettydev.cardfolio.finance.Money
-import okhttp3.OkHttpClient
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import com.shettydev.cardfolio.finance.Money
 import org.junit.Test
-import java.math.BigDecimal
+
 
 class FxRatesTest {
     private val rates = FxRates(mapOf(
         "EUR" to BigDecimal.ONE,
-        "USD" to BigDecimal("1.2"),
-        "CNY" to BigDecimal("8.4"),
-        "JPY" to BigDecimal("160"),
+        "USD" to "1.2".toBigDecimal(),
+        "CNY" to "8.4".toBigDecimal(),
+        "JPY" to "160".toBigDecimal(),
     ), fetchedAt = 1)
 
     @Test fun sameCurrencyIsUnchanged() {
@@ -39,11 +42,11 @@ class FxRatesTest {
     @Test fun clientParsesEurBasedRates() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"amount":1.0,"base":"EUR","date":"2026-11-06","rates":{"CNY":7.4485,"USD":1.1165}}"""))
-            val client = FrankfurterClient(OkHttpClient(), server.url("/v1/latest?base=EUR").toString())
+            val client = FrankfurterClient(HttpClient(OkHttp), server.url("/v1/latest?base=EUR").toString())
             val fetched = kotlinx.coroutines.runBlocking { client.fetch(42) }
             assertEquals(42, fetched.fetchedAt)
             assertEquals(BigDecimal.ONE, fetched.perEur["EUR"])
-            assertEquals(BigDecimal("7.4485"), fetched.perEur["CNY"])
+            assertEquals("7.4485".toBigDecimal(), fetched.perEur["CNY"])
         }
     }
 
@@ -55,7 +58,7 @@ class FxRatesTest {
         )) {
             MockWebServer().use { server ->
                 server.enqueue(MockResponse().setBody(body))
-                val client = FrankfurterClient(OkHttpClient(), server.url("/v1/latest?base=EUR").toString())
+                val client = FrankfurterClient(HttpClient(OkHttp), server.url("/v1/latest?base=EUR").toString())
                 var failed = false
                 try {
                     kotlinx.coroutines.runBlocking { client.fetch(1) }

@@ -1,6 +1,6 @@
 package com.shettydev.cardfolio.wealthfolio
 
-import com.google.gson.JsonParser
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -13,8 +13,11 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
-import java.math.BigDecimal
+
 
 class WealthfolioMcpClientTest {
     private lateinit var server: MockWebServer
@@ -32,21 +35,21 @@ class WealthfolioMcpClientTest {
                 assertEquals("Bearer test-token", request.getHeader("Authorization"))
                 assertEquals("profile-1", request.getHeader("X-WF-Profile-Id"))
                 if (request.method == "DELETE") { called += "close"; return MockResponse().setResponseCode(200) }
-                val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
-                val method = json.get("method").asString
+                val json = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val method = json.getValue("method").jsonPrimitive.content
                 val result = if (method == "initialize") {
                     called += "initialize"
                     """{"serverInfo":{"name":"wealthfolio","version":"3.12.0"}}"""
                 } else {
                     assertEquals("session-1", request.getHeader("mcp-session-id"))
-                    val name = json.getAsJsonObject("params").get("name").asString; called += name
+                    val name = json.getValue("params").jsonObject.getValue("name").jsonPrimitive.content; called += name
                     if (failTool) """{"content":[{"type":"text","text":"backend unavailable"}],"isError":true}""" else when (name) {
                         "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"a","name":"Cash","currency":"USD","accountType":"CASH"},{"id":"b","name":"Broker","currency":"EUR","accountType":"SECURITIES"},{"id":"c","name":"Card","currency":"USD","accountType":"CREDIT_CARD"}],"truncated":${!contradictoryCount},"originalCount":51},"isError":false}"""
                         "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"a","balances":[{"currency":"USD","amount":123456789012345.678901},{"currency":"EUR","amount":99}]},{"accountId":"b","balances":${if (investmentCash) """[{"currency":"EUR","amount":3.50}]""" else "[]"}},{"accountId":"c","balances":[{"currency":"USD","amount":$creditAmount}]}]},"isError":false}"""
                         else -> error("Unexpected tool")
                     }
                 }
-                val response = """{"jsonrpc":"2.0","id":${json.get("id")},"result":$result}"""
+                val response = """{"jsonrpc":"2.0","id":${json.getValue("id")},"result":$result}"""
                 return MockResponse().setHeader("Content-Type", "text/event-stream").setHeader("Mcp-Session-Id", "session-1").setBody("event: message\ndata: $response\n\n")
             }
         }
@@ -58,9 +61,9 @@ class WealthfolioMcpClientTest {
         assertEquals("3.12.0", result.serverVersion)
         assertTrue(result.truncated)
         assertEquals(51, result.originalCount)
-        assertEquals(BigDecimal("123456789012345.678901"), result.accounts[0].value)
+        assertEquals("123456789012345.678901".toBigDecimal(), result.accounts[0].value)
         assertEquals("原币现金余额", result.accounts[0].valueType)
-        assertEquals(BigDecimal("3.50"), result.accounts[1].value)
+        assertEquals("3.50".toBigDecimal(), result.accounts[1].value)
         assertEquals("原币现金余额", result.accounts[1].valueType)
         assertNull(result.accounts[2].value)
         assertEquals("当前欠款", result.accounts[2].valueType)
@@ -115,9 +118,9 @@ class WealthfolioMcpClientTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.method == "DELETE") return MockResponse().setResponseCode(200)
-                val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
-                if (json.get("method").asString == "initialize") return MockResponse().setHeader("Mcp-Session-Id", "session")
-                    .setBody("""{"jsonrpc":"2.0","id":${json.get("id")},"result":{"serverInfo":{"version":"3.12.0"}}}""")
+                val json = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                if (json.getValue("method").jsonPrimitive.content == "initialize") return MockResponse().setHeader("Mcp-Session-Id", "session")
+                    .setBody("""{"jsonrpc":"2.0","id":${json.getValue("id")},"result":{"serverInfo":{"version":"3.12.0"}}}""")
                 return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
             }
         }
@@ -141,20 +144,20 @@ class WealthfolioMcpClientTest {
                 val profile = request.getHeader("X-WF-Profile-Id")
                 assertTrue(profile == "profile-1" || profile == "profile-2")
                 if (request.method == "DELETE") return MockResponse().setResponseCode(200)
-                val json = JsonParser.parseString(request.body.readUtf8()).asJsonObject
-                val result = if (json.get("method").asString == "initialize") {
+                val json = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val result = if (json.getValue("method").jsonPrimitive.content == "initialize") {
                     """{"serverInfo":{"version":"3.12.0"}}"""
-                } else when (json.getAsJsonObject("params").get("name").asString) {
+                } else when (json.getValue("params").jsonObject.getValue("name").jsonPrimitive.content) {
                     "get_accounts" -> """{"structuredContent":{"accounts":[{"id":"same","name":"Cash","currency":"USD","accountType":"CASH"}]}}"""
                     "get_cash_balances" -> """{"structuredContent":{"accounts":[{"accountId":"same","balances":[{"currency":"USD","amount":${if (profile == "profile-1") 10 else 20}}]}]}}"""
                     else -> error("Unexpected tool")
                 }
-                return MockResponse().setHeader("Mcp-Session-Id", "session").setBody("""{"jsonrpc":"2.0","id":${json.get("id")},"result":$result}""")
+                return MockResponse().setHeader("Mcp-Session-Id", "session").setBody("""{"jsonrpc":"2.0","id":${json.getValue("id")},"result":$result}""")
             }
         }
         val one = WealthfolioMcpClient(server.url("/").toString(), "profile-1", "test-token", allowHttpForTests = true).accounts()
         val two = WealthfolioMcpClient(server.url("/").toString(), "profile-2", "test-token", allowHttpForTests = true).accounts()
-        assertEquals(BigDecimal("10"), one.accounts.single().value)
-        assertEquals(BigDecimal("20"), two.accounts.single().value)
+        assertEquals("10".toBigDecimal(), one.accounts.single().value)
+        assertEquals("20".toBigDecimal(), two.accounts.single().value)
     }
 }

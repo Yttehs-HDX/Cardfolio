@@ -3,7 +3,7 @@ package com.shettydev.cardfolio.finance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
-import java.time.Instant
+import kotlinx.datetime.Instant
 
 class ProfileBalanceSummaryTest {
     private val now = Instant.parse("2026-01-01T00:00:00Z")

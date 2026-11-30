@@ -11,14 +11,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.shettydev.cardfolio.AppScope
 import com.shettydev.cardfolio.CURRENT_PROFILE
 import com.shettydev.cardfolio.HIDE_BALANCES
-import com.shettydev.cardfolio.WalletDatabase
-import com.shettydev.cardfolio.WALLET_SCHEMA_VERSION
+import com.shettydev.cardfolio.Platform
 import com.shettydev.cardfolio.finance.BalanceCalculator
 import com.shettydev.cardfolio.finance.Money
 import com.shettydev.cardfolio.finance.data.toModel
-import com.google.gson.JsonParser
+import com.shettydev.cardfolio.testAppScope
+import com.shettydev.cardfolio.wealthfolio.SecretStore
+import okio.Buffer
+import okio.Path.Companion.toPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,13 +33,13 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayInputStream
+
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
-import java.time.Instant
+import kotlinx.datetime.Instant
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -48,13 +51,13 @@ class PortableRestorePrototypeTest {
     private lateinit var root: File
     private lateinit var image: File
     private lateinit var remoteId: String
-    private lateinit var isolatedContext: Context
-    private lateinit var testSecrets: SharedPreferences
+    private lateinit var isolatedScope: AppScope
+    private lateinit var sourceScope: AppScope
 
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         check(context.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
-        RestoreJournal.clear(context)
+        RestoreJournal.clear(Platform)
         remoteId = UUID.randomUUID().toString()
         val preferenceName = "restore-test-secrets-${UUID.randomUUID()}"
         val preferencesDir = File(context.applicationInfo.dataDir, "shared_prefs")
@@ -80,6 +83,10 @@ class PortableRestorePrototypeTest {
         check(imageDir.isDirectory || imageDir.mkdir())
         check(imageDir.canonicalFile.parentFile == context.filesDir.canonicalFile)
         image = File.createTempFile("restore-test-", ".image", imageDir)
+        val sourceSettings = PreferenceDataStoreFactory.create { File(root, "source-settings.preferences_pb") }
+        val isolatedSettings = PreferenceDataStoreFactory.create { File(root, "isolated-settings.preferences_pb") }
+        sourceScope = testAppScope(context, source, sourceSettings)
+        isolatedScope = testAppScope(isolatedContext, source, isolatedSettings, SecretStore(isolatedContext))
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).let { bitmap ->
             image.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
@@ -102,11 +109,11 @@ class PortableRestorePrototypeTest {
 
     @After fun closeSource() {
         if (::source.isInitialized) source.close()
-        if (::context.isInitialized) RestoreJournal.clear(context)
+        if (::context.isInitialized) RestoreJournal.clear(Platform)
     }
 
     private suspend fun archive(): File = File(root, "source.cardfolio").also {
-        PortableSnapshotExporter.exportFixture(context, source, it, "test", 1234, PortablePreferences("p2", true))
+        PortableSnapshotExporter.exportFixture(sourceScope, it.toPath(), 1234, PortablePreferences("p2", true))
     }
 
     @Test fun previewValidatesWithoutCreatingDatabaseOrCardImages() = runBlocking {
@@ -114,7 +121,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces")
         val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
-        val preview = PortableRestorePrototype.preview(isolatedContext, input)
+        val preview = PortableRestorePrototype.preview(isolatedScope, input.toPath())
         assertEquals(1234L, preview.createdAt)
         assertEquals(2, preview.counts["entries"])
         assertEquals(2, preview.counts["profiles"])
@@ -132,7 +139,7 @@ class PortableRestorePrototypeTest {
         db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p2','card2','local',1)")
         db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
 
-        val preview = PortableRestorePrototype.preview(isolatedContext, archive())
+        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toPath())
         assertEquals(2, preview.counts["financial_accounts"])
         assertEquals(2, preview.counts["balance_snapshots"])
     }
@@ -144,10 +151,26 @@ class PortableRestorePrototypeTest {
         db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
 
         // The app keeps local history when a card gets a remote binding, so the backup must too.
-        val preview = PortableRestorePrototype.preview(isolatedContext, archive())
+        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toPath())
         assertEquals(2, preview.counts["financial_accounts"])
         assertEquals(2, preview.counts["balance_snapshots"])
         assertEquals(1, preview.counts["remote_bindings"])
+    }
+
+    @Test fun wheelLayoutProfileRoundTripsThroughBackup() = runBlocking {
+        // The Wheel layout was missing from the validator's allowed set, so a backup holding it
+        // failed validation. Every stored layout must survive export and restore.
+        source.openHelper.writableDatabase.execSQL("UPDATE profiles SET layout='Wheel' WHERE id='p1'")
+        val input = archive()
+        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["profiles"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT layout FROM profiles WHERE id='p1'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Wheel", it.getString(0))
+            }
+        } finally { restored.close() }
     }
 
     @Test fun cardWithoutImageExportsAnEmptyReferenceAndRestores() = runBlocking {
@@ -158,13 +181,13 @@ class PortableRestorePrototypeTest {
         source.openHelper.writableDatabase.execSQL(
             "INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["images"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["images"])
         ZipFile(input).use { zip ->
             val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
             val faces = cards.getAsJsonArray("faces").map { it.asJsonObject }
             assertEquals("", faces.single { it["id"].asString == "preset-face" }["image"].asString)
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE id='preset-face'").use {
@@ -188,7 +211,7 @@ class PortableRestorePrototypeTest {
             assertEquals(0.75, face["amountX"].asDouble, 0.0)
             assertEquals(0.9, face["amountY"].asDouble, 0.0)
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -216,7 +239,7 @@ class PortableRestorePrototypeTest {
             assertTrue(entry["tier"].isJsonNull)
             assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", entry["tiers"].asString)
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT network,tier,tiers FROM entries WHERE id='card1'").use {
@@ -238,7 +261,7 @@ class PortableRestorePrototypeTest {
             assertEquals("招商银行", entry["provider"].asString)
             assertEquals("信用卡", entry["category"].asString)
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT provider,category FROM entries WHERE id='card1'").use {
@@ -265,7 +288,7 @@ class PortableRestorePrototypeTest {
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(NULLIF(provider,'')) FROM entries").use {
@@ -292,7 +315,7 @@ class PortableRestorePrototypeTest {
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(tier) FROM entries").use {
@@ -327,8 +350,8 @@ class PortableRestorePrototypeTest {
                 else -> bytes
             }
         }
-        assertEquals(2, PortableRestorePrototype.preview(isolatedContext, legacy).counts["entries"])
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, legacy.toPath()).counts["entries"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -368,7 +391,7 @@ class PortableRestorePrototypeTest {
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, legacy)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -396,7 +419,7 @@ class PortableRestorePrototypeTest {
                 it["profileId"].asString == "p1" && it["entryId"].asString == "card1"
             })
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -415,7 +438,7 @@ class PortableRestorePrototypeTest {
         source.openHelper.writableDatabase.execSQL(
             "UPDATE faces SET overlayTextScale=1.3, overlayTextColor=4294954319 WHERE id='face'"
         )
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, archive())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -435,7 +458,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces")
         val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
-        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated image accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated image accepted") }
         catch (_: IllegalArgumentException) { }
         assertEquals(databasesBefore, context.databaseList().toSet())
         assertEquals(imagesBefore, requireNotNull(imageDirectory.list()).toSet())
@@ -446,7 +469,7 @@ class PortableRestorePrototypeTest {
         val bad = rewrite(archive(), "missing-png-end.cardfolio") { name, bytes ->
             if (name.contains("/images/")) bytes.copyOf(bytes.size - 12) else bytes
         }
-        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated PNG accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated PNG accepted") }
         catch (_: IllegalArgumentException) { }
     }
 
@@ -461,7 +484,7 @@ class PortableRestorePrototypeTest {
         val bad = rewrite(archive(), "missing-jpeg-end.cardfolio") { name, content ->
             if (name.contains("/images/")) bytes.copyOf(bytes.size - 2) else content
         }
-        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Truncated JPEG accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated JPEG accepted") }
         catch (_: IllegalArgumentException) { }
     }
 
@@ -470,7 +493,7 @@ class PortableRestorePrototypeTest {
             if (name.endsWith("cards.json")) String(bytes).replace("\"name\":\"Card One\"", "\"name\":\"${"x".repeat(1_100_000)}\"").toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Oversized string accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Oversized string accepted") }
         catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
@@ -490,7 +513,7 @@ class PortableRestorePrototypeTest {
         }
         val before = context.databaseList().toSet()
         for (bad in listOf(invalidUtf8, invalidSurrogate)) {
-            try { PortableRestorePrototype.preview(isolatedContext, bad); fail("Malformed text accepted") } catch (_: Exception) { }
+            try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Malformed text accepted") } catch (_: Exception) { }
         }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
@@ -501,7 +524,7 @@ class PortableRestorePrototypeTest {
         source.openHelper.writableDatabase.execSQL("UPDATE entries SET name=? WHERE id='card1'", arrayOf(title))
         val input = archive()
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -540,10 +563,10 @@ class PortableRestorePrototypeTest {
         val input = archive()
         val beforeDatabases = context.databaseList().toSet()
         val beforeImages = requireNotNull(imageDirectory.listFiles()).map { it.canonicalPath }.toSet()
-        val preview = PortableRestorePrototype.preview(isolatedContext, input)
+        val preview = PortableRestorePrototype.preview(isolatedScope, input.toPath())
         assertEquals(102, preview.counts["entries"])
         assertEquals(101, preview.counts["images"])
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertFalse(result.databaseName in beforeDatabases)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -583,9 +606,9 @@ class PortableRestorePrototypeTest {
             sql.setTransactionSuccessful()
         } finally { sql.endTransaction() }
         val input = archive()
-        assertEquals(6001, PortableRestorePrototype.preview(isolatedContext, input).counts["transactions"])
+        assertEquals(6001, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["transactions"])
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -597,7 +620,7 @@ class PortableRestorePrototypeTest {
             val events = finance.transactions("a")
             assertEquals(6001, events.size)
             val balance = BalanceCalculator.calculate(requireNotNull(finance.account("p1", "a")).toModel(),
-                finance.snapshots("a").map { it.toModel() }, events.map { it.toModel() }, Instant.ofEpochMilli(7000))
+                finance.snapshots("a").map { it.toModel() }, events.map { it.toModel() }, Instant.fromEpochMilliseconds(7000))
             assertEquals(Money.fromMinorUnits(3750, "USD"), balance)
         } finally { restored.close() }
     }
@@ -620,10 +643,10 @@ class PortableRestorePrototypeTest {
         assertTrue("Test image must have a substantial encoded size", large.length() > 8L * 1024 * 1024)
         source.openHelper.writableDatabase.execSQL("UPDATE faces SET imagePath=? WHERE id='face'", arrayOf(large.absolutePath))
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["images"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["images"])
         val beforeDatabases = context.databaseList().toSet()
         val beforeImages = requireNotNull(directory.listFiles()).map { it.canonicalPath }.toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertFalse(result.databaseName in beforeDatabases)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val resultFile = context.getDatabasePath(result.databaseName)
@@ -656,7 +679,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
         val imagesBefore = requireNotNull(imageDirectory.listFiles()).map { it.canonicalPath }.toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.db")))
         assertFalse(result.databaseName in databasesBefore)
         val restoredDatabaseFile = context.getDatabasePath(result.databaseName)
@@ -686,7 +709,7 @@ class PortableRestorePrototypeTest {
             sql.query("SELECT signedAmountMinor FROM transactions WHERE id='t'").use { assertTrue(it.moveToFirst()); assertEquals(-250L, it.getLong(0)) }
             val finance = restored.financeDao()
             val balance = BalanceCalculator.calculate(requireNotNull(finance.account("p1", "a")).toModel(),
-                finance.snapshots("a").map { it.toModel() }, finance.transactions("a").map { it.toModel() }, Instant.ofEpochMilli(3))
+                finance.snapshots("a").map { it.toModel() }, finance.transactions("a").map { it.toModel() }, Instant.fromEpochMilliseconds(3))
             assertEquals(Money.fromMinorUnits(9750, "USD"), balance)
             sql.query("SELECT COUNT(*) FROM remote_bindings WHERE profileId='p2' AND accountId='ra'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
             sql.query("SELECT id FROM remote_connections WHERE profileId='p2'").use {
@@ -705,7 +728,7 @@ class PortableRestorePrototypeTest {
             if (name.endsWith("cards.json")) String(bytes).replace("\"faceId\":\"face\"", "\"faceId\":\"missing\"").toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, bad); fail("Broken reference accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toPath()); fail("Broken reference accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
         source.openHelper.readableDatabase.query("SELECT COUNT(*) FROM entries").use { assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0)) }
@@ -716,7 +739,7 @@ class PortableRestorePrototypeTest {
             if (name.contains("/images/")) "not an image".toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, bad); fail("Invalid image accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toPath()); fail("Invalid image accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
     }
@@ -724,7 +747,7 @@ class PortableRestorePrototypeTest {
     @Test fun duplicateIdsAreRejectedEvenIfManifestCountsMatch() = runBlocking {
         val sourceArchive = archive()
         val altered = File(root, "duplicate.cardfolio")
-        val metadata = PortableContainer.validate(sourceArchive)
+        val metadata = PortableContainer.validate(Platform, sourceArchive.toPath())
         ZipFile(sourceArchive).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val content = zip.getInputStream(entry).use { it.readBytes() }
@@ -733,35 +756,35 @@ class PortableRestorePrototypeTest {
                     document.getAsJsonArray("entries").add(document.getAsJsonArray("entries")[0].deepCopy())
                     document.toString().toByteArray()
                 } else content
-                PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
+                PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(altered, "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(Platform, altered.toPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, altered); fail("Duplicate ID accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toPath()); fail("Duplicate ID accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
     }
 
     @Test fun incorrectManifestCountsAreRejected() = runBlocking {
         val original = archive()
         val altered = File(root, "bad-count.cardfolio")
-        val metadata = PortableContainer.validate(original)
+        val metadata = PortableContainer.validate(Platform, original.toPath())
         ZipFile(original).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
+                PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(altered, "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(Platform, altered.toPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, altered); fail("Incorrect count accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toPath()); fail("Incorrect count accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
     }
 
     @Test fun restoresRemoteBindingWhenAccountIsMissingFromCache() = runBlocking {
         source.openHelper.writableDatabase.execSQL("DELETE FROM remote_accounts WHERE connectionId=? AND accountId='ra'", arrayOf(remoteId))
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, archive())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.db")))
         assertFalse(result.databaseName in before)
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -781,9 +804,9 @@ class PortableRestorePrototypeTest {
     @Test fun remoteCachePreservesNonIsoCurrency() = runBlocking {
         source.openHelper.writableDatabase.execSQL("UPDATE remote_accounts SET currency='USDT' WHERE connectionId=? AND accountId='ra'", arrayOf(remoteId))
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedContext, input).counts["remote_accounts"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["remote_accounts"])
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -825,7 +848,7 @@ class PortableRestorePrototypeTest {
                 execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
-            val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(context, target, archive(), settings)
+            val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(context, target, settings), archive().toPath())
             assertEquals(PortablePreferences("p2", true), result.preferences)
             assertNull(result.warning)
             val sql = target.openHelper.readableDatabase
@@ -850,7 +873,7 @@ class PortableRestorePrototypeTest {
             val values = settings.data.first()
             assertEquals("p2", values[CURRENT_PROFILE])
             assertEquals(true, values[HIDE_BALANCES])
-            assertFalse("A settled restore must not leave a journal", RestoreJournal.file(context).exists())
+            assertFalse("A settled restore must not leave a journal", PortableFiles.fileSystem.exists(RestoreJournal.file(Platform)))
         } finally {
             storeScope.cancel()
             target.close()
@@ -884,7 +907,7 @@ class PortableRestorePrototypeTest {
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
             try {
-                PortableRestorePrototype.restoreIntoCurrentWorkspace(isolatedContext, target, archive(), failing)
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, failing, SecretStore(isolatedContext)), archive().toPath())
                 fail("A failed preference write must abort the restore")
             } catch (_: IllegalStateException) { }
             val sql = target.openHelper.readableDatabase
@@ -892,7 +915,7 @@ class PortableRestorePrototypeTest {
             sql.query("SELECT COUNT(*) FROM entries WHERE id='old-entry'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
             assertTrue("The previous image must be kept", oldImage.isFile)
             assertEquals("The replaced credential must be kept", "synthetic-restore-test", testSecrets.getString(remoteId, null))
-            assertFalse("The aborted restore must not leave a journal", RestoreJournal.file(context).exists())
+            assertFalse("The aborted restore must not leave a journal", PortableFiles.fileSystem.exists(RestoreJournal.file(Platform)))
             val values = settings.data.first()
             assertEquals("old", values[CURRENT_PROFILE])
             assertEquals(false, values[HIDE_BALANCES])
@@ -925,14 +948,14 @@ class PortableRestorePrototypeTest {
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
             try {
-                PortableRestorePrototype.restoreIntoCurrentWorkspace(isolatedContext, target, archive(), settings)
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, settings, SecretStore(isolatedContext)), archive().toPath())
                 fail("The synthetic trigger must abort the transaction")
             } catch (_: Exception) { }
             val sql = target.openHelper.readableDatabase
             sql.query("SELECT COUNT(*) FROM profiles WHERE id='old'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
             sql.query("SELECT COUNT(*) FROM entries WHERE id='old-entry'").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
             assertTrue("The previous image must be kept", oldImage.isFile)
-            assertFalse("A rolled-back restore must clear its journal", RestoreJournal.file(context).exists())
+            assertFalse("A rolled-back restore must clear its journal", PortableFiles.fileSystem.exists(RestoreJournal.file(Platform)))
             val values = settings.data.first()
             assertEquals("A failed transaction must restore the previous profile", "old", values[CURRENT_PROFILE])
             assertEquals(false, values[HIDE_BALANCES])
@@ -951,7 +974,7 @@ class PortableRestorePrototypeTest {
         staged.writeBytes(byteArrayOf(1, 2, 3))
         try {
             settings.edit { it[CURRENT_PROFILE] = "p2"; it[HIDE_BALANCES] = true }
-            RestoreJournal.write(isolatedContext, PendingRestore(
+            RestoreJournal.write(Platform, PendingRestore(
                 newImages = listOf(staged.absolutePath),
                 oldImages = listOf(image.absolutePath),
                 oldConnections = listOf(remoteId),
@@ -959,22 +982,23 @@ class PortableRestorePrototypeTest {
                 previousPreferences = PortablePreferences("p1", false),
                 fingerprints = emptyMap()
             ))
-            assertTrue(PortableRestorePrototype.recoverPendingRestore(isolatedContext, source, settings))
+            assertTrue(PortableRestorePrototype.recoverPendingRestore(testAppScope(isolatedContext, source, settings, SecretStore(isolatedContext))))
             assertFalse("An unreferenced staged image must be deleted", staged.exists())
             assertTrue("Referenced workspace images must be kept", image.isFile)
             assertEquals("Existing connection credentials must be kept", "synthetic-restore-test", testSecrets.getString(remoteId, null))
             val values = settings.data.first()
             assertEquals("An uncommitted crash must restore the previous profile", "p1", values[CURRENT_PROFILE])
             assertEquals(false, values[HIDE_BALANCES])
-            assertFalse(RestoreJournal.file(context).exists())
+            assertFalse(PortableFiles.fileSystem.exists(RestoreJournal.file(Platform)))
         } finally { storeScope.cancel() }
     }
 
     @Test fun committedJournalRemovesReplacedImagesAndCredentialsAndAppliesPreferences() = runBlocking {
         val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "committed-settings.preferences_pb") }
-        val restoredResult = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, archive())
+        val restoredResult = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, restoredResult.databaseName).build()
+        val restoredScope = testAppScope(isolatedContext, restored, settings, SecretStore(isolatedContext))
         val directory = File(context.filesDir, "card-faces").canonicalFile
         val oldImage = File.createTempFile("old-committed-test-", ".image", directory)
         oldImage.writeBytes(byteArrayOf(9))
@@ -987,22 +1011,22 @@ class PortableRestorePrototypeTest {
                 while (cursor.moveToNext()) newImages.add(cursor.getString(0))
             }
             assertTrue(newImages.isNotEmpty())
-            RestoreJournal.write(isolatedContext, PendingRestore(
+            RestoreJournal.write(Platform, PendingRestore(
                 newImages = newImages,
                 oldImages = listOf(oldImage.absolutePath),
                 oldConnections = listOf(oldId),
                 preferences = PortablePreferences("p1", true),
                 previousPreferences = PortablePreferences("old", false),
-                fingerprints = PortableRestorePrototype.databaseFingerprints(restored)
+                fingerprints = PortableRestorePrototype.databaseFingerprints(restoredScope)
             ))
-            assertTrue(PortableRestorePrototype.recoverPendingRestore(isolatedContext, restored, settings))
+            assertTrue(PortableRestorePrototype.recoverPendingRestore(restoredScope))
             assertFalse("Replaced images must be deleted", oldImage.exists())
             assertNull("Replaced credentials must be deleted", testSecrets.getString(oldId, null))
             assertTrue("Restored images must be kept", newImages.all { File(it).isFile })
             val values = settings.data.first()
             assertEquals("p1", values[CURRENT_PROFILE])
             assertEquals(true, values[HIDE_BALANCES])
-            assertFalse(RestoreJournal.file(context).exists())
+            assertFalse(PortableFiles.fileSystem.exists(RestoreJournal.file(Platform)))
         } finally {
             storeScope.cancel()
             restored.close()
@@ -1020,16 +1044,16 @@ class PortableRestorePrototypeTest {
         }
     }
 
-    private fun rewrite(sourceArchive: File, name: String, schemaVersion: Int? = null,
+    private suspend fun rewrite(sourceArchive: File, name: String, schemaVersion: Int? = null,
                         transform: (String, ByteArray) -> ByteArray): File {
         val output = File(root, name)
-        val metadata = PortableContainer.validate(sourceArchive)
+        val metadata = PortableContainer.validate(Platform, sourceArchive.toPath())
         ZipFile(sourceArchive).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val bytes = transform(entry.name, zip.getInputStream(entry).use { it.readBytes() })
-                PortableContainer.EntrySource(entry.name) { ByteArrayInputStream(bytes) }
+                PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(output, metadata.appVersion, metadata.createdAt,
+            PortableContainer.write(Platform, output.toPath(), metadata.appVersion, metadata.createdAt,
                 schemaVersion ?: metadata.schemaVersion, metadata.counts, entries)
         }
         return output

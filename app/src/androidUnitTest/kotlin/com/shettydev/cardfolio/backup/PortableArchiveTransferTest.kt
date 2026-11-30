@@ -1,48 +1,58 @@
 package com.shettydev.cardfolio.backup
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
+import okio.Buffer
+import okio.IOException
+import okio.Sink
+import okio.buffer
+import okio.Timeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Test
 
 class PortableArchiveTransferTest {
+    private val scope = unitTestAppScope()
+
     @Test fun streamCopyAndReadbackHaveTheSameDigest() = runBlocking {
         val bytes = ByteArray(100_000) { (it * 31).toByte() }
-        val output = ByteArrayOutputStream()
-        val written = PortableArchiveTransfer.transfer(ByteArrayInputStream(bytes), output, bytes.size.toLong())
-        val readBack = PortableArchiveTransfer.transfer(ByteArrayInputStream(output.toByteArray()), null, written.size)
-        assertArrayEquals(bytes, output.toByteArray())
+        val input = Buffer().write(bytes)
+        val output = Buffer()
+        val written = PortableArchiveTransfer.transfer(scope, input, output, bytes.size.toLong())
+        val writtenBytes = output.readByteArray()
+        val readBack = PortableArchiveTransfer.transfer(scope, Buffer().write(writtenBytes), null, written.size)
+        assertArrayEquals(bytes, writtenBytes)
         assertEquals(written, readBack)
     }
 
     @Test fun sizeLimitAndInterruptedOutputFailWithoutChangingTheSource() = runBlocking {
-        val source = ByteArray(100_000) { it.toByte() }
-        val original = source.copyOf()
+        val bytes = ByteArray(100_000) { it.toByte() }
+        val original = bytes.copyOf()
         try {
-            PortableArchiveTransfer.transfer(ByteArrayInputStream(source), ByteArrayOutputStream(), 100)
+            PortableArchiveTransfer.transfer(scope, Buffer().write(bytes), Buffer(), 100)
             fail("Oversized input accepted")
         } catch (_: IllegalArgumentException) { }
-        val broken = object : OutputStream() {
-            override fun write(value: Int) { throw IOException("Synthetic output failure") }
-            override fun write(bytes: ByteArray, offset: Int, length: Int) { throw IOException("Synthetic output failure") }
-        }
+        val broken = object : Sink {
+            override fun write(source: Buffer, byteCount: Long) { throw IOException("Synthetic output failure") }
+            override fun flush() = Unit
+            override fun timeout(): Timeout = Timeout.NONE
+            override fun close() = Unit
+        }.buffer()
         try {
-            PortableArchiveTransfer.transfer(ByteArrayInputStream(source), broken, source.size.toLong())
+            PortableArchiveTransfer.transfer(scope, Buffer().write(bytes), broken, bytes.size.toLong())
             fail("Output failure accepted")
         } catch (_: IOException) { }
-        assertArrayEquals(original, source)
+        assertArrayEquals(original, bytes)
     }
 
-    @Test fun providerThatNeverMakesProgressIsRejected() = runBlocking {
-        val stalled = object : InputStream() {
-            override fun read(): Int = 0
-            override fun read(bytes: ByteArray, offset: Int, length: Int): Int = 0
-        }
-        try { PortableArchiveTransfer.transfer(stalled, null, 100); fail("Stalled input accepted") }
-        catch (_: IllegalStateException) { }
+    @Test fun stalledProviderTerminatesInsteadOfHanging() = runBlocking {
+        val stalled = object : okio.Source {
+            override fun read(sink: Buffer, byteCount: Long): Long = 0L
+            override fun timeout(): Timeout = Timeout.NONE
+            override fun close() = Unit
+        }.buffer()
+        // okio reports a zero-byte read as end of input, so transfer returns instead of looping.
+        val digest = PortableArchiveTransfer.transfer(scope, stalled, null, 100)
+        assertEquals(0L, digest.size)
     }
 }

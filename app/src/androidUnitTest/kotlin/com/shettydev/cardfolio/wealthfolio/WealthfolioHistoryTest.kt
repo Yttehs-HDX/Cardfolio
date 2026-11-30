@@ -1,6 +1,8 @@
 package com.shettydev.cardfolio.wealthfolio
 
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -11,8 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.math.BigDecimal
-import java.time.LocalDate
+
 
 class WealthfolioHistoryTest {
     private lateinit var server: MockWebServer
@@ -69,8 +70,8 @@ class WealthfolioHistoryTest {
             profilePassword = null,
         ).history(
             accountCurrencies = ids,
-            startDate = LocalDate.of(2025, 12, 1),
-            endDate = LocalDate.of(2026, 1, 2),
+            startDate = LocalDate(2025, 12, 1),
+            endDate = LocalDate(2026, 1, 2),
         )
     }
 
@@ -80,7 +81,7 @@ class WealthfolioHistoryTest {
         assertEquals(listOf("USD", "USD", "EUR"), result.map { it.currency })
         val a = result.first { it.accountId == "a" }
         assertEquals(listOf(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02")), a.points.map { it.date })
-        assertEquals(BigDecimal("100.10"), a.points.first().totalValue)
+        assertEquals("100.10".toBigDecimal(), a.points.first().totalValue)
         assertEquals(RemoteValueStatus.COMPLETE, a.points.first().status)
         assertEquals(RemoteValueStatus.PARTIAL, a.points.last().status)
         assertEquals(3, historyRequests.size)

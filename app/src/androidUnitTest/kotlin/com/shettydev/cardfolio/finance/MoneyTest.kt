@@ -2,7 +2,7 @@ package com.shettydev.cardfolio.finance
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.Locale
+
 
 class MoneyTest {
     @Test fun usdUsesTwoFractionDigits() {
@@ -69,9 +69,9 @@ class MoneyTest {
     }
 
     @Test fun formatsWithCurrencyFractionDigits() {
-        assertEquals("$1,234.56", Money.parse("1234.56", "USD").format(Locale.US))
-        assertEquals("¥1,235", Money.parse("1235", "JPY").format(Locale.US))
-        assertEquals("$1,234.00", Money.parse("1234", "USD").format(Locale.US))
+        assertEquals("$1,234.56", Money.parse("1234.56", "USD").format("en-US"))
+        assertEquals("¥1,235", Money.parse("1235", "JPY").format("en-US"))
+        assertEquals("$1,234.00", Money.parse("1234", "USD").format("en-US"))
     }
 
     private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {

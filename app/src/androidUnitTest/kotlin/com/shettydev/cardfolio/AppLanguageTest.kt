@@ -50,18 +50,18 @@ class AppLanguageTest {
     }
 
     @Test fun languageAutonymsAreDeclared() {
-        assertEquals(R.string.language_system, AppLanguage.SYSTEM.labelRes)
-        assertEquals(R.string.language_english_us, AppLanguage.ENGLISH_US.labelRes)
-        assertEquals(R.string.language_english_uk, AppLanguage.ENGLISH_UK.labelRes)
-        assertEquals(R.string.language_english_australia, AppLanguage.ENGLISH_AUSTRALIA.labelRes)
-        assertEquals(R.string.language_chinese_cn, AppLanguage.CHINESE_CN.labelRes)
-        assertEquals(R.string.language_chinese_sg, AppLanguage.CHINESE_SG.labelRes)
-        assertEquals(R.string.language_traditional_chinese_taiwan, AppLanguage.TRADITIONAL_CHINESE_TAIWAN.labelRes)
-        assertEquals(R.string.language_traditional_chinese_hong_kong, AppLanguage.TRADITIONAL_CHINESE_HONG_KONG.labelRes)
-        assertEquals(R.string.language_japanese, AppLanguage.JAPANESE.labelRes)
-        assertEquals(R.string.language_korean, AppLanguage.KOREAN.labelRes)
-        assertEquals(R.string.language_spanish, AppLanguage.SPANISH.labelRes)
-        assertEquals(R.string.language_french, AppLanguage.FRENCH.labelRes)
-        assertEquals(R.string.language_german, AppLanguage.GERMAN.labelRes)
+        assertEquals(CardfolioResources.string.language_system, AppLanguage.SYSTEM.labelRes)
+        assertEquals(CardfolioResources.string.language_english_us, AppLanguage.ENGLISH_US.labelRes)
+        assertEquals(CardfolioResources.string.language_english_uk, AppLanguage.ENGLISH_UK.labelRes)
+        assertEquals(CardfolioResources.string.language_english_australia, AppLanguage.ENGLISH_AUSTRALIA.labelRes)
+        assertEquals(CardfolioResources.string.language_chinese_cn, AppLanguage.CHINESE_CN.labelRes)
+        assertEquals(CardfolioResources.string.language_chinese_sg, AppLanguage.CHINESE_SG.labelRes)
+        assertEquals(CardfolioResources.string.language_traditional_chinese_taiwan, AppLanguage.TRADITIONAL_CHINESE_TAIWAN.labelRes)
+        assertEquals(CardfolioResources.string.language_traditional_chinese_hong_kong, AppLanguage.TRADITIONAL_CHINESE_HONG_KONG.labelRes)
+        assertEquals(CardfolioResources.string.language_japanese, AppLanguage.JAPANESE.labelRes)
+        assertEquals(CardfolioResources.string.language_korean, AppLanguage.KOREAN.labelRes)
+        assertEquals(CardfolioResources.string.language_spanish, AppLanguage.SPANISH.labelRes)
+        assertEquals(CardfolioResources.string.language_french, AppLanguage.FRENCH.labelRes)
+        assertEquals(CardfolioResources.string.language_german, AppLanguage.GERMAN.labelRes)
     }
 }

@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio.fx
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.math.BigDecimal
+
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -26,7 +27,7 @@ class FxRateRepositoryTest {
         override suspend fun fetch(now: Long): FxRates {
             calls++
             if (failure) error("offline")
-            return FxRates(mapOf("EUR" to BigDecimal.ONE, "CNY" to BigDecimal("7.5")), now)
+            return FxRates(mapOf("EUR" to BigDecimal.ONE, "CNY" to "7.5".toBigDecimal()), now)
         }
     }
 
@@ -39,7 +40,7 @@ class FxRateRepositoryTest {
             val source = Source()
             val first = FxRateRepository(settings, source) { now }
             first.refreshIfNeeded()
-            assertEquals(BigDecimal("7.5"), first.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), first.rates.value?.perEur?.get("CNY"))
             assertFalse(first.rates.value!!.stale)
             first.refreshIfNeeded()
             assertEquals(1, source.calls)
@@ -50,7 +51,7 @@ class FxRateRepositoryTest {
             second.refreshIfNeeded()
             assertNotNull(second.rates.value)
             assertTrue(second.rates.value!!.stale)
-            assertEquals(BigDecimal("7.5"), second.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), second.rates.value?.perEur?.get("CNY"))
         } finally {
             scope.cancel()
             file.delete()
@@ -71,7 +72,7 @@ class FxRateRepositoryTest {
             repository.refreshIfNeeded()
             assertNotNull(repository.rates.value)
             assertFalse(repository.rates.value!!.stale)
-            assertEquals(BigDecimal("7.5"), repository.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), repository.rates.value?.perEur?.get("CNY"))
             assertEquals(2, source.calls)
         } finally {
             scope.cancel()
@@ -107,14 +108,14 @@ class FxRateRepositoryTest {
             val offline = Source(failure = true)
             val reader = FxRateRepository(settings, offline) { now }
             reader.loadCached()
-            assertEquals(BigDecimal("7.5"), reader.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), reader.rates.value?.perEur?.get("CNY"))
             assertEquals(0, offline.calls)
 
             val snapshot = reader.refreshIfNeeded()
             assertNotNull(snapshot)
             assertTrue(snapshot!!.stale)
             assertEquals(1, offline.calls)
-            assertEquals(BigDecimal("7.5"), reader.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), reader.rates.value?.perEur?.get("CNY"))
         } finally {
             scope.cancel()
             file.delete()
@@ -157,7 +158,7 @@ class FxRateRepositoryTest {
             val snapshot = repository.refreshIfNeeded(force = true)
             assertNotNull(snapshot)
             assertFalse(snapshot!!.stale)
-            assertEquals(BigDecimal("7.5"), repository.rates.value?.perEur?.get("CNY"))
+            assertEquals("7.5".toBigDecimal(), repository.rates.value?.perEur?.get("CNY"))
             assertEquals(1, offline.calls)
         } finally {
             scope.cancel()

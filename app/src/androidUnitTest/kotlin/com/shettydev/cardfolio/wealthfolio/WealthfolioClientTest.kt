@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio.wealthfolio
 
-import okhttp3.mockwebserver.MockWebServer
+import com.ionspin.kotlin.bignum.decimal.BigDecimal
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
@@ -10,12 +11,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import com.google.gson.JsonParser
+import okhttp3.mockwebserver.MockWebServer
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
-import java.math.BigDecimal
+
 
 class WealthfolioClientTest {
     private lateinit var server: MockWebServer
@@ -72,9 +75,9 @@ class WealthfolioClientTest {
     @Test fun profilesAndAccountValuesUseAuthenticatedProfileScope() = runBlocking {
         assertEquals(listOf(RemoteProfile("p1", "Personal", true)), client().profiles("password"))
         val accounts = client().accounts("password", "p1", "profile-password")
-        assertEquals(BigDecimal("123456789012345.678901"), accounts[0].value)
+        assertEquals("123456789012345.678901".toBigDecimal(), accounts[0].value)
         assertEquals("现金余额", accounts[0].valueType)
-        assertEquals(BigDecimal("49.99"), accounts[1].value)
+        assertEquals("49.99".toBigDecimal(), accounts[1].value)
         assertEquals("资产总值（含现金）", accounts[1].valueType)
         // A credit card has no valuation row and is not zero, so it stays unknown.
         assertNull(accounts[2].value)
@@ -155,12 +158,12 @@ class WealthfolioClientTest {
                 val result = when (path) {
                     "/api/v1/auth/status" -> """{"requiresPassword":true,"oidcEnabled":false}"""
                     "/api/v1/auth/login" -> {
-                        val password = JsonParser.parseString(body).asJsonObject.get("password").asString
+                        val password = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject.getValue("password").jsonPrimitive.content
                         setCookie = "wf_session=$password; Path=/api; HttpOnly"
                         """{"authenticated":true,"expiresIn":3600}"""
                     }
                     "/api/v1/profiles/unlock_profile" -> {
-                        val profile = JsonParser.parseString(body).asJsonObject.get("profileId").asString
+                        val profile = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject.getValue("profileId").jsonPrimitive.content
                         if (!cookie.contains("wf_session=$profile")) { responseCode = 403; "{}" }
                         else """{"profileId":"$profile","scopeId":"scope-$profile"}"""
                     }
@@ -182,8 +185,8 @@ class WealthfolioClientTest {
         }
         val a = async(Dispatchers.IO) { client().accounts("pA", "pA", null).single() }
         val b = async(Dispatchers.IO) { client().accounts("pB", "pB", null).single() }
-        assertEquals(BigDecimal("1.10"), a.await().value)
-        assertEquals(BigDecimal("2.20"), b.await().value)
+        assertEquals("1.10".toBigDecimal(), a.await().value)
+        assertEquals("2.20".toBigDecimal(), b.await().value)
     }
     @Test fun mcpEndpointUrlsPreserveServerPathPrefix() = runBlocking {
         val paths = mutableListOf<String>()

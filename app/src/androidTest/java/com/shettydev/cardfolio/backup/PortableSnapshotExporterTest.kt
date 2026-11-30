@@ -10,11 +10,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.shettydev.cardfolio.WalletDatabase
-import com.shettydev.cardfolio.WalletRepository
-import com.shettydev.cardfolio.DataSafetyCoordinator
+import com.shettydev.cardfolio.AppScope
 import com.shettydev.cardfolio.CURRENT_PROFILE
 import com.shettydev.cardfolio.HIDE_BALANCES
+import com.shettydev.cardfolio.Platform
+import com.shettydev.cardfolio.testAppScope
+import okio.Path.Companion.toPath
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +44,7 @@ import java.util.zip.ZipFile
 class PortableSnapshotExporterTest {
     private lateinit var context: Context
     private lateinit var db: WalletDatabase
-    private lateinit var dbName: String
+    private lateinit var scope: AppScope
     private lateinit var root: File
     private lateinit var image: File
     private val marker = "test-token-do-not-export-42"
@@ -60,6 +61,8 @@ class PortableSnapshotExporterTest {
         db = Room.databaseBuilder(context, WalletDatabase::class.java, dbName)
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING).build()
         root = File(context.cacheDir, "snapshot-test-${UUID.randomUUID()}").apply { check(mkdir()) }
+        val settings = PreferenceDataStoreFactory.create { File(root, "settings.preferences_pb") }
+        scope = testAppScope(context, db, settings)
         val imageDir = File(context.filesDir, "card-faces")
         check(!Files.isSymbolicLink(imageDir.toPath()))
         check(imageDir.isDirectory || imageDir.mkdir())
@@ -96,7 +99,7 @@ class PortableSnapshotExporterTest {
     }
 
     private fun archive() = File(root, "result.cardfolio")
-    private suspend fun export(file: File) = PortableSnapshotExporter.exportFixture(context, db, file, "test", 1234, PortablePreferences("p2", true))
+    private suspend fun export(file: File) = PortableSnapshotExporter.exportFixture(scope, file.toPath(), 1234, PortablePreferences("p2", true))
     private fun json(zip: ZipFile, name: String) = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/$name.json")).bufferedReader().readText()).asJsonObject
 
     @Test fun exportsCommittedRowsImagesOrderingBindingsAndNoSecrets() = runBlocking {
@@ -158,11 +161,11 @@ class PortableSnapshotExporterTest {
                 replacement.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 bitmap.recycle()
             }
-            val repo = WalletRepository(context, db.walletDao(), "p1")
+            val repo = WalletRepository(Platform, db.walletDao(), "p1")
             val oldCard = repo.cards.first().first { it.entry.id == "card1" }
             val result = archive()
             val exporting = async(Dispatchers.IO) {
-                PortableSnapshotExporter.export(context, db, result, "test", 1234, blockedSettings)
+                PortableSnapshotExporter.export(testAppScope(context, db, blockedSettings), result.toPath(), 1234)
             }
             entered.await()
             val saving = async(start = CoroutineStart.UNDISPATCHED) {
@@ -209,7 +212,7 @@ class PortableSnapshotExporterTest {
         val original = image.readBytes()
         val target = File(root, "cancelled.cardfolio")
         try {
-            val job = async(Dispatchers.IO) { PortableSnapshotExporter.export(context, db, target, "test", 1234, blockedSettings) }
+            val job = async(Dispatchers.IO) { PortableSnapshotExporter.export(testAppScope(context, db, blockedSettings), target.toPath(), 1234) }
             entered.await()
             job.cancelAndJoin()
             assertFalse(target.exists())

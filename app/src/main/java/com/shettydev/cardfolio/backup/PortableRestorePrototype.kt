@@ -26,6 +26,7 @@ import com.shettydev.cardfolio.FaceThumbnails
 import com.shettydev.cardfolio.HIDE_BALANCES
 import com.shettydev.cardfolio.PRIMARY_CURRENCY
 import com.shettydev.cardfolio.WalletDatabase
+import com.shettydev.cardfolio.WalletLayout
 import com.shettydev.cardfolio.WALLET_SCHEMA_VERSION
 import com.shettydev.cardfolio.decodeNetworkTiers
 import com.shettydev.cardfolio.decodeCurrencyCodes
@@ -655,7 +656,7 @@ internal object PortableRestorePrototype {
         require(snapshot.preferences.currentProfile in profiles) { "Selected profile is missing" }
         profiles.values.forEach { row ->
             require(row.string("sourceType") in ProfileSource.entries.map { it.name })
-            require(row.string("layout") in setOf("Stack", "Grid", "Carousel"))
+            require(WalletLayout.entries.any { it.value == row.string("layout") }) { "Invalid profile layout" }
             require(row.string("name").isNotBlank())
         }
         faces.values.forEach { row ->

@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-private enum class WalletLayout(val value: String) {
+internal enum class WalletLayout(val value: String) {
     Stack("Stack"), Grid("Grid"), Carousel("Carousel"), Wheel("Wheel");
     fun step(delta: Int): WalletLayout = entries[(ordinal + delta + entries.size) % entries.size]
 

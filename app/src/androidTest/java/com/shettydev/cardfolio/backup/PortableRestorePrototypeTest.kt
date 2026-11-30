@@ -150,6 +150,20 @@ class PortableRestorePrototypeTest {
         assertEquals(1, preview.counts["remote_bindings"])
     }
 
+    @Test fun wheelLayoutProfileRoundTripsThroughBackup() = runBlocking {
+        source.openHelper.writableDatabase.execSQL("UPDATE profiles SET layout='Wheel' WHERE id='p1'")
+        val input = archive()
+        assertEquals(2, PortableRestorePrototype.preview(isolatedContext, input).counts["profiles"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedContext, input)
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            restored.openHelper.readableDatabase.query("SELECT layout FROM profiles WHERE id='p1'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Wheel", it.getString(0))
+            }
+        } finally { restored.close() }
+    }
+
     @Test fun cardWithoutImageExportsAnEmptyReferenceAndRestores() = runBlocking {
         source.openHelper.writableDatabase.execSQL(
             "INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES('preset-face','','Crop',1.586,20,1,0,0)")

@@ -19,10 +19,20 @@ project = pathlib.Path("iosApp/iosApp.xcodeproj/project.pbxproj").read_text()
 definitions = re.findall(r"^\s*([A-Z0-9]{24}) /\*.*?\*/ = \{", project, re.MULTILINE)
 if len(definitions) != len(set(definitions)):
     raise SystemExit("Xcode project contains duplicate object IDs")
-if "dstSubfolderSpec = 10;" not in project:
-    raise SystemExit("Xcode project does not embed Cardfolio.framework")
+# isStatic = true means the framework is linked into the executable. Embedding a copy
+# would be dead weight, and an Embed phase ordered before Sources cannot see the binary.
+if "dstSubfolderSpec = 10;" in project:
+    raise SystemExit("Xcode project embeds a static framework")
+if "Embed Frameworks" in project:
+    raise SystemExit("Xcode project still has an Embed Frameworks phase")
+if 'FRAMEWORK_SEARCH_PATHS' not in project or '$(KMP_TARGET)' not in project:
+    raise SystemExit("Xcode project does not link the framework from the Kotlin/Native output")
 if "${mode}Framework/Cardfolio.framework" not in project:
     raise SystemExit("Xcode project does not use lowercase Kotlin/Native framework paths")
+# Compose Multiplatform's own Gradle task copies resources into BUILT_PRODUCTS_DIR; the
+# packaging step asserts they reached the bundle.
+if not re.search(r"Compose Multiplatform syncs resources", pathlib.Path(".github/workflows/release.yml").read_text()):
+    raise SystemExit("release workflow does not verify bundled Compose resources")
 if not re.search(r"^fun MainViewController\(\): UIViewController", pathlib.Path("app/src/iosMain/kotlin/com/shettydev/cardfolio/MainViewController.kt").read_text(), re.MULTILINE):
     raise SystemExit("iOS MainViewController export is missing")
 PY
@@ -60,13 +70,15 @@ case "${1:-all}" in
       :app:linkDebugFrameworkIosArm64
     if command -v xcodebuild >/dev/null 2>&1; then
       # The XCFramework is assembled with xcodebuild from the linked Kotlin/Native framework.
+      # xcodebuild refuses to overwrite an existing output, so clear it first.
+      rm -rf build/xcframework/Cardfolio.xcframework
       xcodebuild -create-xcframework \
         -framework app/build/bin/iosArm64/debugFramework/Cardfolio.framework \
         -output build/xcframework/Cardfolio.xcframework
       xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
         -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
-      test -d build/ios/Build/Products/Debug-iphonesimulator/Cardfolio.app/Frameworks/Cardfolio.framework
+      test -f build/ios/Build/Products/Debug-iphonesimulator/Cardfolio.app/Cardfolio
     else
       echo "xcodebuild is unavailable. Simulator app build requires macOS."
     fi

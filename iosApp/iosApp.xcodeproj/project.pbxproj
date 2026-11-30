@@ -8,7 +8,6 @@
 /* Begin PBXBuildFile section */
 		A00000000000000000000021 /* iosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002 /* iosApp.swift */; };
 		A00000000000000000000022 /* Cardfolio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* Cardfolio.framework */; };
-		A00000000000000000000013 /* Cardfolio.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* Cardfolio.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,17 +29,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		A00000000000000000000014 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				A00000000000000000000013 /* Cardfolio.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -78,7 +66,6 @@
 			buildPhases = (
 				A0000000000000000000000A /* Build shared framework */,
 				A00000000000000000000005 /* Frameworks */,
-				A00000000000000000000014 /* Embed Frameworks */,
 				A0000000000000000000000B /* Sources */,
 			);
 			buildRules = ();
@@ -142,7 +129,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncd \"$PROJECT_DIR/..\"\nif [[ \"$PLATFORM_NAME\" == iphonesimulator ]]; then\n  target=iosSimulatorArm64\nelse\n  target=iosArm64\nfi\nif [[ \"$CONFIGURATION\" == Release ]]; then\n  mode=release\n  task=:app:linkReleaseFrameworkIosArm64\n  if [[ \"$target\" == iosSimulatorArm64 ]]; then task=:app:linkReleaseFrameworkIosSimulatorArm64; fi\nelse\n  mode=debug\n  task=:app:linkDebugFrameworkIosArm64\n  if [[ \"$target\" == iosSimulatorArm64 ]]; then task=:app:linkDebugFrameworkIosSimulatorArm64; fi\nfi\n./gradlew \"$task\" -Pkotlin.native.cacheKind=none\nframework=\"$PROJECT_DIR/../app/build/bin/$target/${mode}Framework/Cardfolio.framework\"\nrm -rf \"$BUILT_PRODUCTS_DIR/Cardfolio.framework\"\ncp -R \"$framework\" \"$BUILT_PRODUCTS_DIR/Cardfolio.framework\"\n";
+			shellScript = "set -e\ncd \"$PROJECT_DIR/..\"\nif [[ \"$PLATFORM_NAME\" == iphonesimulator ]]; then\n  target=iosSimulatorArm64\nelse\n  target=iosArm64\nfi\nif [[ \"$CONFIGURATION\" == Release ]]; then\n  mode=release\n  task=:app:linkReleaseFrameworkIosArm64\n  if [[ \"$target\" == iosSimulatorArm64 ]]; then task=:app:linkReleaseFrameworkIosSimulatorArm64; fi\nelse\n  mode=debug\n  task=:app:linkDebugFrameworkIosArm64\n  if [[ \"$target\" == iosSimulatorArm64 ]]; then task=:app:linkDebugFrameworkIosSimulatorArm64; fi\nfi\n./gradlew \"$task\" -Pkotlin.native.cacheKind=none\nframework=\"$PROJECT_DIR/../app/build/bin/$target/${mode}Framework/Cardfolio.framework\"\nif [[ ! -d \"$framework\" ]]; then\n  echo \"error: Kotlin framework not found at $framework\" >&2\n  exit 1\nfi\nrm -rf \"$BUILT_PRODUCTS_DIR/Cardfolio.framework\"\ncp -R \"$framework\" \"$BUILT_PRODUCTS_DIR/Cardfolio.framework\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -206,7 +193,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(BUILT_PRODUCTS_DIR)",
+					"$(SRCROOT)/../app/build/bin/$(KMP_TARGET)/$(KMP_CONFIGURATION)Framework",
 				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iosApp/Info.plist;
@@ -222,6 +209,8 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				KMP_TARGET = iosSimulatorArm64;
+				KMP_CONFIGURATION = debug;
 			};
 			name = Debug;
 		};
@@ -235,7 +224,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(BUILT_PRODUCTS_DIR)",
+					"$(SRCROOT)/../app/build/bin/$(KMP_TARGET)/$(KMP_CONFIGURATION)Framework",
 				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iosApp/Info.plist;
@@ -251,6 +240,8 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				KMP_TARGET = iosArm64;
+				KMP_CONFIGURATION = release;
 			};
 			name = Release;
 		};

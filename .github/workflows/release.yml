@@ -180,6 +180,12 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Cache the Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-2.1.20
+
       - name: Build unsigned device framework
         run: ./gradlew --no-daemon :app:linkReleaseFrameworkIosArm64
 
@@ -188,6 +194,8 @@ jobs:
           set -euo pipefail
           # xcodebuild assembles the XCFramework from the Kotlin/Native framework; Kotlin Gradle
           # Plugin 2.1.20 exposes no Gradle task for this on a single-ABI device framework.
+          # xcodebuild refuses to overwrite an existing output directory.
+          rm -rf app/build/XCFrameworks/release/Cardfolio.xcframework
           xcodebuild -create-xcframework \
             -framework app/build/bin/iosArm64/releaseFramework/Cardfolio.framework \
             -output app/build/XCFrameworks/release/Cardfolio.xcframework
@@ -208,10 +216,15 @@ jobs:
         run: |
           set -euo pipefail
           framework="app/build/XCFrameworks/release/Cardfolio.xcframework"
+          # The shared scheme builds Debug; do not derive the configuration from the tag.
           app="build/ios/Build/Products/Debug-iphonesimulator/Cardfolio.app"
           test -d "$framework"
           test -d "$app"
-          test -d "$app/Frameworks/Cardfolio.framework"
+          # Cardfolio is a static framework, so it is linked into Cardfolio.app/Cardfolio
+          # rather than copied to Frameworks/. An embedded copy would be dead weight.
+          test -f "$app/Cardfolio"
+          # Compose Multiplatform syncs resources into BUILT_PRODUCTS_DIR, i.e. the bundle root.
+          test -d "$app/compose-resources"
           mkdir -p dist
           framework_zip="dist/Cardfolio-$GITHUB_REF_NAME-unsigned.xcframework.zip"
           simulator_zip="dist/Cardfolio-$GITHUB_REF_NAME-ios-simulator-unsigned.app.zip"

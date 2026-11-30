@@ -25,10 +25,14 @@ if "dstSubfolderSpec = 10;" in project:
     raise SystemExit("Xcode project embeds a static framework")
 if "Embed Frameworks" in project:
     raise SystemExit("Xcode project still has an Embed Frameworks phase")
-if 'FRAMEWORK_SEARCH_PATHS' not in project or '$(KMP_TARGET)' not in project:
+if 'FRAMEWORK_SEARCH_PATHS' not in project or 'build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)' not in project:
     raise SystemExit("Xcode project does not link the framework from the Kotlin/Native output")
-if "${mode}Framework/Cardfolio.framework" not in project:
-    raise SystemExit("Xcode project does not use lowercase Kotlin/Native framework paths")
+if ':app:embedAndSignAppleFrameworkForXcode' not in project:
+    raise SystemExit("Xcode build phase does not run embedAndSignAppleFrameworkForXcode")
+# KGP resolves the framework through Xcode's FRAMEWORK_SEARCH_PATHS, so the lowercase
+# <configuration><sdk> path is produced by the plugin rather than spelled out here.
+if "xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)" not in project:
+    raise SystemExit("Xcode project does not use the Kotlin/Native framework directory")
 # Compose Multiplatform's own Gradle task copies resources into BUILT_PRODUCTS_DIR; the
 # packaging step asserts they reached the bundle.
 if not re.search(r"Compose Multiplatform syncs resources", pathlib.Path(".github/workflows/release.yml").read_text()):

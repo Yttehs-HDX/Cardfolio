@@ -202,9 +202,12 @@ jobs:
 
       - name: Build unsigned simulator app
         run: |
+          # Pass the configuration explicitly: the project default is Release, while the
+          # packaging step below expects the Debug product the scheme's actions use.
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
             -scheme iosApp \
+            -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/ios \

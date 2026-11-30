@@ -57,8 +57,12 @@ case "${1:-all}" in
       :app:compileKotlinIosArm64 \
       :app:compileKotlinIosSimulatorArm64 \
       :app:linkDebugFrameworkIosSimulatorArm64 \
-      :app:assembleCardfolioDebugXCFramework
+      :app:linkDebugFrameworkIosArm64
     if command -v xcodebuild >/dev/null 2>&1; then
+      # The XCFramework is assembled with xcodebuild from the linked Kotlin/Native framework.
+      xcodebuild -create-xcframework \
+        -framework app/build/bin/iosArm64/debugFramework/Cardfolio.framework \
+        -output build/xcframework/Cardfolio.xcframework
       xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
         -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build

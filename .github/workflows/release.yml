@@ -180,8 +180,17 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Build unsigned device XCFramework
-        run: ./gradlew --no-daemon :app:assembleCardfolioReleaseXCFramework
+      - name: Build unsigned device framework
+        run: ./gradlew --no-daemon :app:linkReleaseFrameworkIosArm64
+
+      - name: Assemble unsigned device XCFramework
+        run: |
+          set -euo pipefail
+          # xcodebuild assembles the XCFramework from the Kotlin/Native framework; Kotlin Gradle
+          # Plugin 2.1.20 exposes no Gradle task for this on a single-ABI device framework.
+          xcodebuild -create-xcframework \
+            -framework app/build/bin/iosArm64/releaseFramework/Cardfolio.framework \
+            -output app/build/XCFrameworks/release/Cardfolio.xcframework
 
       - name: Build unsigned simulator app
         run: |

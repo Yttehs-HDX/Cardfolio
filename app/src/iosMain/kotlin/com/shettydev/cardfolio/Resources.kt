@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio
 
 import androidx.compose.runtime.Composable
+import com.shettydev.cardfolio.resources.*
 import com.shettydev.cardfolio.resources.Res
 import org.jetbrains.compose.resources.pluralStringResource as composePluralStringResource
 import org.jetbrains.compose.resources.stringResource as composeStringResource

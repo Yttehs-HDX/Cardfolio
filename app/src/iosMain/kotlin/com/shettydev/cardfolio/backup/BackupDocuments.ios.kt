@@ -7,6 +7,7 @@ import platform.UIKit.*
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.cinterop.ObjCAction
@@ -35,13 +36,21 @@ import platform.UIKit.UIViewController
 @Composable
 internal actual fun rememberBackupCreateDocument(onCreated: (String?) -> Unit): (String) -> Unit {
     val latest by rememberUpdatedState(onCreated)
-    val delegate = remember { IosBackupDocumentDelegate(onPicked = { url -> url?.let(IosDocumentAccess::retain); latest(url?.path) }, onCancel = { latest(null) }) }
-    val picker = remember {
-        UIDocumentPickerViewController(documentTypes = listOf("public.data"), inMode = UIDocumentPickerMode.UIDocumentPickerModeExportToService).apply {
-            this.delegate = delegate
-        }
-    }
+    // The picker keeps a weak delegate; hold a strong reference for the duration of the export.
+    val holder = remember { mutableStateOf<IosBackupDocumentDelegate?>(null) }
     return { name ->
+        val temporary = NSTemporaryDirectory() + name
+        // iOS only exports existing files, so publish an empty placeholder the user can overwrite.
+        FileSystem.SYSTEM.sink(temporary.toPath()).close()
+        val delegate = IosBackupDocumentDelegate(
+            onPicked = { url -> url?.let(IosDocumentAccess::retain); latest(url?.path) },
+            onCancel = { latest(null) },
+        )
+        holder.value = delegate
+        val picker = UIDocumentPickerViewController(
+            forExportingURLs = listOf(NSURL.fileURLWithPath(temporary)),
+            asCopy = true,
+        ).apply { this.delegate = delegate }
         NSOperationQueue.mainQueue.addOperationWithBlock {
             topViewController()?.presentViewController(picker, true, null)
         }

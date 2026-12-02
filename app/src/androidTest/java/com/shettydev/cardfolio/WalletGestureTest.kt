@@ -16,7 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertTrue
+import okio.Path.Companion.toPath
 import org.junit.Rule
 import org.junit.Test
 
@@ -28,7 +28,7 @@ class WalletGestureTest {
         compose.setContent {
             var crop by remember { mutableStateOf(CropTransform()) }
             Box(Modifier.size(220.dp).testTag("crop")) {
-                FaceImage("/missing", "preview", "Crop", crop) { crop = it; result = it }
+                FaceImage("/missing".toPath(), "preview", "Crop", crop) { crop = it; result = it }
             }
         }
         compose.onNodeWithTag("crop").performTouchInput {

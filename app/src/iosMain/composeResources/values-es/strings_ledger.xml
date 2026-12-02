@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">Saldo e historial</string>
+    <string name="ledger_edit_record">Editar registro</string>
+    <string name="ledger_revoke_title">¿Revocar registro?</string>
+    <string name="ledger_revoke_body">Al revocar, el saldo se recalcula a partir de los registros activos restantes.</string>
+    <string name="ledger_confirm_revoke">Revocar</string>
+    <string name="ledger_operation_failed">Error en la operación</string>
+    <string name="ledger_balance_unavailable">Saldo no disponible</string>
+    <string name="ledger_loading">Cargando…</string>
+    <string name="ledger_archived_only">Archivado · solo historial</string>
+    <string name="ledger_current_balance">Saldo actual</string>
+    <string name="ledger_archived_hint">Esta cuenta está archivada; solo se puede consultar su historial.</string>
+    <string name="ledger_set_balance">Establecer saldo</string>
+    <string name="ledger_income">Ingreso</string>
+    <string name="ledger_expense">Gasto</string>
+    <string name="ledger_adjustment">Ajuste</string>
+    <string name="ledger_snapshot_title">Instantánea de saldo</string>
+    <string name="ledger_query_history">Consultar historial de saldo</string>
+    <string name="ledger_history_time">Momento del historial</string>
+    <string name="ledger_local_time_pattern">Hora local: yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">Consultar saldo</string>
+    <string name="ledger_balance_at">Saldo en ese momento: %1$s</string>
+    <string name="ledger_history_records">Historial</string>
+    <string name="ledger_no_records">Aún no hay registros de saldo</string>
+    <string name="ledger_no_records_body">Registra una instantánea de saldo o añade un ingreso o un gasto.</string>
+    <string name="ledger_revoked_badge">Revocado</string>
+    <string name="ledger_unsupported_edit">Este tipo de registro no se puede editar aquí</string>
+    <string name="ledger_revoke">Revocar</string>
+    <string name="ledger_snapshot_help">Una instantánea es un saldo absoluto y pasa a ser la base de los saldos posteriores. Las transacciones anteriores o iguales a la última instantánea nunca se cuentan dos veces; editar una instantánea anterior puede cambiar los saldos históricos.</string>
+    <string name="ledger_amount_label">Importe (%1$s)</string>
+    <string name="ledger_current_after_preview">Saldo actual: %1$s → tras guardar: %2$s</string>
+    <string name="ledger_absolute_balance">Saldo absoluto establecido: %1$s</string>
+    <string name="ledger_change_amount">Importe del cambio: %1$s</string>
+    <string name="ledger_choose_datetime">Elegir fecha y hora</string>
+    <string name="ledger_choose_time">Elegir hora</string>
+    <string name="ledger_next">Siguiente</string>
+    <string name="ledger_error_time_invalid">Esta hora local no existe o es ambigua. Elige otra hora.</string>
+    <string name="ledger_saved">Guardado</string>
+    <string name="ledger_revoked">Revocado</string>
+</resources>

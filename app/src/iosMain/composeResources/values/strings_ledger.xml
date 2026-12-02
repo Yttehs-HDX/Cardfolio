@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">Balance and history</string>
+    <string name="ledger_edit_record">Edit record</string>
+    <string name="ledger_revoke_title">Revoke record?</string>
+    <string name="ledger_revoke_body">After revoking, the balance is recalculated from the remaining active records.</string>
+    <string name="ledger_confirm_revoke">Revoke</string>
+    <string name="ledger_operation_failed">Operation failed</string>
+    <string name="ledger_balance_unavailable">Balance unavailable</string>
+    <string name="ledger_loading">Loading…</string>
+    <string name="ledger_archived_only">Archived · history only</string>
+    <string name="ledger_current_balance">Current balance</string>
+    <string name="ledger_archived_hint">This account is archived; only its history can be viewed.</string>
+    <string name="ledger_set_balance">Set balance</string>
+    <string name="ledger_income">Income</string>
+    <string name="ledger_expense">Expense</string>
+    <string name="ledger_adjustment">Adjustment</string>
+    <string name="ledger_snapshot_title">Balance snapshot</string>
+    <string name="ledger_query_history">Query balance history</string>
+    <string name="ledger_history_time">History point in time</string>
+    <string name="ledger_local_time_pattern">Local time: yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">Query balance</string>
+    <string name="ledger_balance_at">Balance at that time: %1$s</string>
+    <string name="ledger_history_records">History</string>
+    <string name="ledger_no_records">No balance records yet</string>
+    <string name="ledger_no_records_body">Record a balance snapshot, or add income or expense.</string>
+    <string name="ledger_revoked_badge">Revoked</string>
+    <string name="ledger_unsupported_edit">This record type cannot be edited here</string>
+    <string name="ledger_revoke">Revoke</string>
+    <string name="ledger_snapshot_help">A snapshot is an absolute balance and becomes the baseline for later balances. Transactions before or at the latest snapshot are never counted twice; editing an older snapshot can change historical balances.</string>
+    <string name="ledger_amount_label">Amount (%1$s)</string>
+    <string name="ledger_current_after_preview">Current balance: %1$s → after save: %2$s</string>
+    <string name="ledger_absolute_balance">Absolute balance set: %1$s</string>
+    <string name="ledger_change_amount">Change amount: %1$s</string>
+    <string name="ledger_choose_datetime">Choose date and time</string>
+    <string name="ledger_choose_time">Choose time</string>
+    <string name="ledger_next">Next</string>
+    <string name="ledger_error_time_invalid">This local time does not exist or is ambiguous. Choose another time.</string>
+    <string name="ledger_saved">Saved</string>
+    <string name="ledger_revoked">Revoked</string>
+</resources>

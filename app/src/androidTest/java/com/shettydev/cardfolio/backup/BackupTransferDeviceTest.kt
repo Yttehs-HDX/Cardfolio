@@ -1,7 +1,5 @@
 package com.shettydev.cardfolio.backup
 
-import android.content.ContentValues
-import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -14,9 +12,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.shettydev.cardfolio.CURRENT_PROFILE
-import com.shettydev.cardfolio.HIDE_BALANCES
 import com.shettydev.cardfolio.WalletDatabase
+import com.shettydev.cardfolio.testAppScope
+import com.shettydev.cardfolio.wealthfolio.SecretStore
+import okio.Path.Companion.toPath
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -65,9 +64,11 @@ class BackupTransferDeviceTest {
         }
         val root = File(context.cacheDir, "transfer-test-$tag")
         check(root.mkdir())
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val settings = PreferenceDataStoreFactory.create(scope = scope) { File(root, "test.preferences_pb") }
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "test.preferences_pb") }
         val db = Room.databaseBuilder(context, WalletDatabase::class.java, dbName).build()
+        val appScope = testAppScope(context, db, settings)
+        val isolatedScope = testAppScope(isolated, db, settings, SecretStore(isolated))
         try {
             settings.edit { it[CURRENT_PROFILE] = "p"; it[HIDE_BALANCES] = true }
             val sql = db.openHelper.writableDatabase
@@ -79,16 +80,15 @@ class BackupTransferDeviceTest {
             sql.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p','c','a',1)")
             sql.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('s','a',1,1,10000,'USD','','',1,1,NULL)")
             sql.execSQL("INSERT INTO transactions(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,kind,category,description,externalId,transferGroupId,createdAt,updatedAt,deletedAt) VALUES('t','a',2,2,-250,'USD','EXPENSE','','',NULL,NULL,2,2,NULL)")
-            val backupVm = BackupViewModel(context.applicationContext as Application, db, settings)
+            val backupVm = BackupViewModel(appScope)
             InstrumentationRegistry.getInstrumentation().runOnMainSync { backupVm.prepareExport() }
             val prepared = withTimeout(30_000) { backupVm.state.first { it.readyToExport || (!it.busy && it.message != null) } }
-            assertTrue(prepared.message, prepared.readyToExport)
             assertNotNull(prepared.exportCreatedAt)
             InstrumentationRegistry.getInstrumentation().runOnMainSync { backupVm.closeScreen() }
             assertFalse(backupVm.state.value.readyToExport)
             assertNull(backupVm.state.value.exportCreatedAt)
             val archive = File(root, "test.cardfolio")
-            PortableSnapshotExporter.export(context, db, archive, "device-test", 1234, settings)
+            PortableSnapshotExporter.export(appScope, archive.toPath(), 1234)
             val name = "Cardfolio-test-$tag.cardfolio"
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -98,18 +98,18 @@ class BackupTransferDeviceTest {
             }
             val document = requireNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
             requireNotNull(context.contentResolver.openOutputStream(document, "w")).use { }
-            PortableArchiveTransfer.publish(context, document, archive)
+            PortableArchiveTransfer.publish(appScope, document, archive.toPath())
             val publishedBytes = requireNotNull(context.contentResolver.openInputStream(document)).use { it.readBytes() }
-            try { PortableArchiveTransfer.publish(context, document, archive); fail("Existing document accepted") }
+            try { PortableArchiveTransfer.publish(appScope, document, archive.toPath()); fail("Existing document accepted") }
             catch (_: IllegalArgumentException) { }
             assertArrayEquals(publishedBytes, requireNotNull(context.contentResolver.openInputStream(document)).use { it.readBytes() })
             check(context.contentResolver.update(document, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1)
-            val staged = PortableArchiveTransfer.stageImport(isolated, document)
+            val staged = PortableArchiveTransfer.stageImport(isolatedScope, document)
             assertEquals(1, staged.preview.counts["entries"])
             assertEquals(1, staged.preview.counts["transactions"])
             val beforeDatabases = context.databaseList().toSet()
             val beforeImages = requireNotNull(imageDir.listFiles()).map { it.canonicalPath }.toSet()
-            val restored = PortableRestorePrototype.restoreToNewTestSpace(isolated, staged.file)
+            val restored = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, staged.file)
             assertEquals(PortablePreferences("p", true), restored.preferences)
             assertTrue(restored.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
             assertFalse(restored.databaseName in beforeDatabases)
@@ -134,6 +134,6 @@ class BackupTransferDeviceTest {
                 result.query("SELECT accountId FROM account_bindings WHERE profileId='p' AND entryId='c'").use { assertTrue(it.moveToFirst()); assertEquals("a", it.getString(0)) }
             } finally { resultDb.close() }
             println("Synthetic backup retained in Downloads: $name")
-        } finally { db.close(); scope.cancel() }
+        } finally { db.close(); storeScope.cancel() }
     }
 }

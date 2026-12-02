@@ -1,0 +1,232 @@
+package com.shettydev.cardfolio
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shettydev.cardfolio.backup.BackupScreen
+import com.shettydev.cardfolio.backup.BackupViewModel
+
+@Composable
+fun CardfolioRoot(controller: ProfileController) {
+    val selection by controller.selection.collectAsStateWithLifecycle()
+    val error by controller.error.collectAsStateWithLifecycle()
+    val busy by controller.busy.collectAsStateWithLifecycle()
+    var profilesOpen by remember { mutableStateOf(false) }
+    var remoteSetup by rememberSaveable { mutableStateOf(false) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
+    var backupRestoreOnly by rememberSaveable { mutableStateOf(false) }
+    val current = selection.current
+    val overlayOpen = backupOpen || remoteSetup
+    val layerEnter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 }
+    val layerExit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
+            if (!selection.ready) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (selection.profiles.isEmpty()) {
+                FirstWalletScreen(controller, busy, openRemote = { remoteSetup = true }, openBackup = { backupRestoreOnly = true; backupOpen = true })
+            } else if (current == null || busy) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else key(current.id) {
+                if (current.sourceType == "MANUAL" || current.sourceType == "WEALTHFOLIO") {
+                    val wallet = rememberCardfolioViewModel("wallet:${current.id}") { scope, _ ->
+                        WalletViewModel(scope, current.id, current.sourceType == "WEALTHFOLIO")
+                    }
+                    WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
+                    if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                } else {
+                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(current.name, style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(CardfolioResources.string.profile_unsupported_connection, profileSourceLabel(current.sourceType)))
+                        Button(onClick = { profilesOpen = true }) { Text(stringResource(CardfolioResources.string.profile_switch)) }
+                    }
+                    if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                }
+            }
+        }
+        AnimatedVisibility(visible = backupOpen, enter = layerEnter, exit = layerExit) {
+            val backup = rememberCardfolioViewModel("backup") { scope, _ -> BackupViewModel(scope) }
+            val backupState by backup.state.collectAsStateWithLifecycle()
+            BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, restoreOnly = backupRestoreOnly, handleBack = backupOpen) { backup.closeScreen(); backupOpen = false }
+        }
+        AnimatedVisibility(visible = remoteSetup, enter = layerEnter, exit = layerExit) {
+            com.shettydev.cardfolio.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) }, active = remoteSetup)
+        }
+    }
+    error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
+}
+
+@Composable
+private fun profileSourceLabel(source: String): String = when (source) {
+    "WEALTHFOLIO" -> stringResource(CardfolioResources.string.profile_source_wealthfolio)
+    else -> stringResource(CardfolioResources.string.profile_source_manual)
+}
+
+@Composable
+private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, openRemote: () -> Unit, openBackup: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 28.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.AccountBalanceWallet,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Text("Cardfolio", style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(CardfolioResources.string.profile_create_first), style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(CardfolioResources.string.profile_create_first_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                label = { Text(stringResource(CardfolioResources.string.profile_name_label)) },
+                placeholder = { Text(stringResource(CardfolioResources.string.profile_name_placeholder)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && !busy) controller.create(name) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { controller.create(name) },
+                enabled = !busy && name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text(stringResource(CardfolioResources.string.profile_create)) }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = openRemote, enabled = !busy) { Text(stringResource(CardfolioResources.string.profile_connect_wealthfolio)) }
+            TextButton(onClick = openBackup, enabled = !busy) { Text(stringResource(CardfolioResources.string.profile_restore_backup)) }
+        }
+    }
+}
+
+@Composable
+private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, openBackup: () -> Unit, close: () -> Unit) {
+    var nameFor by remember { mutableStateOf<ProfileEntity?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(CardfolioResources.string.profile_dialog_title)) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(
+                stringResource(CardfolioResources.string.settings_uninstall_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(CardfolioResources.string.profile_backup_restore)) },
+                leadingContent = { Icon(Icons.Default.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable(enabled = !busy) { if (canChange()) openBackup() },
+                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            )
+            HorizontalDivider()
+            selection.profiles.forEach { profile ->
+                val current = profile.id == selection.current?.id
+                ListItem(
+                    headlineContent = { Text(profile.name) },
+                    supportingContent = { Text(if (current) stringResource(CardfolioResources.string.profile_current_subtitle, profileSourceLabel(profile.sourceType)) else profileSourceLabel(profile.sourceType)) },
+                    leadingContent = {
+                        Icon(
+                            if (profile.sourceType == "WEALTHFOLIO") Icons.Default.Cloud else Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    trailingContent = if (current) ({ Icon(Icons.Default.Check, contentDescription = stringResource(CardfolioResources.string.state_current_profile), tint = MaterialTheme.colorScheme.primary) }) else null,
+                    modifier = Modifier.clickable(enabled = !busy && !current) {
+                        if (canChange()) {
+                            controller.select(profile.id)
+                            close()
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                )
+                Row(Modifier.padding(start = 56.dp)) {
+                    val renameDescription = stringResource(CardfolioResources.string.profile_rename_description, profile.name)
+                    val deleteDescription = stringResource(CardfolioResources.string.profile_delete_description, profile.name)
+                    TextButton(
+                        modifier = Modifier.semantics { contentDescription = renameDescription },
+                        enabled = !busy,
+                        onClick = { name = profile.name; nameFor = profile },
+                    ) { Text(stringResource(CardfolioResources.string.profile_rename_title)) }
+                    if (selection.profiles.size > 1) {
+                        TextButton(
+                            modifier = Modifier.semantics { contentDescription = deleteDescription },
+                            enabled = !busy,
+                            onClick = { deleting = profile },
+                        ) { Text(stringResource(CardfolioResources.string.action_delete)) }
+                    }
+                }
+            }
+            if (selection.profiles.size <= 1) {
+                Text(
+                    stringResource(CardfolioResources.string.profile_keep_one),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(CardfolioResources.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text(stringResource(CardfolioResources.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) } })
+    if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(stringResource(if (creating) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true) }, confirmButton = {
+        TextButton(enabled = !busy && name.isNotBlank(), onClick = {
+            if (canChange()) {
+                if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
+                close()
+                creating = false; nameFor = null
+            }
+        }) { Text(stringResource(CardfolioResources.string.action_save)) }
+    }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
+    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(CardfolioResources.string.profile_delete_title)) }, text = { Text(stringResource(if (profile.sourceType == "WEALTHFOLIO") CardfolioResources.string.profile_delete_wealthfolio_body else CardfolioResources.string.profile_delete_manual_body, profile.name)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text(stringResource(CardfolioResources.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
+}

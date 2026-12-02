@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="connections_count">
+        <item quantity="other">%1$d 件の紐付けアカウント</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="other">%1$d 件のアカウント</item>
+    </plurals>
+    <plurals name="profile_references_count">
+        <item quantity="other">%1$d 件のプロファイル</item>
+    </plurals>
+    <plurals name="history_skipped_dates_plural">
+        <item quantity="other">不完全または未整列の日付を %1$d 件スキップしました。</item>
+    </plurals>
+    <plurals name="history_skipped_short_plural">
+        <item quantity="other">%1$d 日が不完全</item>
+    </plurals>
+    <plurals name="bm_baseline_count">
+        <item quantity="other">ベースライン以降の取引件数は %1$d 件です。スナップショット時点の取引は重複計上されません。</item>
+    </plurals>
+</resources>

@@ -14,7 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.Rule
 import org.junit.Test
-import java.time.Instant
+import kotlinx.datetime.Clock
 
 class ProfileSwitchUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -48,8 +48,8 @@ class ProfileSwitchUiTest {
             val accountA = accounts.createAccount(a, "AccountA$tag", AccountCategory.BANK, AccountKind.ASSET, "USD")
             val accountB = accounts.createAccount(b, "AccountB$tag", AccountCategory.BANK, AccountKind.ASSET, "USD")
             bindings.bind(a, cardA, accountA.id); bindings.bind(b, cardB, accountB.id)
-            events.addSnapshot(a, accountA.id, Instant.now(), Money.parse("123.45", "USD"))
-            events.addSnapshot(b, accountB.id, Instant.now(), Money.parse("543.21", "USD"))
+            events.addSnapshot(a, accountA.id, Clock.System.now(), Money.parse("123.45", "USD"))
+            events.addSnapshot(b, accountB.id, Clock.System.now(), Money.parse("543.21", "USD"))
             db.walletDao().setShowBalance(a, cardA, true); db.walletDao().setShowBalance(b, cardB, true)
         }
         fun switch(name: String) {

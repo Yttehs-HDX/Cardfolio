@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">決済カード</string>
+    <string name="card_role_account">口座カード</string>
+    <string name="card_role_transit">交通カード</string>
+    <string name="card_category_debit">デビットカード</string>
+    <string name="card_category_credit">クレジットカード</string>
+    <string name="card_category_prepaid">プリペイドカード</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">クラシック</string>
+    <string name="card_tier_gold">ゴールド</string>
+    <string name="card_tier_platinum">プラチナ</string>
+    <string name="card_tier_diamond">ダイヤモンド</string>
+    <string name="metadata_kind_title">カードの種類</string>
+    <string name="metadata_kind_caption">決済・口座・交通から複数選べます。</string>
+    <string name="metadata_network_title">カードブランド</string>
+    <string name="metadata_network_caption">複数選べます。未選択のままでも構いません。</string>
+    <string name="metadata_no_network">ブランドなし</string>
+    <string name="metadata_tier_title">カードのグレード</string>
+    <string name="metadata_tier_caption">ブランドごとに設定します。ゴールドは上位グレードを示します。</string>
+    <string name="metadata_tier_unset">未設定</string>
+    <string name="metadata_custom_network_title">カスタムブランド</string>
+    <string name="metadata_custom_network_caption">一覧にないブランドを追加します。</string>
+    <string name="metadata_network_name">ブランド名</string>
+    <string name="metadata_account_card_hint">口座カードは通常ブランドがありません。銀行カードや交通カードを兼ねる場合は、その種類も選択してください。</string>
+</resources>

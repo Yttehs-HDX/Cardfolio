@@ -26,7 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Instant
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 @RunWith(AndroidJUnit4::class)
 class BalanceManagementLedgerTest {
@@ -35,7 +39,7 @@ class BalanceManagementLedgerTest {
     private lateinit var accounts: RoomFinancialAccountRepository
     private lateinit var events: RoomBalanceEventRepository
     private lateinit var bindings: RoomAccountBindingRepository
-    private val now: Instant = Instant.now()
+    private val now: Instant = Clock.System.now()
 
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
@@ -54,13 +58,13 @@ class BalanceManagementLedgerTest {
         createEntry("p", "card")
         val account = accounts.createAccount("p", "Checking", com.shettydev.cardfolio.finance.AccountCategory.BANK, com.shettydev.cardfolio.finance.AccountKind.ASSET, "USD")
         bindings.bind("p", "card", account.id)
-        val snapshotAt = now.minusSeconds(3600)
+        val snapshotAt = now.minus(3600, DateTimeUnit.SECOND)
         events.addSnapshot("p", account.id, snapshotAt, Money.parse("100.00", "USD"))
-        events.addTransaction("p", account.id, snapshotAt.plusMillis(1), Money.parse("25.00", "USD"), TransactionKind.INCOME)
+        events.addTransaction("p", account.id, snapshotAt.plus(1, DateTimeUnit.MILLISECOND), Money.parse("25.00", "USD"), TransactionKind.INCOME)
         events.addTransaction(
             "p",
             account.id,
-            snapshotAt.plusSeconds(1800),
+            snapshotAt.plus(1800, DateTimeUnit.SECOND),
             BalanceManagementPolicy.transactionAmount("10.00", "USD", TransactionKind.EXPENSE),
             TransactionKind.EXPENSE,
         )
@@ -75,13 +79,13 @@ class BalanceManagementLedgerTest {
         val cny = accounts.createAccount("p", "人民币账户", com.shettydev.cardfolio.finance.AccountCategory.BANK, com.shettydev.cardfolio.finance.AccountKind.ASSET, "CNY")
         val usd = accounts.createAccount("p", "Dollar", com.shettydev.cardfolio.finance.AccountCategory.BANK, com.shettydev.cardfolio.finance.AccountKind.ASSET, "USD")
         bindings.setBindings("p", "card", setOf(cny.id, usd.id), null)
-        events.addSnapshot("p", cny.id, now.minusSeconds(60), Money.parse("1000.00", "CNY"))
-        events.addSnapshot("p", usd.id, now.minusSeconds(60), Money.parse("100.00", "USD"))
-        events.addTransaction("p", cny.id, now.minusSeconds(30), Money.parse("12.34", "CNY"), TransactionKind.INCOME)
+        events.addSnapshot("p", cny.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("1000.00", "CNY"))
+        events.addSnapshot("p", usd.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("100.00", "USD"))
+        events.addTransaction("p", cny.id, now.minus(30, DateTimeUnit.SECOND), Money.parse("12.34", "CNY"), TransactionKind.INCOME)
         events.addTransaction(
             "p",
             usd.id,
-            now.minusSeconds(30),
+            now.minus(30, DateTimeUnit.SECOND),
             BalanceManagementPolicy.transactionAmount("5.67", "USD", TransactionKind.EXPENSE),
             TransactionKind.EXPENSE,
         )
@@ -107,7 +111,7 @@ class BalanceManagementLedgerTest {
         val conflict = assertThrows<DuplicateBindingException> { bindings.bind("p", "card-2", account.id) }
         bindings.bind("p", "card-2", account.id, conflict.conflicts.map { it.identity }.toSet())
 
-        events.addSnapshot("p", account.id, now.minusSeconds(60), Money.parse("50.00", "USD"))
+        events.addSnapshot("p", account.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("50.00", "USD"))
         val shared = ManualBalanceProvider(accounts, events).observe("p").first()[account.id]
         assertEquals(Money.parse("50.00", "USD"), shared?.amount)
         assertEquals(2, bindings.bindings("p", account.id).size)
@@ -119,7 +123,7 @@ class BalanceManagementLedgerTest {
         createEntry("p", "card")
         val account = accounts.createAccount("p", "New manual", com.shettydev.cardfolio.finance.AccountCategory.BANK, com.shettydev.cardfolio.finance.AccountKind.ASSET, "EUR")
         bindings.setBindings("p", "card", setOf(account.id), null)
-        events.addSnapshot("p", account.id, now.minusSeconds(30), Money.parse("75.50", "EUR"))
+        events.addSnapshot("p", account.id, now.minus(30, DateTimeUnit.SECOND), Money.parse("75.50", "EUR"))
 
         val emitted = ManualBalanceProvider(accounts, events).observe("p")
             .first { it[account.id]?.amount != null }
@@ -138,7 +142,7 @@ class BalanceManagementLedgerTest {
             com.shettydev.cardfolio.finance.AccountKind.ASSET,
             "USD",
         )
-        events.addSnapshot("remote", account.id, now.minusSeconds(60), Money.parse("20.00", "USD"))
+        events.addSnapshot("remote", account.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("20.00", "USD"))
         assertEquals(Money.parse("20.00", "USD"), events.balance("remote", account.id, now))
 
         db.remoteDao().insertConnection(
@@ -185,7 +189,7 @@ class BalanceManagementLedgerTest {
         createEntry("p", "card")
         val account = accounts.createAccount("p", "Archived", com.shettydev.cardfolio.finance.AccountCategory.BANK, com.shettydev.cardfolio.finance.AccountKind.ASSET, "USD")
         bindings.bind("p", "card", account.id)
-        events.addSnapshot("p", account.id, now.minusSeconds(60), Money.parse("10.00", "USD"))
+        events.addSnapshot("p", account.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("10.00", "USD"))
         accounts.archiveAccount("p", account.id)
 
         assertThrows<ArchivedAccountException> {

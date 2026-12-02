@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">%1$s 接続はまだサポートされていません</string>
+    <string name="profile_switch">プロファイルを切り替え</string>
+    <string name="profile_create_first">最初のプロファイルを作成</string>
+    <string name="profile_create_first_body">プロファイルごとにカード、アカウント、並び順を分けて管理します。データはこの端末内にのみ保存されます。</string>
+    <string name="profile_name_label">プロファイル名</string>
+    <string name="profile_name_placeholder">例：マイウォレット</string>
+    <string name="profile_create">プロファイルを作成</string>
+    <string name="profile_connect_wealthfolio">Wealthfolio に接続</string>
+    <string name="profile_restore_backup">バックアップから復元</string>
+    <string name="profile_dialog_title">プロファイル</string>
+    <string name="profile_backup_restore">バックアップと復元</string>
+    <string name="profile_current_subtitle">%1$s · 現在のプロファイル</string>
+    <string name="profile_rename_description">プロファイル %1$s の名前を変更</string>
+    <string name="profile_delete_description">プロファイル %1$s を削除</string>
+    <string name="profile_keep_one">プロファイルは 1 つ以上保持してください。最後の 1 つは削除できません。</string>
+    <string name="profile_add_wealthfolio">Wealthfolio を追加</string>
+    <string name="profile_create_manual">Manual プロファイルを作成</string>
+    <string name="profile_create_title">新しいプロファイル</string>
+    <string name="profile_rename_title">プロファイル名を変更</string>
+    <string name="profile_delete_title">プロファイルを削除しますか？</string>
+    <string name="profile_delete_wealthfolio_body">%1$s を削除すると、そのローカル接続、認証情報、キャッシュ、紐付けが削除されます。リモートのアカウント、台帳、共有カードフェイスは変更されません。</string>
+    <string name="profile_delete_manual_body">%1$s を削除すると、そのプロファイルのアカウント、台帳、紐付けが削除されます。共有カードフェイスと他のプロファイルは保持されます。</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

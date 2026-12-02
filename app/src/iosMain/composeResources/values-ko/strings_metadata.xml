@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">결제 카드</string>
+    <string name="card_role_account">계좌 카드</string>
+    <string name="card_role_transit">교통 카드</string>
+    <string name="card_category_debit">직불 카드</string>
+    <string name="card_category_credit">신용 카드</string>
+    <string name="card_category_prepaid">선불 카드</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">클래식</string>
+    <string name="card_tier_gold">골드</string>
+    <string name="card_tier_platinum">플래티넘</string>
+    <string name="card_tier_diamond">다이아몬드</string>
+    <string name="metadata_kind_title">카드 유형</string>
+    <string name="metadata_kind_caption">결제, 계좌, 교통 중에서 여러 개를 선택할 수 있습니다.</string>
+    <string name="metadata_network_title">카드 브랜드</string>
+    <string name="metadata_network_caption">여러 개를 선택하거나 비워 둘 수 있습니다.</string>
+    <string name="metadata_no_network">브랜드 없음</string>
+    <string name="metadata_tier_title">카드 등급</string>
+    <string name="metadata_tier_caption">브랜드별로 설정합니다. 골드는 상위 등급을 나타냅니다.</string>
+    <string name="metadata_tier_unset">설정 안 함</string>
+    <string name="metadata_custom_network_title">사용자 지정 브랜드</string>
+    <string name="metadata_custom_network_caption">목록에 없는 브랜드를 추가합니다.</string>
+    <string name="metadata_network_name">브랜드 이름</string>
+    <string name="metadata_account_card_hint">계좌 카드는 보통 브랜드가 없습니다. 은행 카드나 교통 카드를 겸한다면 해당 유형도 선택하세요.</string>
+</resources>

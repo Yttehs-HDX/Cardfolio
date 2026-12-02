@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">Saldo und Verlauf</string>
+    <string name="ledger_edit_record">Eintrag bearbeiten</string>
+    <string name="ledger_revoke_title">Eintrag widerrufen?</string>
+    <string name="ledger_revoke_body">Nach dem Widerruf wird der Saldo aus den verbleibenden aktiven Einträgen neu berechnet.</string>
+    <string name="ledger_confirm_revoke">Widerrufen</string>
+    <string name="ledger_operation_failed">Vorgang fehlgeschlagen</string>
+    <string name="ledger_balance_unavailable">Saldo nicht verfügbar</string>
+    <string name="ledger_loading">Wird geladen…</string>
+    <string name="ledger_archived_only">Archiviert · nur Verlauf</string>
+    <string name="ledger_current_balance">Aktueller Saldo</string>
+    <string name="ledger_archived_hint">Dieses Konto ist archiviert; nur der Verlauf kann eingesehen werden.</string>
+    <string name="ledger_set_balance">Saldo festlegen</string>
+    <string name="ledger_income">Einnahme</string>
+    <string name="ledger_expense">Ausgabe</string>
+    <string name="ledger_adjustment">Anpassung</string>
+    <string name="ledger_snapshot_title">Saldo-Snapshot</string>
+    <string name="ledger_query_history">Saldoverlauf abfragen</string>
+    <string name="ledger_history_time">Zeitpunkt im Verlauf</string>
+    <string name="ledger_local_time_pattern">Ortszeit: yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">Saldo abfragen</string>
+    <string name="ledger_balance_at">Saldo zu diesem Zeitpunkt: %1$s</string>
+    <string name="ledger_history_records">Verlauf</string>
+    <string name="ledger_no_records">Noch keine Saldoeinträge</string>
+    <string name="ledger_no_records_body">Erfassen Sie einen Saldo-Snapshot oder fügen Sie eine Einnahme oder Ausgabe hinzu.</string>
+    <string name="ledger_revoked_badge">Widerrufen</string>
+    <string name="ledger_unsupported_edit">Dieser Eintragstyp kann hier nicht bearbeitet werden</string>
+    <string name="ledger_revoke">Widerrufen</string>
+    <string name="ledger_snapshot_help">Ein Snapshot ist ein absoluter Saldo und wird zur Basis der späteren Salden. Transaktionen vor oder zum letzten Snapshot werden nie doppelt gezählt; das Bearbeiten eines älteren Snapshots kann historische Salden verändern.</string>
+    <string name="ledger_amount_label">Betrag (%1$s)</string>
+    <string name="ledger_current_after_preview">Aktueller Saldo: %1$s → nach dem Speichern: %2$s</string>
+    <string name="ledger_absolute_balance">Festgelegter absoluter Saldo: %1$s</string>
+    <string name="ledger_change_amount">Änderungsbetrag: %1$s</string>
+    <string name="ledger_choose_datetime">Datum und Uhrzeit wählen</string>
+    <string name="ledger_choose_time">Uhrzeit wählen</string>
+    <string name="ledger_next">Weiter</string>
+    <string name="ledger_error_time_invalid">Diese Ortszeit existiert nicht oder ist mehrdeutig. Wählen Sie eine andere Uhrzeit.</string>
+    <string name="ledger_saved">Gespeichert</string>
+    <string name="ledger_revoked">Widerrufen</string>
+</resources>

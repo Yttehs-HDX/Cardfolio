@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.shettydev.cardfolio.finance.AccountIdentity
+import com.ionspin.kotlin.bignum.decimal.toBigDecimal
 import com.shettydev.cardfolio.finance.AccountSource
 import com.shettydev.cardfolio.finance.DuplicateBindingException
 import com.shettydev.cardfolio.finance.ProfileSource
@@ -37,7 +37,7 @@ class RemoteDataTest {
         remote.insertConnection(a); remote.insertConnection(b)
         remote.replaceCache(a, listOf(RemoteAccountEntity("ca", "acc-a", "A", "USD", "CASH", "12.34", "现金余额", null)), 100, false)
         remote.replaceCache(b, listOf(RemoteAccountEntity("cb", "acc-b", "B", "TWD", "CASH", "56", "现金余额", null)), 200, false)
-        val repository = RemoteRepository(context, db)
+        val repository = RemoteRepository(db, SecretStore(context))
         repository.bind("a", "e", "acc-a"); repository.bind("b", "e", "acc-b")
         try { repository.bind("a", "e", "acc-b"); fail("cross-profile binding accepted") } catch (_: IllegalArgumentException) { }
         assertEquals("acc-a", remote.observeBinding("a", "e").first()!!.accountId)
@@ -61,7 +61,7 @@ class RemoteDataTest {
             RemoteAccountEntity("c", "a1", "One", "CNY", "CASH", "10", "现金余额", null),
             RemoteAccountEntity("c", "a2", "Two", "USD", "CASH", "20", "现金余额", null),
         ), 100, false)
-        val repository = RemoteRepository(context, db)
+        val repository = RemoteRepository(db, SecretStore(context))
         repository.setBindings("p", "e", setOf("a1", "a2"), "CNY", "c")
         assertEquals(setOf("a1", "a2"), remote.observeBindingsForEntry("p", "e").first().map { it.accountId }.toSet())
         assertEquals(setOf("a1", "a2"), remote.bindingsForEntry("p", "e").map { it.accountId }.toSet())
@@ -85,7 +85,7 @@ class RemoteDataTest {
         remote.selectConnection("p", "c2")
         remote.replaceCache(second, listOf(RemoteAccountEntity("c2", "same", "Cash", "USD", "CASH", "20", "现金余额", null)), 200, false)
         remote.selectConnection("p", "c1")
-        val repository = RemoteRepository(context, db)
+        val repository = RemoteRepository(db, SecretStore(context))
 
         repository.bind("p", "e1", "same", "c1")
         val conflict = try {
@@ -128,7 +128,7 @@ class RemoteDataTest {
             val cached = RemoteAccountEntity(id, "a", "Cash", "USD", "CASH", "12.34", "现金余额", null)
             db.remoteDao().replaceCache(connection, listOf(cached), 123, false)
             store.save(id, "test-token")
-            try { RemoteRepository(context, db).refresh("remote"); fail("expected connection failure") } catch (_: WealthfolioException) { }
+            try { RemoteRepository(db, store).refresh("remote"); fail("expected connection failure") } catch (_: WealthfolioException) { }
             assertEquals(cached.copy(cachedAt = 123), db.remoteDao().observeAccounts(id).first().single())
             assertEquals(123L, db.remoteDao().connection("remote")!!.syncedAt)
             assertEquals("NETWORK", db.remoteDao().connection("remote")!!.lastFailure)
@@ -172,7 +172,7 @@ class RemoteDataTest {
         val a = RemoteConnectionEntity("a", "p", "https://example.invalid", "remote-a", false, null, false)
         val b = RemoteConnectionEntity("b", "p", "https://example.invalid", "remote-b", false, null, false)
         remote.insertConnection(a); remote.insertConnection(b)
-        val repo = RemoteRepository(context, db)
+        val repo = RemoteRepository(db, SecretStore(context))
         val aValue = RemoteAccountEntity("a", "same", "Account A", "USD", "CASH", "10", "现金余额", null)
         val bValue = RemoteAccountEntity("b", "same", "Account B", "USD", "CASH", "20", "现金余额", null)
         remote.replaceCache(a, listOf(aValue), 100, false)
@@ -205,7 +205,7 @@ class RemoteDataTest {
             remote.insertConnection(a); remote.insertConnection(b)
             store.save(firstId, "synthetic-a"); store.save(secondId, "synthetic-b")
             remote.replaceCache(a, listOf(RemoteAccountEntity(firstId, "same", "A", "USD", "CASH", "1", "现金余额", null)), 1, false)
-            val repo = RemoteRepository(context, db)
+            val repo = RemoteRepository(db, store)
             repo.bind("p", "e", "same")
             remote.selectConnection("p", secondId)
             remote.replaceCache(b, listOf(RemoteAccountEntity(secondId, "same", "B", "USD", "CASH", "2", "现金余额", null)), 2, false)
@@ -230,9 +230,9 @@ class RemoteDataTest {
             remote.insertConnection(first); store.save(originalId, "synthetic-first")
             remote.replaceCache(first, listOf(RemoteAccountEntity(originalId, "same", "First", "USD", "CASH", "10", "现金余额", null)), 100, false)
             val remoteId = "11111111-1111-4111-8111-111111111111"
-            val repo = RemoteRepository(context, db, readAccounts = { url, profile, token, skip ->
+            val repo = RemoteRepository(db, store, readAccounts = { url, profile, token, skip ->
                 assertEquals("https://two.invalid", url); assertEquals(remoteId, profile); assertEquals("synthetic-second", token); assertFalse(skip)
-                McpAccounts(listOf(RemoteAccount("same", "Second", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, null)), true, "3.12.0", 51)
+                McpAccounts(listOf(RemoteAccount("same", "Second", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, null)), true, "3.12.0", 51)
             })
             repo.bind("p", "e", "same")
             repo.addRemoteProfile("p", "https://two.invalid", remoteId, "synthetic-second", false)
@@ -259,11 +259,11 @@ class RemoteDataTest {
             remote.insertConnection(a); remote.insertConnection(b); store.save(firstId, "synthetic")
             remote.replaceCache(a, listOf(RemoteAccountEntity(firstId, "same", "A", "USD", "CASH", "10", "现金余额", null)), 100, false)
             val started = CompletableDeferred<Unit>(); val response = CompletableDeferred<McpAccounts>()
-            val repo = RemoteRepository(context, db, readAccounts = { _, _, _, _ -> started.complete(Unit); response.await() })
+            val repo = RemoteRepository(db, store, readAccounts = { _, _, _, _ -> started.complete(Unit); response.await() })
             val oldRequest = async { try { repo.refresh("p"); false } catch (_: CancellationException) { true } }
             started.await()
             repo.select("p", secondId); repo.select("p", firstId)
-            response.complete(McpAccounts(listOf(RemoteAccount("same", "A", "USD", "CASH", java.math.BigDecimal("999"), "现金余额", null, null)), false, "3.12.0"))
+            response.complete(McpAccounts(listOf(RemoteAccount("same", "A", "USD", "CASH", "999".toBigDecimal(), "现金余额", null, null)), false, "3.12.0"))
             assertTrue(oldRequest.await())
             assertEquals("10", remote.observeAccounts(firstId).first().single().value)
             assertEquals(100L, remote.connection("p")!!.syncedAt)
@@ -278,10 +278,10 @@ class RemoteDataTest {
             assertEquals("https://example.invalid", url); assertEquals(remoteId, profile)
             assertEquals("synthetic-password", password); assertEquals("synthetic-proof", proof); assertFalse(skipTls)
             if (rejectAuth) throw WealthfolioException(WealthfolioException.Reason.AUTH)
-            (1..120).map { RemoteAccount("account-$it", "Account $it", "USD", "CASH", java.math.BigDecimal("12.34"), "现金余额", "2026-01-01T00:00:00Z", "complete") }
+            (1..120).map { RemoteAccount("account-$it", "Account $it", "USD", "CASH", "12.34".toBigDecimal(), "现金余额", "2026-01-01T00:00:00Z", "complete") }
         }
         val repo = RemoteRepository(
-            context, db,
+            db, store,
             readRestAccounts = restAccounts,
             readRestAccountsSession = { _, url, profile, password, proof, skipTls ->
                 restAccounts(url, profile, password, proof, skipTls)
@@ -319,8 +319,8 @@ class RemoteDataTest {
             val mcp = RemoteConnectionEntity(mcpId, "p", "https://example.invalid", profileId, false, null, false)
             remote.insertConnection(mcp); store.save(mcpId, "synthetic-token")
             remote.replaceCache(mcp, listOf(RemoteAccountEntity(mcpId, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            val repo = RemoteRepository(db, SecretStore(context), readRestAccounts = { _, _, _, _, _ ->
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             repo.bind("p", "e", "same")
             val restId = repo.addRestProfile("p", "https://example.invalid", RemoteProfile(profileId, "Remote", false), "synthetic-password", null, false)
@@ -342,7 +342,7 @@ class RemoteDataTest {
         remote.insertConnection(connection)
         val original = (1..51).map { RemoteAccountEntity(connection.id, "$it", "Account $it", "USD", "CASH", "$it", "现金余额", null) }
         remote.replaceCache(connection, original, 100, false)
-        RemoteRepository(context, db).bind("p", "entry", "51")
+        RemoteRepository(db, SecretStore(context)).bind("p", "entry", "51")
         remote.replaceCache(connection, original.take(50).map { it.copy(value = "999") }, 200, true)
         val accounts = remote.observeAccounts(connection.id).first().associateBy { it.accountId }
         assertEquals(51, accounts.size)
@@ -373,7 +373,7 @@ class RemoteDataTest {
         remote.insertConnection(a); remote.insertConnection(b)
         remote.replaceCache(a, listOf(RemoteAccountEntity("c1", "same", "One", "USD", "CASH", "10", "现金余额", null)), 1, false)
         remote.replaceCache(b, listOf(RemoteAccountEntity("c2", "same", "Two", "EUR", "CASH", "20", "现金余额", null)), 2, false)
-        val repo = RemoteRepository(context, db)
+        val repo = RemoteRepository(db, SecretStore(context))
         repo.bind("p1", "e", "same"); repo.bind("p2", "e", "same")
         assertEquals("c1", remote.observeBinding("p1", "e").first()!!.connectionId)
         assertEquals("c2", remote.observeBinding("p2", "e").first()!!.connectionId)
@@ -390,13 +390,13 @@ class RemoteDataTest {
             val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST", displayName = "Remote")
             remote.insertConnection(connection)
             remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+            val repo = RemoteRepository(db, SecretStore(context), readRestAccounts = { url, profileId, password, proof, skipTls ->
                 assertEquals("https://new.invalid", url)
                 assertEquals("11111111-1111-4111-8111-111111111111", profileId)
                 assertEquals("new-password", password)
                 assertEquals("new-proof", proof)
                 assertTrue(skipTls)
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             repo.bind(profile, "e-$id", "same")
             assertNull(store.load(id))
@@ -420,15 +420,15 @@ class RemoteDataTest {
             val connection = RemoteConnectionEntity(id, profile, "https://old.invalid", "11111111-1111-4111-8111-111111111111", false, null, false, authMode = "REST")
             remote.insertConnection(connection)
             remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
+            val repo = RemoteRepository(db, store, readRestAccounts = { _, _, _, _, _ ->
                 reads++
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             val failure = try {
                 repo.updateConnection(profile, id, "https://new.invalid", true, null, null)
                 throw AssertionError("missing password accepted")
             } catch (e: RemoteInputException) { e }
-            assertEquals(R.string.remote_error_password_required, failure.messageRes)
+            assertEquals(CardfolioResources.string.remote_error_password_required, failure.messageRes)
             assertEquals("https://old.invalid", remote.connection(profile)!!.url)
             assertEquals(0, reads)
             assertNull(store.load(id))
@@ -446,13 +446,13 @@ class RemoteDataTest {
             remote.insertConnection(connection)
             store.save(id, stored)
             remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+            val repo = RemoteRepository(db, SecretStore(context), readRestAccounts = { url, profileId, password, proof, skipTls ->
                 assertEquals("https://new.invalid", url)
                 assertEquals("11111111-1111-4111-8111-111111111111", profileId)
                 assertEquals("synthetic-password", password)
                 assertEquals("synthetic-proof", proof)
                 assertTrue(skipTls)
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             repo.bind(profile, "e-$id", "same")
             repo.updateConnection(profile, id, " https://new.invalid ", true, null, null)
@@ -477,7 +477,7 @@ class RemoteDataTest {
             remote.insertConnection(connection)
             store.save(id, stored)
             remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ -> throw WealthfolioException(WealthfolioException.Reason.NETWORK) })
+            val repo = RemoteRepository(db, SecretStore(context), readRestAccounts = { _, _, _, _, _ -> throw WealthfolioException(WealthfolioException.Reason.NETWORK) })
             repo.bind(profile, "e-$id", "same")
             try {
                 repo.updateConnection(profile, id, "https://new.invalid", true, "rotated-password", null)
@@ -504,13 +504,13 @@ class RemoteDataTest {
             remote.insertConnection(connection)
             store.save(id, """{"password":"old-password","proof":"old-proof"}""")
             remote.replaceCache(connection, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { url, profileId, password, proof, skipTls ->
+            val repo = RemoteRepository(db, SecretStore(context), readRestAccounts = { url, profileId, password, proof, skipTls ->
                 assertEquals("https://new.invalid", url)
                 assertEquals("11111111-1111-4111-8111-111111111111", profileId)
                 assertEquals("new-password", password)
                 assertEquals("new-proof", proof)
                 assertFalse(skipTls)
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             repo.updateConnection(profile, id, "https://new.invalid", false, "new-password", "new-proof")
             assertEquals("""{"password":"new-password","proof":"new-proof"}""", store.load(id))
@@ -531,14 +531,14 @@ class RemoteDataTest {
             remote.insertConnection(current); remote.insertConnection(other)
             store.save(id, stored)
             remote.replaceCache(current, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            val repo = RemoteRepository(context, db, readRestAccounts = { _, _, _, _, _ ->
-                listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, "complete"))
+            val repo = RemoteRepository(db, store, readRestAccounts = { _, _, _, _, _ ->
+                listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, "complete"))
             })
             val failure = try {
                 repo.updateConnection(profile, id, "https://taken.invalid", false, null, null)
                 throw AssertionError("duplicate location accepted")
             } catch (e: IllegalArgumentException) { e }
-            assertEquals(AppLocale.text(context, R.string.remote_error_rest_profile_exists), failure.message)
+            assertEquals(AppLocale.text(context, CardfolioResources.string.remote_error_rest_profile_exists), failure.message)
             assertEquals("https://current.invalid", remote.connection(profile)!!.url)
             assertEquals("10", remote.observeAccounts(id).first().single().value)
             assertEquals(stored, store.load(id))
@@ -554,14 +554,14 @@ class RemoteDataTest {
             store.save(id, "old-token")
             remote.replaceCache(remote.connection(profile)!!, listOf(RemoteAccountEntity(id, "same", "Cash", "USD", "CASH", "10", "现金余额", null)), 100, false)
             val started = CompletableDeferred<Unit>(); val response = CompletableDeferred<McpAccounts>()
-            val repo = RemoteRepository(context, db, readAccounts = { url, _, _, _ ->
+            val repo = RemoteRepository(db, SecretStore(context), readAccounts = { url, _, _, _ ->
                 if (url == "https://old.invalid") { started.complete(Unit); response.await() }
-                else McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("20"), "现金余额", null, null)), false, "test")
+                else McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", "20".toBigDecimal(), "现金余额", null, null)), false, "test")
             })
             val stale = async { try { repo.refresh(profile); false } catch (_: CancellationException) { true } }
             started.await()
             repo.updateConnection(profile, id, "https://new.invalid", false, null, null)
-            response.complete(McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", java.math.BigDecimal("999"), "现金余额", null, null)), false, "test"))
+            response.complete(McpAccounts(listOf(RemoteAccount("same", "Cash", "USD", "CASH", "999".toBigDecimal(), "现金余额", null, null)), false, "test"))
             assertTrue(stale.await())
             assertEquals("https://new.invalid", remote.connection(profile)!!.url)
             assertEquals("20", remote.observeAccounts(id).first().single().value)
@@ -578,13 +578,13 @@ class RemoteDataTest {
             val connection = RemoteConnectionEntity("c", "p", "https://example.invalid", "remote", false, null, false)
             disk.remoteDao().insertConnection(connection)
             disk.remoteDao().replaceCache(connection, listOf(RemoteAccountEntity("c", "a", "Cash", "USD", "CASH", "12.34", "现金余额", null)), 100, false)
-            RemoteRepository(context, disk).bind("p", "e", "a")
+            RemoteRepository(disk, SecretStore(context)).bind("p", "e", "a")
             disk.remoteDao().replaceCache(connection, emptyList(), 200, true)
             val other = RemoteConnectionEntity("c2", "p", "https://example.invalid", "remote-two", false, null, false)
             disk.remoteDao().insertConnection(other)
             assertTrue(disk.remoteDao().selectConnection("p", "c2"))
             disk.remoteDao().replaceCache(other, listOf(RemoteAccountEntity("c2", "a", "Other", "USD", "CASH", "56", "现金余额", null)), 300, false)
-            RemoteRepository(context, disk).bind("p", "e", "a")
+            RemoteRepository(disk, SecretStore(context)).bind("p", "e", "a")
             disk.close()
             disk = open()
             assertEquals("c2", disk.remoteDao().connection("p")!!.id)

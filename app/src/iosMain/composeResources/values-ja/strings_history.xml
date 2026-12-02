@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_range_day">1日</string>
+    <string name="history_range_week">1週</string>
+    <string name="history_range_month">1か月</string>
+    <string name="history_range_quarter">3か月</string>
+    <string name="history_range_year">1年</string>
+    <string name="history_balance">残高履歴</string>
+
+    <string name="history_idle_detail">タップすると、このカードの口座の残高履歴を読み取ります。</string>
+    <string name="history_read_at">%1$s · %2$s</string>
+    <string name="history_flip_back">タップして戻す</string>
+    <string name="history_daily_valuation">1日の合計評価額 · %1$s</string>
+    <string name="history_unavailable">利用できません</string>
+    <string name="history_read_failed">読み取り失敗</string>
+    <string name="history_loading">読み取り中</string>
+    <string name="history_loading_detail">残高履歴を読み取り中…</string>
+    <string name="history_only_saved">このカードに紐づく口座から読み取ります</string>
+    <string name="history_read_failed_title">残高履歴を読み取れませんでした</string>
+    <string name="history_no_data">残高履歴がありません</string>
+    <string name="history_no_data_detail">この期間には完全な日次合計評価額がありません。</string>
+    <string name="history_latest">最新の評価額</string>
+    <string name="history_selected">選択した日付</string>
+    <string name="history_single_point">この期間で実際の評価があるのは 1 日のみで、残りは 0 として計算されます</string>
+    <string name="history_change_since_start">期間開始からの変化：%1$s</string>
+    <string name="history_chart_description">残高履歴のグラフ、最新 %1$s、%2$s〜%3$s</string>
+    <string name="history_chart_description_hidden">残高履歴のグラフ、金額は非表示、%1$s〜%2$s</string>
+    <string name="history_no_connection_title">Wealthfolioに接続されていません</string>
+    <string name="history_unbound_title">リモートアカウントが紐付けられていません</string>
+    <string name="history_mcp_unsupported_title">MCP接続はサポートされていません</string>
+    <string name="history_remote_account_unavailable">リモートアカウントを利用できません</string>
+    <string name="history_credit_card_title">クレジットカードはサポートされていません</string>
+    <string name="history_account_type_unsupported">このアカウント種別はサポートされていません</string>
+    <string name="history_not_supported">非対応</string>
+    <string name="history_message_no_connection">このプロファイルはWealthfolioに接続されていないため、残高履歴を読み取れません。</string>
+    <string name="history_message_unbound">このカードにはまだ口座が紐づいていません。ローカル口座または Wealthfolio 口座を紐づけると履歴を表示できます。</string>
+    <string name="history_message_mcp">この接続はMCPを使用しており、元の通貨での残高履歴に対応していません。公式MCPの履歴は基準通貨のみを返し、完全性の状態がありません。</string>
+    <string name="history_message_missing_account">紐付けられたリモートアカウントが存在しません。接続を更新するか、再度紐付けてください。</string>
+    <string name="history_message_credit_card">Wealthfolioの評価額履歴にはクレジットカードの負債が含まれないため、完全な残高履歴を作成できません。</string>
+    <string name="history_message_unsupported_account">このリモートアカウント種別では評価額履歴を提供していません。</string>
+    <string name="history_source_local">ローカル口座</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">すべて</string>
+    <string name="history_total_fx_note">現在のレートで換算</string>
+
+    <string name="history_error_auth">認証に失敗しました。アカウント管理で接続の認証情報を更新してください。</string>
+    <string name="history_error_incompatible">このサーバーは評価額履歴のエンドポイントに対応していません。</string>
+    <string name="history_error_network">サーバーに接続できません。ネットワークを確認して再試行してください。</string>
+    <string name="history_error_timeout">接続がタイムアウトしました。もう一度お試しください。</string>
+    <string name="history_error_tls">TLS証明書の検証に失敗しました。</string>
+    <string name="history_error_generic">残高履歴を読み取れませんでした。</string>
+</resources>

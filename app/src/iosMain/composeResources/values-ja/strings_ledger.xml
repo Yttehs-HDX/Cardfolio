@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">残高と履歴</string>
+    <string name="ledger_edit_record">記録を編集</string>
+    <string name="ledger_revoke_title">記録を取り消しますか？</string>
+    <string name="ledger_revoke_body">取り消すと、残っている有効な記録から残高が再計算されます。</string>
+    <string name="ledger_confirm_revoke">取り消す</string>
+    <string name="ledger_operation_failed">操作に失敗しました</string>
+    <string name="ledger_balance_unavailable">残高を取得できません</string>
+    <string name="ledger_loading">読み込み中…</string>
+    <string name="ledger_archived_only">アーカイブ済み · 履歴のみ</string>
+    <string name="ledger_current_balance">現在の残高</string>
+    <string name="ledger_archived_hint">このアカウントはアーカイブ済みのため、履歴のみ表示できます。</string>
+    <string name="ledger_set_balance">残高を設定</string>
+    <string name="ledger_income">収入</string>
+    <string name="ledger_expense">支出</string>
+    <string name="ledger_adjustment">調整</string>
+    <string name="ledger_snapshot_title">残高スナップショット</string>
+    <string name="ledger_query_history">残高履歴を照会</string>
+    <string name="ledger_history_time">履歴の時点</string>
+    <string name="ledger_local_time_pattern">現地時刻: yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">残高を照会</string>
+    <string name="ledger_balance_at">その時点の残高: %1$s</string>
+    <string name="ledger_history_records">履歴</string>
+    <string name="ledger_no_records">残高の記録はまだありません</string>
+    <string name="ledger_no_records_body">残高スナップショットを記録するか、収入・支出を追加してください。</string>
+    <string name="ledger_revoked_badge">取消済み</string>
+    <string name="ledger_unsupported_edit">この種類の記録はここでは編集できません</string>
+    <string name="ledger_revoke">取り消す</string>
+    <string name="ledger_snapshot_help">スナップショットは絶対残高であり、以降の残高の基準になります。最新のスナップショット以前の取引は二重に計上されません。古いスナップショットを編集すると過去の残高が変わる場合があります。</string>
+    <string name="ledger_amount_label">金額（%1$s）</string>
+    <string name="ledger_current_after_preview">現在の残高: %1$s → 保存後: %2$s</string>
+    <string name="ledger_absolute_balance">設定する絶対残高: %1$s</string>
+    <string name="ledger_change_amount">変動額: %1$s</string>
+    <string name="ledger_choose_datetime">日時を選択</string>
+    <string name="ledger_choose_time">時刻を選択</string>
+    <string name="ledger_next">次へ</string>
+    <string name="ledger_error_time_invalid">この現地時刻は存在しないか曖昧です。別の時刻を選択してください。</string>
+    <string name="ledger_saved">保存しました</string>
+    <string name="ledger_revoked">取り消しました</string>
+</resources>

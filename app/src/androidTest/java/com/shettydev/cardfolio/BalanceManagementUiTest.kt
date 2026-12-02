@@ -16,7 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.lifecycle.SavedStateHandle
+
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.shettydev.cardfolio.finance.AccountCategory
@@ -34,23 +34,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import java.time.Instant
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
+import kotlinx.datetime.minus
 import java.util.UUID
 
 class BalanceManagementUiTest {
     @get:Rule val compose = createComposeRule()
 
     private lateinit var app: Application
-    private lateinit var db: WalletDatabase
+    private lateinit var appScope: AppScope
     private lateinit var profileId: String
     private lateinit var card: DisplayCard
-    private val now: Instant = Instant.now()
+    private val now: Instant = Clock.System.now()
 
     @Before fun setup() = runBlocking {
         app = ApplicationProvider.getApplicationContext()
         check(app.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
         profileId = "balance-${UUID.randomUUID()}"
         db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
+        appScope = testAppScope(app, db, AppStorage.settings(app))
         val faceId = "face-$profileId"
         val entryId = "card-$profileId"
         db.walletDao().insertProfile(Profile(profileId, "Balance test").toEntity())
@@ -83,12 +87,12 @@ class BalanceManagementUiTest {
         val (snapshotId, balance) = runBlocking {
             val account = accounts.createAccount(profileId, "Checking", AccountCategory.BANK, AccountKind.ASSET, "USD")
             bindings.bind(profileId, card.entry.id, account.id)
-            val snapshot = events.addSnapshot(profileId, account.id, now.minusSeconds(60), Money.parse("100.00", "USD"))
-            events.addTransaction(profileId, account.id, now.minusSeconds(30), Money.parse("5.00", "USD"), TransactionKind.EXPENSE)
+            val snapshot = events.addSnapshot(profileId, account.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("100.00", "USD"))
+            events.addTransaction(profileId, account.id, now.minus(30, DateTimeUnit.SECOND), Money.parse("5.00", "USD"), TransactionKind.EXPENSE)
             snapshot.id to events.balance(profileId, account.id, now)
         }
 
-        val vm = BalanceManagementViewModel(app, profileId, SavedStateHandle(), db)
+        val vm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
         var page by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
@@ -149,7 +153,7 @@ class BalanceManagementUiTest {
     }
 
     @Test fun emptyCardCreatesAccountThenSavesSnapshot() {
-        val vm = BalanceManagementViewModel(app, profileId, SavedStateHandle(), db)
+        val vm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(
@@ -209,7 +213,7 @@ class BalanceManagementUiTest {
             WalletEntry(remoteEntry, remoteFace, "Unbound remote card", "", ""),
             CardFace(remoteFace, ""),
         )
-        val vm = BalanceManagementViewModel(app, remoteProfile, SavedStateHandle(), db)
+        val vm = BalanceManagementViewModel(appScope, remoteProfile, SavedStateHandle(), db)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(
@@ -279,10 +283,10 @@ class BalanceManagementUiTest {
                 AccountKind.ASSET,
                 "USD",
             ).also { created ->
-                events.addSnapshot(remoteProfile, created.id, now.minusSeconds(60), Money.parse("10.00", "USD"))
+                events.addSnapshot(remoteProfile, created.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("10.00", "USD"))
             }
         }
-        val vm = BalanceManagementViewModel(app, remoteProfile, SavedStateHandle(), db)
+        val vm = BalanceManagementViewModel(appScope, remoteProfile, SavedStateHandle(), db)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(

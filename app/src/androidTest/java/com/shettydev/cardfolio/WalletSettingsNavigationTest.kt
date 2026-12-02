@@ -1,9 +1,7 @@
 package com.shettydev.cardfolio
 
 import android.app.Application
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,15 +29,13 @@ class WalletSettingsNavigationTest {
         val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
         val tag = UUID.randomUUID().toString()
         val settings = PreferenceDataStoreFactory.create(produceFile = { File(app.cacheDir, "settings-ui-$tag.preferences_pb") })
-        val isolated = object : ContextWrapper(app) {
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences("settings-ui-$tag-$name", mode)
-        }
+
         runBlocking { db.walletDao().insertProfile(ProfileEntity("settings-$tag", "Test", "Grid")) }
         val store = ViewModelStore()
+        val appScope = testAppScope(app, db, settings)
         val vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(app, "settings-$tag", false, db, settings, isolated) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, "settings-$tag", false, db, settings) as T
         })[WalletViewModel::class.java]
         try {
             compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
@@ -62,7 +58,9 @@ class WalletSettingsNavigationTest {
     @Test fun settingsRoutesActions() {
         val actions = mutableListOf<String>()
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val appearance = AppearanceViewModel(app)
+        val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
+        val settings = PreferenceDataStoreFactory.create { File(app.cacheDir, "appearance-${UUID.randomUUID()}.preferences_pb") }
+        val appearance = AppearanceViewModel(testAppScope(app, db, settings))
         compose.setContent {
             MaterialTheme {
                 WalletSettingsScreen(true, { actions += "back" },
@@ -75,5 +73,6 @@ class WalletSettingsNavigationTest {
         }
         compose.onNodeWithText("关于 Cardfolio").performScrollTo().performClick()
         assertEquals(listOf("accounts", "library", "order", "retry", "backup", "about"), actions)
-    }
+        db.close()
+}
 }

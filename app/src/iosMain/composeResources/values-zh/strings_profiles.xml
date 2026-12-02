@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_unsupported_connection">%1$s 暂未支持连接</string>
+    <string name="profile_switch">切换卡包</string>
+    <string name="profile_create_first">创建第一个卡包</string>
+    <string name="profile_create_first_body">卡包用于分别管理卡片、账户和排序。数据仅保存在你的设备上。</string>
+    <string name="profile_name_label">卡包名称</string>
+    <string name="profile_name_placeholder">例如：我的卡包</string>
+    <string name="profile_create">创建卡包</string>
+    <string name="profile_connect_wealthfolio">连接 Wealthfolio</string>
+    <string name="profile_restore_backup">从备份恢复</string>
+    <string name="profile_dialog_title">卡包</string>
+    <string name="profile_backup_restore">备份与恢复</string>
+    <string name="profile_current_subtitle">%1$s · 当前卡包</string>
+    <string name="profile_rename_description">重命名卡包 %1$s</string>
+    <string name="profile_delete_description">删除卡包 %1$s</string>
+    <string name="profile_keep_one">至少保留一个卡包，无法删除最后一个。</string>
+    <string name="profile_add_wealthfolio">添加 Wealthfolio</string>
+    <string name="profile_create_manual">新建 Manual 卡包</string>
+    <string name="profile_create_title">新建卡包</string>
+    <string name="profile_rename_title">重命名卡包</string>
+    <string name="profile_delete_title">删除卡包？</string>
+    <string name="profile_delete_wealthfolio_body">将删除 %1$s 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。</string>
+    <string name="profile_delete_manual_body">删除 %1$s 将删除该卡包的账户、账本和绑定。共享卡片素材及其他卡包不会删除。</string>
+    <string name="profile_source_manual">Manual</string>
+    <string name="profile_source_wealthfolio">Wealthfolio</string>
+</resources>

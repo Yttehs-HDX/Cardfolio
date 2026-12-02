@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_range_day">1天</string>
+    <string name="history_range_week">1週</string>
+    <string name="history_range_month">1月</string>
+    <string name="history_range_quarter">3月</string>
+    <string name="history_range_year">1年</string>
+    <string name="history_balance">餘額歷史</string>
+
+    <string name="history_idle_detail">輕點讀取此卡帳戶的歷史餘額。</string>
+    <string name="history_read_at">%1$s · %2$s</string>
+    <string name="history_flip_back">點一下翻回</string>
+    <string name="history_daily_valuation">每日總估值 · %1$s</string>
+    <string name="history_unavailable">無法取得</string>
+    <string name="history_read_failed">讀取失敗</string>
+    <string name="history_loading">讀取中</string>
+    <string name="history_loading_detail">正在讀取餘額歷史…</string>
+    <string name="history_only_saved">讀取目前卡片綁定的帳戶</string>
+    <string name="history_read_failed_title">無法讀取餘額歷史</string>
+    <string name="history_no_data">沒有餘額歷史</string>
+    <string name="history_no_data_detail">此日期範圍內沒有完整的每日總估值。</string>
+    <string name="history_latest">最新估值</string>
+    <string name="history_selected">選取日期</string>
+    <string name="history_single_point">此區間僅 1 天有真實估值，其餘以 0 計入</string>
+    <string name="history_change_since_start">自區間開始的變化：%1$s</string>
+    <string name="history_chart_description">餘額歷史曲線，最新 %1$s，%2$s 至 %3$s</string>
+    <string name="history_chart_description_hidden">餘額歷史曲線，金額已隱藏，%1$s 至 %2$s</string>
+    <string name="history_no_connection_title">未連接 Wealthfolio</string>
+    <string name="history_unbound_title">未綁定遠端戶口</string>
+    <string name="history_mcp_unsupported_title">不支援 MCP 連接</string>
+    <string name="history_remote_account_unavailable">遠端戶口無法使用</string>
+    <string name="history_credit_card_title">不支援信用卡</string>
+    <string name="history_account_type_unsupported">不支援此戶口類型</string>
+    <string name="history_not_supported">不支援</string>
+    <string name="history_message_no_connection">此卡包未連接 Wealthfolio，因此無法讀取餘額歷史。</string>
+    <string name="history_message_unbound">這張卡尚未綁定帳戶。綁定本地帳戶或 Wealthfolio 帳戶後即可查看歷史餘額。</string>
+    <string name="history_message_mcp">此連接使用 MCP，不支援原幣餘額歷史。官方 MCP 歷史僅傳回基礎貨幣，且沒有完整狀態。</string>
+    <string name="history_message_missing_account">已綁定的遠端戶口已不存在。請重新整理連接或重新綁定。</string>
+    <string name="history_message_credit_card">Wealthfolio 的估值歷史不含信用卡負債，因此無法產生完整的餘額歷史。</string>
+    <string name="history_message_unsupported_account">此遠端戶口類型不提供估值歷史。</string>
+    <string name="history_source_local">本地帳戶</string>
+    <string name="history_source_remote">Wealthfolio</string>
+    <string name="history_source_pair">%1$s · %2$s</string>
+    <string name="history_range_all">全部</string>
+    <string name="history_total_fx_note">按現時匯率換算</string>
+
+    <string name="history_error_auth">驗證失敗。請在戶口管理中更新連接憑據。</string>
+    <string name="history_error_incompatible">此伺服器不支援估值歷史端點。</string>
+    <string name="history_error_network">無法連線到伺服器。請檢查網絡並重試。</string>
+    <string name="history_error_timeout">連線逾時。請重試。</string>
+    <string name="history_error_tls">TLS 憑證驗證失敗。</string>
+    <string name="history_error_generic">無法讀取餘額歷史。</string>
+</resources>

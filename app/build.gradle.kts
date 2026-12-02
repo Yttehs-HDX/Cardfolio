@@ -61,7 +61,7 @@ kotlin {
             implementation(compose.components.resources)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
             implementation("com.squareup.okio:okio:3.10.2")
             implementation("com.ionspin.kotlin:bignum:0.3.10")
             implementation("com.benasher44:uuid:0.8.4")

@@ -41,6 +41,12 @@ Run the Android CI command unchanged:
 ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
 ```
 
+The iOS app target excludes `x86_64` for the simulator SDK because the module
+only declares `iosSimulatorArm64`; the Swift module is named `iosApp` so the
+`Cardfolio` import resolves to the Kotlin framework. Both settings live in
+`iosApp/iosApp.xcodeproj/project.pbxproj`, not in a developer-specific file.
+Xcode 27 no longer ships `Simulator.app`; use DeviceHub for the device window.
+
 Compile the iOS targets from any macOS checkout:
 
 ```sh

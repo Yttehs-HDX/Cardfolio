@@ -1,9 +1,15 @@
 package com.shettydev.cardfolio.backup
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.shettydev.cardfolio.WalletDatabase
+import com.shettydev.cardfolio.testAppScope
 import kotlinx.coroutines.runBlocking
+import okio.Buffer
+import okio.Path.Companion.toPath
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -33,29 +39,33 @@ class EncryptedBackupImportTest {
             "remote_bindings", "images"
         ).associateWith { if (it == "profiles") 1 else 0 }
         val sources: List<PortableContainer.EntrySource> = sections.map { (name, content) ->
-            PortableContainer.EntrySource("cardfolio-backup/data/$name.json") { content.byteInputStream() }
+            PortableContainer.EntrySource("cardfolio-backup/data/$name.json") { output -> output.write(content.toByteArray()) }
         }
+        val settings = PreferenceDataStoreFactory.create { File(context.cacheDir, "encrypted-import-${System.nanoTime()}.preferences_pb") }
+        val db = Room.inMemoryDatabaseBuilder(context, WalletDatabase::class.java).build()
+        val scope = testAppScope(context, db, settings)
         try {
-            PortableContainer.write(plain, "test", 1234, 10, counts, sources)
-            PortableEncryption.encrypt(plain, encrypted, "correct horse")
+            PortableContainer.write(scope.platform, plain.toPath(), "test", 1234, 10, counts, sources)
+            PortableEncryption.encrypt(scope.platform, plain.toPath(), encrypted.toPath(), "correct horse")
 
             try {
-                PortableArchiveTransfer.openStaged(context, encrypted, null)
+                PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), null)
                 fail("missing password must not preview")
             } catch (_: PortableEncryption.PasswordRequiredException) { }
 
             try {
-                PortableArchiveTransfer.openStaged(context, encrypted, "wrong password")
+                PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), "wrong password")
                 fail("wrong password must not preview")
             } catch (_: PortableEncryption.WrongPasswordException) { }
 
-            val staged = PortableArchiveTransfer.openStaged(context, encrypted, "correct horse")
+            val staged = PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), "correct horse")
             assertNotNull(staged.preview)
-            assertTrue(staged.file.isFile)
-            staged.file.delete()
+            assertTrue(PortableFiles.fileSystem.exists(staged.file))
+            PortableFiles.delete(staged.file)
         } finally {
             plain.delete()
             encrypted.delete()
+            db.close()
         }
     }
 }

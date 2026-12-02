@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="balance_partial_unavailable">部分账户不可用：%1$s</string>
+    <string name="balance_converted">已按汇率折算</string>
+    <string name="balance_missing_rate_original">缺少汇率，显示原币</string>
+    <string name="balance_per_currency">按币种显示</string>
+    <string name="balance_missing_rate_per_currency">汇率不可用，按币种显示</string>
+    <string name="balance_multi_currency_missing_rate">多币种（缺少汇率）</string>
+    <string name="balance_multi_currency">多币种</string>
+    <string name="balance_multi_currency_count">多币种（%1$d 种）</string>
+    <string name="balance_missing_rate">缺少汇率</string>
+    <string name="balance_rate_loading">正在获取汇率</string>
+    <string name="balance_no_balance">暂无余额</string>
+    <string name="balance_partial_unavailable_total">部分账户不可用</string>
+    <string name="balance_partial_amount">%1$s（部分）</string>
+    <string name="balance_rate_unavailable">汇率不可用</string>
+    <string name="balance_cache_incomplete">缓存可能不完整</string>
+    <string name="balance_original_currency">原币种 %1$s</string>
+    <string name="balance_valuation_unavailable">估值不可用</string>
+    <string name="remote_value_cash">现金余额</string>
+    <string name="remote_value_cash_original">原币现金余额</string>
+    <string name="remote_value_securities">资产市值（不含现金）</string>
+    <string name="remote_value_total">资产总值（含现金）</string>
+    <string name="remote_value_market">资产市值</string>
+    <string name="remote_value_securities_unsupported">资产市值暂不支持</string>
+    <string name="remote_value_credit">当前欠款</string>
+    <string name="remote_value_credit_unsupported">当前欠款暂不支持</string>
+</resources>

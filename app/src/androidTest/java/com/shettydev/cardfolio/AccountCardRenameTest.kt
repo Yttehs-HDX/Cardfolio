@@ -43,7 +43,7 @@ class AccountCardRenameTest {
         db.walletDao().insertProfile(Profile("p", "P").toEntity())
         val account = RoomFinancialAccountRepository(db, db.financeDao())
             .createAccount("p", "Old", AccountCategory.BANK, AccountKind.ASSET, "USD")
-        val creator = AccountCardCreator(context, db)
+        val creator = AccountCardCreator(Platform, db)
         val entryId = creator.create("p", account.id, "Old")
         val face = db.walletDao().faceForEntry(entryId)!!
         val oldFile = File(face.imagePath).also(images::add)
@@ -62,7 +62,7 @@ class AccountCardRenameTest {
         db.walletDao().insertProfile(Profile("p", "P").toEntity())
         val account = RoomFinancialAccountRepository(db, db.financeDao())
             .createAccount("p", "Old", AccountCategory.BANK, AccountKind.ASSET, "USD")
-        val creator = AccountCardCreator(context, db)
+        val creator = AccountCardCreator(Platform, db)
         val entryId = creator.create("p", account.id, "Old")
         val face = db.walletDao().faceForEntry(entryId)!!
         val file = File(face.imagePath).also(images::add)

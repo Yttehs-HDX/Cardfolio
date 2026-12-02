@@ -1,6 +1,6 @@
 package com.shettydev.cardfolio.backup
 
-import android.content.Context
+import com.shettydev.cardfolio.Platform
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
@@ -32,14 +32,14 @@ class PinnedImageDirectoryTest {
         val directory = directory()
         val original = File(directory, "face")
         writeNew(original, "original")
-        PinnedImageDirectory.open(directory).use { pinned ->
-            val image = pinned.snapshot("face")
+        requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
+            val image = pinned.capture("face")
             assertTrue(directory.renameTo(File(directory.parentFile, "moved")))
             check(directory.mkdir())
             val replacement = File(directory, "face")
             writeNew(replacement, "replacement")
-            assertFalse(pinned.containsParent(replacement))
-            assertEquals("original", pinned.open(image).bufferedReader().use { it.readText() })
+            assertFalse(pinned.containsParent(replacement.absolutePath))
+            assertEquals("original", pinned.openSource(image).use { it.readUtf8() })
         }
     }
 
@@ -47,19 +47,19 @@ class PinnedImageDirectoryTest {
         val directory = directory()
         val original = File(directory, "face")
         writeNew(original, "original")
-        PinnedImageDirectory.open(directory).use { pinned ->
-            val image = pinned.snapshot("face")
+        requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
+            val image = pinned.capture("face")
             val other = File(directory, "other")
             writeNew(other, "replacement")
             assertTrue(original.renameTo(File(directory, "old")))
             assertTrue(other.renameTo(original))
-            try { pinned.open(image).close(); fail("Replaced image accepted") } catch (_: IllegalArgumentException) { }
+            try { pinned.openSource(image).close(); fail("Replaced image accepted") } catch (_: IllegalArgumentException) { }
             val link = File(directory, "link")
             Os.symlink(original.absolutePath, link.absolutePath)
-            try { pinned.snapshot("link"); fail("Symlink accepted") } catch (_: Exception) { }
+            try { pinned.capture("link"); fail("Symlink accepted") } catch (_: Exception) { }
             val pipe = File(directory, "pipe")
             Os.mkfifo(pipe.absolutePath, 384)
-            try { pinned.snapshot("pipe"); fail("FIFO accepted") } catch (_: Exception) { }
+            try { pinned.capture("pipe"); fail("FIFO accepted") } catch (_: Exception) { }
             val linkTarget = File(directory, "hardlink-target")
             writeNew(linkTarget, "synthetic")
             val linked = try { Os.link(linkTarget.absolutePath, File(directory, "hardlink").absolutePath); true }
@@ -68,9 +68,9 @@ class PinnedImageDirectoryTest {
                 false
             }
             if (linked) {
-                try { pinned.snapshot("hardlink-target"); fail("Hard link accepted") } catch (_: IllegalArgumentException) { }
+                try { pinned.capture("hardlink-target"); fail("Hard link accepted") } catch (_: IllegalArgumentException) { }
             }
-            try { pinned.snapshot("../face"); fail("Traversal accepted") } catch (_: IllegalArgumentException) { }
+            try { pinned.capture("../face"); fail("Traversal accepted") } catch (_: IllegalArgumentException) { }
         }
     }
 
@@ -78,9 +78,9 @@ class PinnedImageDirectoryTest {
         val directory = directory()
         val file = File(directory, "face")
         writeNew(file, "original")
-        PinnedImageDirectory.open(directory).use { pinned ->
-            val image = pinned.snapshot("face")
-            val stream = pinned.open(image)
+        requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
+            val image = pinned.capture("face")
+            val stream = pinned.openSource(image)
             assertEquals("original", stream.readBytes().toString(Charsets.UTF_8))
             file.writeText("modified")
             try { stream.close(); fail("Changed image accepted") } catch (_: IllegalArgumentException) { }
@@ -91,9 +91,9 @@ class PinnedImageDirectoryTest {
         val directory = directory()
         val file = File(directory, "face")
         writeNew(file, "original")
-        PinnedImageDirectory.open(directory).use { pinned ->
-            val image = pinned.snapshot("face")
-            val stream = pinned.open(image)
+        requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
+            val image = pinned.capture("face")
+            val stream = pinned.openSource(image)
             val prefix = ByteArray(4)
             assertEquals(4, stream.read(prefix))
             RandomAccessFile(file, "rw").use { it.seek(4); it.write("MUT!".toByteArray()) }

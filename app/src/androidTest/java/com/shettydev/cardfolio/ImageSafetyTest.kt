@@ -1,7 +1,7 @@
 package com.shettydev.cardfolio
 
 import android.content.Context
-import android.content.ContextWrapper
+
 import android.net.Uri
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -60,7 +60,10 @@ class ImageSafetyTest {
     private class Fixture(gate: CommitGate = CommitGate()) {
         private val base = ApplicationProvider.getApplicationContext<Context>()
         private val root = File(base.cacheDir, "image-safety-${UUID.randomUUID()}").apply { check(mkdir()) }
-        val appContext = object : ContextWrapper(base) { override fun getFilesDir(): File = root }
+        val platform = object : PlatformServices by Platform {
+            override val filesDir: String = root.absolutePath
+            override val cacheDir: String = root.absolutePath
+        }
         private val dbName = "image-safety-${UUID.randomUUID()}.db"
         val db: WalletDatabase
         val repo: WalletRepository
@@ -75,7 +78,7 @@ class ImageSafetyTest {
             check(target.createNewFile())
             db = Room.databaseBuilder(base, WalletDatabase::class.java, dbName)
                 .openHelperFactory(GateFactory(gate)).build()
-            repo = WalletRepository(appContext, db.walletDao(), "p")
+            repo = WalletRepository(platform, db.walletDao(), "p")
         }
 
         suspend fun seed() {
@@ -85,7 +88,7 @@ class ImageSafetyTest {
 
         fun secondRepository(): Pair<WalletDatabase, WalletRepository> {
             val second = Room.databaseBuilder(base, WalletDatabase::class.java, dbName).build()
-            return second to WalletRepository(appContext, second.walletDao(), "p")
+            return second to WalletRepository(platform, second.walletDao(), "p")
         }
     }
 
@@ -175,7 +178,7 @@ class ImageSafetyTest {
             val accounts = RoomFinancialAccountRepository(fixture.db, fixture.db.financeDao())
             gate.armed.set(true)
             val job = CoroutineScope(dispatcher).launch {
-                createAccountWithCard(fixture.appContext, fixture.db, accounts, "p",
+                createAccountWithCard(fixture.db, accounts, fixture.platform, "p",
                     AccountDraft(name = "Committed Account", currency = "USD", addCard = true), "USD")
             }
             assertTrue("Room did not reach the account card commit gate", gate.committed.await(20, TimeUnit.SECONDS))

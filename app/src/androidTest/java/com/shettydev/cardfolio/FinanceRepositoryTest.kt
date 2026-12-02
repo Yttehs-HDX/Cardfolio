@@ -40,10 +40,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
+import kotlinx.datetime.plus
 
 @RunWith(AndroidJUnit4::class)
 class FinanceRepositoryTest {
@@ -269,7 +269,7 @@ class FinanceRepositoryTest {
         createProfile("p")
         val account = createAccount("p", "Cash")
         events.addSnapshot("p", account.id, day(1), Money.parse("10.00", "USD"))
-        val id = AccountCardCreator(context, db).create("p", account.id, account.name)
+        val id = AccountCardCreator(Platform, db).create("p", account.id, account.name)
         val path = db.walletDao().cards("p").first().single().face.imagePath
         try {
             assertEquals(account.id, bindings.binding("p", id)!!.accountId)
@@ -329,7 +329,7 @@ class FinanceRepositoryTest {
         val account = createAccount("p", "Checking")
         val transaction = postTransaction("p", account.id, day(5), Money.parse("10.00", "USD"))
         assertEquals(Money.parse("10.00", "USD"), events.balance("p", account.id, day(31)))
-        clock.value = clock.value.plusSeconds(60)
+        clock.value = clock.value.plus(60, DateTimeUnit.SECOND)
 
         val updated = events.updateTransaction(
             profileId = "p",
@@ -554,7 +554,7 @@ class FinanceRepositoryTest {
             withTimeout(5_000) { while (values.none { it[account.id]?.amount != null }) delay(10) }
             accounts.deleteAccountAndLedger("p", account.id)
             withTimeout(5_000) {
-                while (values.none { it[account.id]?.unavailable == TextRef.Resource(R.string.state_balance_unavailable) || it[account.id] == null }) delay(10)
+                while (values.none { it[account.id]?.unavailable == TextRef.Resource(CardfolioResources.string.state_balance_unavailable) || it[account.id] == null }) delay(10)
             }
         } finally {
             job.cancelAndJoin()
@@ -612,7 +612,7 @@ class FinanceRepositoryTest {
     }
 
     private fun day(number: Long): Instant =
-        Instant.parse("2026-01-01T00:00:00Z").plusSeconds(number * 86_400L)
+        Instant.parse("2026-01-01T00:00:00Z").plus(number * 86_400L, DateTimeUnit.SECOND)
 
     private inline fun <reified T : Throwable> assertThrows(block: () -> Unit): T {
         try {
@@ -625,9 +625,7 @@ class FinanceRepositoryTest {
     }
 
     private class MutableClock(var value: Instant) : Clock() {
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
-        override fun instant(): Instant = value
+        override fun now(): Instant = value
     }
 
     private companion object {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">Kartendetails</string>
+    <string name="detail_back">Zurück zum Wallet</string>
+    <string name="detail_bind_account">Konto verknüpfen</string>
+    <string name="detail_manage_balance">Saldo verwalten</string>
+    <string name="detail_include_in_total">Zur Gesamtsumme zählen</string>
+    <string name="detail_remove_from_profile">Aus Profil entfernen</string>
+    <string name="detail_unavailable">Diese Karte ist nicht verfügbar oder wurde aus dem Profil entfernt.</string>
+    <string name="detail_flip">Karte umdrehen</string>
+    <string name="detail_info_title">Karteninformationen</string>
+    <string name="detail_info_subtitle">Saldo, Name, Typ und Kartenattribute</string>
+    <string name="detail_no_description">Keine Beschreibung</string>
+    <string name="detail_currency_balances">Salden nach Währung</string>
+    <string name="detail_no_currency_balances">Keine Währungssalden vorhanden</string>
+    <string name="detail_converted_currency">Umgerechnete Anzeigewährung</string>
+    <string name="detail_type">Typ</string>
+    <string name="detail_provider">Herausgeber</string>
+    <string name="detail_spend_currencies">Ausgabewährungen</string>
+    <string name="detail_spend_currency_auto">Automatisch · %1$s · %2$s</string>
+    <string name="detail_card_type">Kartentyp</string>
+    <string name="detail_network">Kartennetzwerk</string>
+    <string name="detail_tier">Kartenstufe</string>
+    <string name="card_preset_label">KARTE</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ledger_title">잔액 및 내역</string>
+    <string name="ledger_edit_record">기록 편집</string>
+    <string name="ledger_revoke_title">기록을 취소할까요?</string>
+    <string name="ledger_revoke_body">취소하면 남은 유효한 기록을 기준으로 잔액이 다시 계산됩니다.</string>
+    <string name="ledger_confirm_revoke">취소</string>
+    <string name="ledger_operation_failed">작업 실패</string>
+    <string name="ledger_balance_unavailable">잔액을 확인할 수 없음</string>
+    <string name="ledger_loading">불러오는 중…</string>
+    <string name="ledger_archived_only">보관됨 · 내역만</string>
+    <string name="ledger_current_balance">현재 잔액</string>
+    <string name="ledger_archived_hint">이 계정은 보관됨 상태이며 내역만 볼 수 있습니다.</string>
+    <string name="ledger_set_balance">잔액 설정</string>
+    <string name="ledger_income">수입</string>
+    <string name="ledger_expense">지출</string>
+    <string name="ledger_adjustment">조정</string>
+    <string name="ledger_snapshot_title">잔액 스냅샷</string>
+    <string name="ledger_query_history">잔액 내역 조회</string>
+    <string name="ledger_history_time">내역 시점</string>
+    <string name="ledger_local_time_pattern">현지 시간: yyyy-MM-dd HH:mm:ss</string>
+    <string name="ledger_query_balance">잔액 조회</string>
+    <string name="ledger_balance_at">해당 시점 잔액: %1$s</string>
+    <string name="ledger_history_records">내역</string>
+    <string name="ledger_no_records">잔액 기록이 없습니다</string>
+    <string name="ledger_no_records_body">잔액 스냅샷을 기록하거나 수입·지출을 추가하세요.</string>
+    <string name="ledger_revoked_badge">취소됨</string>
+    <string name="ledger_unsupported_edit">이 유형의 기록은 여기서 편집할 수 없습니다</string>
+    <string name="ledger_revoke">취소</string>
+    <string name="ledger_snapshot_help">스냅샷은 절대 잔액이며 이후 잔액의 기준이 됩니다. 최신 스냅샷 이전 또는 그 시점의 거래는 중복 계산되지 않습니다. 오래된 스냅샷을 수정하면 과거 잔액이 달라질 수 있습니다.</string>
+    <string name="ledger_amount_label">금액(%1$s)</string>
+    <string name="ledger_current_after_preview">현재 잔액: %1$s → 저장 후: %2$s</string>
+    <string name="ledger_absolute_balance">설정할 절대 잔액: %1$s</string>
+    <string name="ledger_change_amount">변동 금액: %1$s</string>
+    <string name="ledger_choose_datetime">날짜 및 시간 선택</string>
+    <string name="ledger_choose_time">시간 선택</string>
+    <string name="ledger_next">다음</string>
+    <string name="ledger_error_time_invalid">이 현지 시간은 존재하지 않거나 모호합니다. 다른 시간을 선택하세요.</string>
+    <string name="ledger_saved">저장됨</string>
+    <string name="ledger_revoked">취소됨</string>
+</resources>

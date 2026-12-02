@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">Payment card</string>
+    <string name="card_role_account">Account card</string>
+    <string name="card_role_transit">Transit card</string>
+    <string name="card_category_debit">Debit card</string>
+    <string name="card_category_credit">Credit card</string>
+    <string name="card_category_prepaid">Prepaid card</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">Classic</string>
+    <string name="card_tier_gold">Gold</string>
+    <string name="card_tier_platinum">Platinum</string>
+    <string name="card_tier_diamond">Diamond</string>
+    <string name="metadata_kind_title">Card type</string>
+    <string name="metadata_kind_caption">Choose any: payment, account or transit.</string>
+    <string name="metadata_network_title">Card network</string>
+    <string name="metadata_network_caption">Choose any, or leave empty.</string>
+    <string name="metadata_no_network">No network</string>
+    <string name="metadata_tier_title">Card tier</string>
+    <string name="metadata_tier_caption">Set per network; gold marks premium tiers.</string>
+    <string name="metadata_tier_unset">Not set</string>
+    <string name="metadata_custom_network_title">Custom network</string>
+    <string name="metadata_custom_network_caption">Add a network that is not listed here.</string>
+    <string name="metadata_network_name">Network name</string>
+    <string name="metadata_account_card_hint">Account cards usually have no network; if it is also a bank or transit card, select that type too.</string>
+</resources>

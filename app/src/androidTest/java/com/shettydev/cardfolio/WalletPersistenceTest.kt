@@ -98,10 +98,10 @@ class WalletPersistenceTest {
     }
 
     @Test fun cardWithoutImagePersistsAsPresetFace() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(null, "Preset", "", "", "", null, "Crop", 1.586f, 20)
         val card = dao.cards("p").first().single()
         assertEquals("", card.face.imagePath)
@@ -115,7 +115,7 @@ class WalletPersistenceTest {
         val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
         original.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
-        val repository = WalletRepository(context, db.walletDao())
+        val repository = WalletRepository(Platform, db.walletDao())
         repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
         val stored = db.walletDao().cards("default").first().single().face.imagePath
         org.junit.Assert.assertTrue("Imported faces are stored as WebP", stored.endsWith(".webp"))
@@ -141,7 +141,7 @@ class WalletPersistenceTest {
             return file
         }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
-        val repository = WalletRepository(context, db.walletDao())
+        val repository = WalletRepository(Platform, db.walletDao())
         repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(png("face-first.png")), "Crop", 1.586f, 20)
         val card = db.walletDao().cards("default").first().single().toDisplayCard()
         val firstPath = card.face.imagePath
@@ -160,7 +160,7 @@ class WalletPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(null, "同名卡", "", "招商银行", "借记卡", null, "Crop", 1.586f, 20)
         repository.save(null, "同名卡", "", "中国银行", "信用卡", null, "Crop", 1.586f, 20)
         val cards = dao.cards("p").first()
@@ -175,7 +175,7 @@ class WalletPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(
             null, "Currency card", "", "招商银行", "信用卡", null, "Crop", 1.586f, 20,
             supportedCurrencies = setOf("CNY", "USD"), displayCurrency = "USD",
@@ -197,7 +197,7 @@ class WalletPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(
             null, "Auto card", "", "", "", null, "Crop", 1.586f, 20,
             supportedCurrencies = emptySet(), spendCurrencyAuto = true,
@@ -218,7 +218,7 @@ class WalletPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(null, "Everyday", "", "", "", null, "Crop", 1.586f, 20)
         val card = dao.cards("p").first().single()
         assertTrue(card.includeInTotal)
@@ -235,7 +235,7 @@ class WalletPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(context, dao, "p")
+        val repository = WalletRepository(Platform, dao, "p")
         repository.save(null, "Everyday", "", "", "", null, "Crop", 1.586f, 20)
         val card = dao.cards("p").first().single().toDisplayCard()
         repository.save(card, "Everyday", "", "", "", null, "Crop", 1.586f, 20,

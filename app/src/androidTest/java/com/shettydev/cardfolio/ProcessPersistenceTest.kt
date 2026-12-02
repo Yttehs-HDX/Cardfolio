@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.FixMethodOrder
 import org.junit.runners.MethodSorters
-import java.time.Instant
+import kotlinx.datetime.Instant
 
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class ProcessPersistenceTest {

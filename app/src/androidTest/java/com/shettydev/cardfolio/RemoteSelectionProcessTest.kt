@@ -34,15 +34,15 @@ class RemoteSelectionProcessTest {
             val b = RemoteConnectionEntity("b", "p", "https://example.invalid", "remote-b", false, null, false)
             db.remoteDao().insertConnection(a); db.remoteDao().insertConnection(b)
             db.remoteDao().replaceCache(a, listOf(RemoteAccountEntity("a", "same", "First", "USD", "CASH", "10", "现金余额", null)), 100, false)
-            RemoteRepository(context, db).bind("p", "e", "same")
+            RemoteRepository(db, SecretStore(context)).bind("p", "e", "same")
             db.remoteDao().selectConnection("p", "b")
             db.remoteDao().replaceCache(b, listOf(RemoteAccountEntity("b", "same", "Second", "USD", "CASH", "20", "现金余额", null)), 200, true, originalCount = 51)
-            RemoteRepository(context, db).bind("p", "e", "same")
+            RemoteRepository(db, SecretStore(context)).bind("p", "e", "same")
             val rest = RemoteConnectionEntity("process-rest", "p", "https://example.invalid", "remote-rest", false, null, false, authMode = "REST", displayName = "REST test")
             db.remoteDao().insertConnection(rest)
             db.remoteDao().selectConnection("p", rest.id)
             db.remoteDao().replaceCache(rest, listOf(RemoteAccountEntity(rest.id, "same", "REST account", "USD", "CASH", "30", "现金余额", null)), 300, false)
-            RemoteRepository(context, db).bind("p", "e", "same")
+            RemoteRepository(db, SecretStore(context)).bind("p", "e", "same")
             SecretStore(context).save(rest.id, "synthetic-rest-credential")
         } finally { db.close() }
     }

@@ -75,7 +75,7 @@ class RemoteCredentialCancellationTest {
         val credentials = Credentials()
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         try {
-            val repo = RemoteRepository(context, db, readAccounts = { _, _, _, _ -> McpAccounts(emptyList(), false, "test") }, secrets = credentials)
+            val repo = RemoteRepository(db, readAccounts = { _, _, _, _ -> McpAccounts(emptyList(), false, "test") }, secrets = credentials)
             val job = CoroutineScope(dispatcher).launch {
                 repo.create("Synthetic profile", testUrl, "11111111-1111-4111-8111-111111111111", "synthetic-token", false)
             }
@@ -108,7 +108,7 @@ class RemoteCredentialCancellationTest {
         val credentials = Credentials()
         try {
             db.openHelper.writableDatabase.execSQL("CREATE TRIGGER synthetic_abort BEFORE INSERT ON remote_connections BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END")
-            val repo = RemoteRepository(context, db, readAccounts = { _, _, _, _ -> McpAccounts(emptyList(), false, "test") }, secrets = credentials)
+            val repo = RemoteRepository(db, readAccounts = { _, _, _, _ -> McpAccounts(emptyList(), false, "test") }, secrets = credentials)
             try { repo.create("Synthetic profile", testUrl, "11111111-1111-4111-8111-111111111111", "synthetic-token", false); fail("Insert unexpectedly succeeded") }
             catch (_: android.database.SQLException) { }
             assertTrue(credentials.isEmpty())

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_title">Détails de la carte</string>
+    <string name="detail_back">Retour au portefeuille</string>
+    <string name="detail_bind_account">Associer un compte</string>
+    <string name="detail_manage_balance">Gestion du solde</string>
+    <string name="detail_include_in_total">Inclure dans le total</string>
+    <string name="detail_remove_from_profile">Retirer du profil</string>
+    <string name="detail_unavailable">Cette carte est indisponible ou a été retirée du profil.</string>
+    <string name="detail_flip">Retourner la carte</string>
+    <string name="detail_info_title">Informations de la carte</string>
+    <string name="detail_info_subtitle">Solde, nom, type et attributs de la carte</string>
+    <string name="detail_no_description">Aucune description</string>
+    <string name="detail_currency_balances">Soldes par devise</string>
+    <string name="detail_no_currency_balances">Aucun solde par devise à afficher</string>
+    <string name="detail_converted_currency">Devise d\'affichage convertie</string>
+    <string name="detail_type">Type</string>
+    <string name="detail_provider">Émetteur</string>
+    <string name="detail_spend_currencies">Devises de dépense</string>
+    <string name="detail_spend_currency_auto">Automatique · %1$s · %2$s</string>
+    <string name="detail_card_type">Type de carte</string>
+    <string name="detail_network">Réseau de la carte</string>
+    <string name="detail_tier">Niveau de la carte</string>
+    <string name="card_preset_label">CARTE</string>
+</resources>

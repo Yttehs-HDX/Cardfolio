@@ -1,0 +1,59 @@
+package com.shettydev.cardfolio
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.Flow
+
+/** App-wide construction owner available to every common composable. */
+val LocalAppScope = androidx.compose.runtime.compositionLocalOf<AppScope> {
+    error("LocalAppScope must be provided by CardfolioApp")
+}
+
+val LocalWheelFrameRateCap = androidx.compose.runtime.compositionLocalOf { 90 }
+
+class ImagePicker internal constructor(private val launchPicker: () -> Unit) {
+    fun launch() = launchPicker()
+}
+
+@Composable
+expect fun rememberImagePicker(onPicked: (String?) -> Unit): ImagePicker
+
+@Composable
+expect fun rememberPlatformSavedStateHandle(): SavedStateHandle
+
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+@Composable
+expect fun PlatformPredictiveBackHandler(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit)
+
+@Composable
+expect fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme?
+
+@Composable
+expect fun PlatformSystemBarAppearance(darkTheme: Boolean)
+
+@Composable
+expect fun PlatformSecureScreen(enabled: Boolean)
+
+@Composable
+expect fun PlatformScreenshotProtection(enabled: Boolean)
+
+@Composable
+expect fun PlatformWheelRefreshRate(enabled: Boolean, hz: Int)
+
+@Composable
+expect fun platformBlurSupported(): Boolean
+
+@Composable
+expect fun platformMotionScale(): Float
+
+expect fun showPlatformToast(message: String)
+
+expect fun currencyDisplayName(code: String, locale: String): String
+
+/** Resolves canonical local time and throws InvalidLedgerTimeException for a gap or overlap. */
+expect fun resolveLocalTimestamp(value: String): kotlinx.datetime.Instant
+
+expect suspend fun prewarmCardFaces(paths: Collection<String>)
+

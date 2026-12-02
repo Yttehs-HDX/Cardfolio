@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">Tarjeta de pago</string>
+    <string name="card_role_account">Tarjeta de cuenta</string>
+    <string name="card_role_transit">Tarjeta de transporte</string>
+    <string name="card_category_debit">Tarjeta de débito</string>
+    <string name="card_category_credit">Tarjeta de crédito</string>
+    <string name="card_category_prepaid">Tarjeta de prepago</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">Clásica</string>
+    <string name="card_tier_gold">Oro</string>
+    <string name="card_tier_platinum">Platino</string>
+    <string name="card_tier_diamond">Diamante</string>
+    <string name="metadata_kind_title">Tipo de tarjeta</string>
+    <string name="metadata_kind_caption">Elige varias: pago, cuenta o transporte.</string>
+    <string name="metadata_network_title">Red de la tarjeta</string>
+    <string name="metadata_network_caption">Elige varias o déjalo vacío.</string>
+    <string name="metadata_no_network">Sin red</string>
+    <string name="metadata_tier_title">Nivel de la tarjeta</string>
+    <string name="metadata_tier_caption">Se define por red; el dorado marca los niveles premium.</string>
+    <string name="metadata_tier_unset">Sin definir</string>
+    <string name="metadata_custom_network_title">Red personalizada</string>
+    <string name="metadata_custom_network_caption">Añade una red que no aparezca en la lista.</string>
+    <string name="metadata_network_name">Nombre de la red</string>
+    <string name="metadata_account_card_hint">Las tarjetas de cuenta suelen no tener red; si también es una tarjeta bancaria o de transporte, selecciona ese tipo también.</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_role_payment">Zahlungskarte</string>
+    <string name="card_role_account">Kontokarte</string>
+    <string name="card_role_transit">Verkehrskarte</string>
+    <string name="card_category_debit">Debitkarte</string>
+    <string name="card_category_credit">Kreditkarte</string>
+    <string name="card_category_prepaid">Prepaidkarte</string>
+    <string name="card_network_unionpay">UnionPay</string>
+    <string name="card_network_transit_union">China T-Union</string>
+    <string name="card_tier_classic">Klassisch</string>
+    <string name="card_tier_gold">Gold</string>
+    <string name="card_tier_platinum">Platin</string>
+    <string name="card_tier_diamond">Diamant</string>
+    <string name="metadata_kind_title">Kartentyp</string>
+    <string name="metadata_kind_caption">Mehrfachauswahl: Zahlung, Konto oder Verkehr.</string>
+    <string name="metadata_network_title">Kartennetzwerk</string>
+    <string name="metadata_network_caption">Mehrfachauswahl möglich oder leer lassen.</string>
+    <string name="metadata_no_network">Kein Netzwerk</string>
+    <string name="metadata_tier_title">Kartenstufe</string>
+    <string name="metadata_tier_caption">Pro Netzwerk festgelegt; Gold kennzeichnet Premium-Stufen.</string>
+    <string name="metadata_tier_unset">Nicht festgelegt</string>
+    <string name="metadata_custom_network_title">Eigenes Netzwerk</string>
+    <string name="metadata_custom_network_caption">Fügen Sie ein Netzwerk hinzu, das hier nicht aufgeführt ist.</string>
+    <string name="metadata_network_name">Netzwerkname</string>
+    <string name="metadata_account_card_hint">Kontokarten haben meist kein Netzwerk; wenn die Karte auch Bank- oder Verkehrskarte ist, wählen Sie diesen Typ ebenfalls.</string>
+</resources>

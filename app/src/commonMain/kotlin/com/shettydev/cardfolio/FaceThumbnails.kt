@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -39,7 +39,7 @@ internal object FaceThumbnails {
 
     /** Generates the thumbnail when needed. Cache failures never reach the UI. */
     suspend fun ensure(platform: PlatformServices, sourcePath: String, maxSide: Int = MAX_SIDE): Path? =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             try {
                 generation.withLock { ensureLocked(platform, sourcePath, maxSide) }
             } catch (cancellation: CancellationException) {
@@ -53,7 +53,7 @@ internal object FaceThumbnails {
      * Fills the cache for [sourcePaths] off the UI thread. Generation is serialized so a
      * wallet start cannot compete with itself through a burst of parallel decodes.
      */
-    suspend fun prewarm(platform: PlatformServices, sourcePaths: Collection<String>) = withContext(Dispatchers.IO) {
+    suspend fun prewarm(platform: PlatformServices, sourcePaths: Collection<String>) = withContext(Dispatchers.Default) {
         try {
             generation.withLock {
                 val directory = directory(platform)

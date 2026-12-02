@@ -35,7 +35,7 @@ class AccountCardCreator(
     ): String {
         val entryId = uuid4().toString()
         val faceId = uuid4().toString()
-        val image = withContext(Dispatchers.IO) {
+        val image = withContext(Dispatchers.Default) {
             writeImage(platform.filesDir.toPath() / "card-faces", name)
         }
         try {
@@ -89,7 +89,7 @@ class AccountCardCreator(
             updated
         }
 
-    private suspend fun matchesTemplate(file: Path, expected: DecodedImage): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun matchesTemplate(file: Path, expected: DecodedImage): Boolean = withContext(Dispatchers.Default) {
         val current = platform.decodeImage(file.toString(), max(expected.width, expected.height))
             ?: return@withContext false
         current.width == expected.width &&
@@ -97,7 +97,7 @@ class AccountCardCreator(
             current.argb.contentEquals(expected.argb)
     }
 
-    private suspend fun writeImage(directory: Path, name: String): Path = withContext(Dispatchers.IO) {
+    private suspend fun writeImage(directory: Path, name: String): Path = withContext(Dispatchers.Default) {
         val replacement = directory / "face-${uuid4()}.png"
         try {
             check(writeEncodedImage(platform, renderCard(name), replacement, 100, ".png"))

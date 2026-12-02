@@ -9,7 +9,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.toLocalDateTime
 
 internal fun currentTimeZone(): TimeZone = runCatching { TimeZone.of(Platform.timeZone()) }

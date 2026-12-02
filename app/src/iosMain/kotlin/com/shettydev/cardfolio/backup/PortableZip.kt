@@ -1,6 +1,10 @@
 package com.shettydev.cardfolio.backup
+import kotlinx.cinterop.*
+import com.shettydev.cardfolio.closeAfter
+import platform.Foundation.*
+import platform.UIKit.*
 
-import kotlinx.cinterop.ExperimentalNativeApi
+import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
@@ -16,6 +20,7 @@ import okio.Sink
 import okio.Source
 import okio.Timeout
 import okio.buffer
+import platform.zlib.*
 import platform.zlib.MAX_WBITS
 import platform.zlib.Z_BUF_ERROR
 import platform.zlib.Z_DEFLATED
@@ -32,10 +37,10 @@ import platform.zlib.inflateEnd
 import platform.zlib.inflateInit2
 import platform.zlib.z_stream
 
-private const val LOCAL_HEADER = 0x04034b50
-private const val CENTRAL_HEADER = 0x02014b50
-private const val END_HEADER = 0x06054b50
-private const val DATA_DESCRIPTOR = 0x08074b50
+private const val LOCAL_HEADER = 0x04034b50L
+private const val CENTRAL_HEADER = 0x02014b50L
+private const val END_HEADER = 0x06054b50L
+private const val DATA_DESCRIPTOR = 0x08074b50L
 private const val UTF8_FLAG = 0x0800
 private const val DEFLATE_METHOD = 8
 private const val STORED_METHOD = 0
@@ -71,7 +76,7 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
         check(count != 0xffff && centralSize != UINT32_MAX && centralOffset != UINT32_MAX) { "ZIP64 is unsupported" }
         check(centralOffset <= size && centralSize <= size - centralOffset) { "Invalid ZIP directory" }
         val parsed = mutableListOf<Entry>()
-        file.source(centralOffset).buffer().use { central ->
+        file.source(centralOffset).buffer().closeAfter { central ->
             repeat(count) {
                 val header = ByteArray(46)
                 central.readFully(header)
@@ -108,7 +113,7 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
     actual fun open(name: String): BufferedSource {
         val entry = byName[name] ?: throw IllegalArgumentException("Missing ZIP entry $name")
         if (entry.isDirectory) return Buffer()
-        check(entry.localOffset <= file.size() - 30) { "Invalid ZIP local header" }
+        check(entry.localOffset <= file.size() - 30L) { "Invalid ZIP local header" }
         val header = ByteArray(30)
         check(file.read(entry.localOffset, header, 0, header.size) == header.size) { "Truncated ZIP local header" }
         check(readInt(header, 0) == LOCAL_HEADER) { "Invalid ZIP local header" }
@@ -152,9 +157,9 @@ actual class PortableZipWriter actual constructor(private val destination: Buffe
         writeShort(DEFLATE_METHOD)
         writeShort(0)
         writeShort(0x0021)
-        writeInt(0)
-        writeInt(0)
-        writeInt(0)
+        writeInt(0L)
+        writeInt(0L)
+        writeInt(0L)
         writeShort(bytes.size)
 
         writeShort(0)
@@ -192,7 +197,7 @@ actual class PortableZipWriter actual constructor(private val destination: Buffe
             writeShort(0)
             writeShort(0)
             writeShort(0)
-            writeInt(0)
+            writeInt(0L)
             writeInt(record.offset)
             write(record.name)
         }
@@ -257,7 +262,7 @@ private class EntryWriter(
             check(source.read(input, 0, count) == count) { "Truncated ZIP entry source" }
             crc.update(input, 0, count)
             input.usePinned {
-                stream.next_in = it.addressOf(0)
+                stream.next_in = it.addressOf(0).reinterpret<UByteVar>()
                 stream.avail_in = count.toUInt()
                 while (stream.avail_in > 0u) {
                     val before = stream.avail_in
@@ -330,7 +335,7 @@ private class InflaterSource(private val compressed: BoundedSource) : Source {
                 check(count >= 0) { "Truncated deflate stream" }
                 check(buffer.read(input, 0, count.toInt()) == count.toInt())
                 input.usePinned {
-                    stream.next_in = it.addressOf(0)
+                    stream.next_in = it.addressOf(0).reinterpret<UByteVar>()
                     stream.avail_in = count.toUInt()
                 }
             }

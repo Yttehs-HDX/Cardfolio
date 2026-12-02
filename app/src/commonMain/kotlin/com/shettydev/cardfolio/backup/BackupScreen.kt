@@ -20,7 +20,7 @@ import com.shettydev.cardfolio.CardfolioResources
 import com.shettydev.cardfolio.Platform
 import com.shettydev.cardfolio.PredictiveBackLayer
 import com.shettydev.cardfolio.stringResource
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime

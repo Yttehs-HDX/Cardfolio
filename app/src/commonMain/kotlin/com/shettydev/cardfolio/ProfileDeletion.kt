@@ -13,7 +13,7 @@ internal suspend fun deleteProfileData(db: WalletDatabase, profileId: String, cr
         check(db.walletDao().deleteProfile(profileId) == 1) { AppLocale.text(CardfolioResources.string.error_profile_missing) }
         ids
     }
-    try { withContext(Dispatchers.IO) { ids.forEach(credentials::delete) } }
+    try { withContext(Dispatchers.Default) { ids.forEach(credentials::delete) } }
     catch (failure: CancellationException) { throw failure }
     catch (failure: Exception) { throw IllegalStateException(AppLocale.text(CardfolioResources.string.remote_error_connection_deleted_cleanup), failure) }
 }

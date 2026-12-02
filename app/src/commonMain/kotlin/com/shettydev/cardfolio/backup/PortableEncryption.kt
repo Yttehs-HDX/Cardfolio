@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import com.shettydev.cardfolio.PlatformServices
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ internal object PortableEncryption {
 
     fun isEncrypted(file: Path): Boolean {
         if (PortableFiles.size(file) < MAGIC.size) return false
-        val prefix = PortableFiles.fileSystem.source(file).buffer().use { it.readByteArray(MAGIC.size.toLong()) }
+        val prefix = PortableFiles.fileSystem.source(file).buffer().closeAfter { it.readByteArray(MAGIC.size.toLong()) }
         return prefix.contentEquals(MAGIC)
     }
 
@@ -42,10 +43,10 @@ internal object PortableEncryption {
             val nonce = PortableCrypto.randomBytes(NONCE_BYTES)
             val header = header(salt, nonce, ITERATIONS)
             try {
-                PortableFiles.sink(destination).use { output ->
+                PortableFiles.sink(destination).closeAfter { output ->
                     output.write(header)
                     output.flush()
-                    PortableFiles.source(source).use { input ->
+                    PortableFiles.source(source).closeAfter { input ->
                         PortableCrypto.encrypt(password, salt, nonce, header, ITERATIONS, input, output)
                     }
                     output.flush()
@@ -62,9 +63,9 @@ internal object PortableEncryption {
             require(source.toString() != destination.toString()) { "Source and destination must differ" }
             require(password.isNotEmpty() && password.length <= MAX_PASSWORD) { "Invalid password" }
             try {
-                PortableFiles.source(source).use { input ->
+                PortableFiles.source(source).closeAfter { input ->
                     val header = readHeader(input)
-                    PortableFiles.sink(destination).use { output ->
+                    PortableFiles.sink(destination).closeAfter { output ->
                         PortableCrypto.decrypt(password, header.salt, header.nonce, header.bytes, header.iterations, input, output, MAX_ARCHIVE)
                         output.flush()
                         platform.syncFile(destination.toString())

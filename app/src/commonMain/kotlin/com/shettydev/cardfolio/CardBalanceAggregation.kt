@@ -215,7 +215,7 @@ internal fun aggregateCardBalance(
 
 private fun subtotals(amounts: List<Money>): List<Money> = amounts
     .groupBy { it.currencyCode }
-    .toSortedMap()
+    .entries.sortedBy { it.key }.associate { it.key to it.value }
     .mapNotNull { (_, values) -> sumMoney(values) }
 
 private fun sumMoney(amounts: List<Money>): Money? =
@@ -254,7 +254,7 @@ internal fun totalAccountBalance(
                 connectionId = null,
                 accountId = part.accountId,
             )
-            unique.putIfAbsent(identity, part)
+            if (identity !in unique) unique[identity] = part
         }
     }
     val active = unique.values.filterNot { it.archived }
@@ -263,7 +263,7 @@ internal fun totalAccountBalance(
 
     val totals = active.mapNotNull { it.amount }
         .groupBy { it.currencyCode }
-        .toSortedMap()
+        .entries.sortedBy { it.key }.associate { it.key to it.value }
         .mapValues { (_, values) -> sumMoney(values) }
     if (totals.values.any { it == null }) return TextRef.Resource(CardfolioResources.string.state_balance_unavailable)
     val sums = totals.mapValues { (_, total) -> requireNotNull(total) }

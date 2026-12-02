@@ -1,6 +1,9 @@
 package com.shettydev.cardfolio.backup
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
-import kotlinx.cinterop.ExperimentalNativeApi
+import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -9,20 +12,20 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import okio.BufferedSink
 import okio.BufferedSource
-import platform.CommonCrypto.CCKeyDerivationPBKDF
-import platform.CommonCrypto.CC_SHA256_CTX
-import platform.CommonCrypto.CC_SHA256_DIGEST_LENGTH
-import platform.CommonCrypto.CC_SHA256_Final
-import platform.CommonCrypto.CC_SHA256_Init
-import platform.CommonCrypto.CC_SHA256_Update
-import platform.CommonCrypto.CCCrypt
-import platform.CommonCrypto.kCCAlgorithmAES
-import platform.CommonCrypto.kCCEncrypt
-import platform.CommonCrypto.kCCOptionECBMode
-import platform.CommonCrypto.kCCPBKDF2
-import platform.CommonCrypto.kCCPRFHmacAlgSHA256
-import platform.CommonCrypto.kCCSuccess
-import platform.CommonCrypto.kCCKeySizeAES256
+import platform.CoreCrypto.CCKeyDerivationPBKDF
+import platform.CoreCrypto.CC_SHA256_CTX
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
+import platform.CoreCrypto.CC_SHA256_Final
+import platform.CoreCrypto.CC_SHA256_Init
+import platform.CoreCrypto.CC_SHA256_Update
+import platform.CoreCrypto.CCCrypt
+import platform.CoreCrypto.kCCAlgorithmAES
+import platform.CoreCrypto.kCCEncrypt
+import platform.CoreCrypto.kCCOptionECBMode
+import platform.CoreCrypto.kCCPBKDF2
+import platform.CoreCrypto.kCCPRFHmacAlgSHA256
+import platform.CoreCrypto.kCCSuccess
+import platform.CoreCrypto.kCCKeySizeAES256
 import platform.Security.errSecSuccess
 import platform.Security.kSecRandomDefault
 import platform.Security.SecRandomCopyBytes
@@ -42,14 +45,14 @@ private class IosPortableHash : PortableHash {
         check(!finalized)
         require(offset >= 0 && byteCount >= 0 && offset + byteCount <= bytes.size)
         if (byteCount == 0) return
-        bytes.usePinned { check(CC_SHA256_Update(context.ptr, it.addressOf(offset), byteCount.toUInt()) == 1) }
+        bytes.usePinned { check(CC_SHA256_Update(context.ptr, it.addressOf(offset).reinterpret<UByteVar>(), byteCount.toUInt()) == 1) }
     }
 
     override fun digest(): ByteArray {
         check(!finalized)
         val output = ByteArray(CC_SHA256_DIGEST_LENGTH)
         return try {
-            output.usePinned { check(CC_SHA256_Final(it.addressOf(0), context.ptr) == 1) }
+            output.usePinned { check(CC_SHA256_Final(it.addressOf(0).reinterpret<UByteVar>(), context.ptr) == 1) }
             finalized = true
             output
         } finally {
@@ -79,7 +82,9 @@ actual object PortableCrypto {
         iterations: Int,
         source: BufferedSource,
         destination: BufferedSink,
-    ) = crypt(password, salt, nonce, aad, iterations, source, destination, true, Long.MAX_VALUE)
+    ) {
+        crypt(password, salt, nonce, aad, iterations, source, destination, true, Long.MAX_VALUE)
+    }
 
     actual fun decrypt(
         password: String,
@@ -144,7 +149,7 @@ actual object PortableCrypto {
             } else {
                 val overflow = maxOf(0, heldSize + count - 16)
                 process(held, 0, overflow)
-                held.copyWithin(0, overflow, heldSize)
+                held.copyInto(held, 0, overflow, heldSize)
                 heldSize -= overflow
                 input.copyInto(held, heldSize, 0, count)
                 heldSize += count
@@ -166,20 +171,20 @@ actual object PortableCrypto {
 }
 
 private fun deriveKey(password: String, salt: ByteArray, iterations: Int): ByteArray {
-    val password = password.encodeToByteArray()
+    val passwordBytes = password.encodeToByteArray()
     val key = ByteArray(kCCKeySizeAES256)
-    val status = password.usePinned { passwordPin ->
+    val status = run {
         salt.usePinned { saltPin ->
             key.usePinned { keyPin ->
                 CCKeyDerivationPBKDF(
                     kCCPBKDF2,
-                    passwordPin.addressOf(0),
-                    password.size.toULong(),
-                    saltPin.addressOf(0),
+                    password,
+                    passwordBytes.size.toULong(),
+                    saltPin.addressOf(0).reinterpret<UByteVar>(),
                     salt.size.toULong(),
                     kCCPRFHmacAlgSHA256,
                     iterations.toUInt(),
-                    keyPin.addressOf(0),
+                    keyPin.addressOf(0).reinterpret<UByteVar>(),
                     key.size.toULong(),
                 )
             }
@@ -202,12 +207,12 @@ private fun aesEcb(key: ByteArray, input: ByteArray): ByteArray {
                         kCCEncrypt,
                         kCCAlgorithmAES,
                         kCCOptionECBMode,
-                        keyPin.addressOf(0),
+                        keyPin.addressOf(0).reinterpret<UByteVar>(),
                         key.size.toULong(),
                         null,
-                        inputPin.addressOf(0),
+                        inputPin.addressOf(0).reinterpret<UByteVar>(),
                         input.size.toULong(),
-                        outputPin.addressOf(0),
+                        outputPin.addressOf(0).reinterpret<UByteVar>(),
                         output.size.toULong(),
                         value.ptr,
                     )

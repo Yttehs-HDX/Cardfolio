@@ -1,4 +1,7 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -10,11 +13,12 @@ import platform.CoreGraphics.CGColorSpaceCreateDeviceRGB
 import platform.CoreGraphics.CGColorSpaceRelease
 import platform.CoreGraphics.CGContextClearRect
 import platform.CoreGraphics.CGContextRelease
+import platform.CoreGraphics.*
 import platform.CoreGraphics.CGImageRelease
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.kCGBitmapByteOrder32Little
-import platform.CoreGraphics.kCGImageAlphaPremultipliedFirst
+import platform.CoreGraphics.CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
@@ -36,8 +40,8 @@ internal object IosImageCodec {
         val url = fileUrl(path)
         val data = NSData.dataWithContentsOfURL(url) ?: return null
         val image = UIImage(data) ?: return null
-        val sourceWidth = (image.size.width * image.scale).roundToInt()
-        val sourceHeight = (image.size.height * image.scale).roundToInt()
+        val sourceWidth = (image.size.useContents { width } * image.scale).roundToInt()
+        val sourceHeight = (image.size.useContents { height } * image.scale).roundToInt()
         if (sourceWidth <= 0 || sourceHeight <= 0) return null
         val longest = max(sourceWidth, sourceHeight)
         val scale = minOf(1f, maxSide.toFloat() / longest)
@@ -56,7 +60,7 @@ internal object IosImageCodec {
     fun encode(image: DecodedImage, path: String, quality: Int): Boolean {
         if (image.width <= 0 || image.height <= 0 || image.argb.size != image.width * image.height) return false
         return try {
-            val parent = (NSURL.fileURLWithPath(path).deletingLastPathComponent?.path)
+            val parent = (NSURL.fileURLWithPath(path).URLByDeletingLastPathComponent?.path)
             if (parent != null) {
                 check(NSFileManager.defaultManager.createDirectoryAtPath(parent, true, null, null))
             }
@@ -71,7 +75,7 @@ internal object IosImageCodec {
                             8u,
                             (image.width * 4).toULong(),
                             colorSpace,
-                            kCGBitmapByteOrder32Little or kCGImageAlphaPremultipliedFirst,
+                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst,
                         ),
                     )
                     try {
@@ -110,22 +114,22 @@ internal object IosImageCodec {
                 UIColor.colorWithRed(36.0 / 255.0, 48.0 / 255.0, 83.0 / 255.0, 1.0).setFill()
                 UIRectFill(CGRectMake(0.0, 0.0, width.toDouble(), height.toDouble()))
                 val attributes = mapOf<Any?, Any?>(
-                    NSFontAttributeName to UIFont.systemFontOfSize(width * 52f / 960f),
+                    NSFontAttributeName to UIFont.systemFontOfSize((width * 52f / 960f).toDouble()),
                     NSForegroundColorAttributeName to UIColor.whiteColor,
 
                 )
                 NSString.create(string = name.take(24)).drawAtPoint(
 
-                    CGPointMake(width * 56f / 960f, height * 115f / 605f),
+                    CGPointMake((width * 56f / 960f).toDouble(), (height * 115f / 605f).toDouble()),
                     attributes,
                 )
                 val accountAttributes = mapOf<Any?, Any?>(
-                    NSFontAttributeName to UIFont.systemFontOfSize(width * 25f / 960f),
+                    NSFontAttributeName to UIFont.systemFontOfSize((width * 25f / 960f).toDouble()),
                     NSForegroundColorAttributeName to UIColor.whiteColor,
 
                 )
                 NSString.create(string = "ACCOUNT").drawAtPoint(
-                    CGPointMake(width * 56f / 960f, height * 530f / 605f),
+                    CGPointMake((width * 56f / 960f).toDouble(), (height * 530f / 605f).toDouble()),
                     accountAttributes,
                 )
             } finally {
@@ -148,7 +152,7 @@ internal object IosImageCodec {
                             8u,
                             (width * 4).toULong(),
                             colorSpace,
-                            kCGBitmapByteOrder32Little or kCGImageAlphaPremultipliedFirst,
+                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst,
                         ),
                     )
                     try {

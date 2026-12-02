@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import com.ionspin.kotlin.bignum.decimal.BigDecimal
 import com.ionspin.kotlin.bignum.decimal.DecimalMode
 import com.ionspin.kotlin.bignum.decimal.RoundingMode
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -201,7 +201,7 @@ fun historySupportMessageRes(support: HistorySupport): ResourceId? = when (suppo
  */
 internal fun mergeHistorySeries(series: List<HistorySeries>): List<HistorySeries> =
     series.groupBy { it.currency.trim().uppercase() }
-        .toSortedMap()
+        .entries.sortedBy { it.key }.associate { it.key to it.value }
         .map { (currency, group) ->
             if (group.size == 1) group.single()
             else sumSeries(currency, group.sortedBy { it.id })
@@ -213,7 +213,7 @@ internal fun mergeHistorySeries(series: List<HistorySeries>): List<HistorySeries
  */
 private fun sumOverDateUnion(pointsBySeries: List<List<HistoryPoint>>): List<HistoryPoint> {
     val byDate = pointsBySeries.map { points -> points.associateBy { it.date } }
-    val dates = byDate.flatMap { it.keys }.toSortedSet()
+    val dates = byDate.flatMap { it.keys }.distinct().sorted().toSet()
     return dates.map { date ->
         HistoryPoint(date, byDate.fold(BigDecimal.ZERO) { sum, source -> sum + (source[date]?.total ?: BigDecimal.ZERO) })
     }

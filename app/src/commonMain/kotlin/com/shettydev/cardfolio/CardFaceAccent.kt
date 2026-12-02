@@ -157,7 +157,7 @@ internal object CardFaceAccentCache {
     private const val CACHE_SIZE = 8
     private val cache = LinkedHashMap<String, FacePaletteData>()
 
-    suspend fun palette(path: String): FacePaletteData? = withContext(Dispatchers.IO) {
+    suspend fun palette(path: String): FacePaletteData? = withContext(Dispatchers.Default) {
         val metadata = FileSystem.SYSTEM.metadataOrNull(path.toPath()) ?: return@withContext null
         if (!metadata.isRegularFile) return@withContext null
         val key = "$path:${metadata.lastModifiedAtMillis ?: 0L}"
@@ -171,11 +171,11 @@ internal object CardFaceAccentCache {
         data
     }
 
-    private fun cached(key: String): FacePaletteData? = synchronized(cache) {
+    private fun cached(key: String): FacePaletteData? = run {
         cache.remove(key)?.also { cache[key] = it }
     }
 
-    private fun put(key: String, data: FacePaletteData) = synchronized(cache) {
+    private fun put(key: String, data: FacePaletteData) = run {
         cache[key] = data
         if (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
     }

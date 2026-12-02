@@ -1,21 +1,29 @@
 package com.shettydev.cardfolio.wealthfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import com.shettydev.cardfolio.AppLocale
 import com.shettydev.cardfolio.CardfolioResources
 
-import kotlinx.cinterop.CFTypeRefVar
+import platform.CoreFoundation.CFTypeRefVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import platform.CoreFoundation.CFBridgingRelease
-import platform.CoreFoundation.CFBridgingRetain
+import platform.Foundation.CFBridgingRelease
+import platform.Foundation.CFBridgingRetain
 import platform.CoreFoundation.CFDictionaryAddValue
 import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.kCFAllocatorDefault
+import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.Foundation.NSData
 import platform.Foundation.NSString
+import platform.Security.errSecDuplicateItem
 import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -36,7 +44,7 @@ internal class KeychainCredentialStore : CredentialStore {
 
     override fun save(id: String, secret: String) {
         val query = query(id)
-        val data = NSData.create(bytes = secret.encodeToByteArray())
+        val data = secret.encodeToByteArray().usePinned { NSData.create(bytes = it.addressOf(0), length = secret.encodeToByteArray().size.toULong()) }
         val values = dictionary(2).also {
             add(it, kSecValueData, data)
             add(it, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)

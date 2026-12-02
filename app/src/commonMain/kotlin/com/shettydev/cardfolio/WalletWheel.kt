@@ -163,7 +163,7 @@ fun WalletWheel(
                         val hitHalfHeight = hitWidth / BankCardAspectRatio / 2f
                         return WheelMath.fan(latestCards.size, position, hitWidth).blades.firstOrNull { blade ->
                             if (!blade.interactive || blade.alpha <= 0f) return@firstOrNull false
-                            val radians = Math.toRadians(blade.angle.toDouble())
+                            val radians = blade.angle.toDouble() * kotlin.math.PI / 180.0
                             val dx = point.x - hitPivotX
                             val dy = point.y - hitPivotY
                             val localX = dx * cos(radians) + dy * sin(radians) + hitWidth

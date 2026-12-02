@@ -39,6 +39,14 @@ require(!deviceCheck || !restoreCheck) { "Choose exactly one isolated device var
 require(!scopedRestoreTest || deviceCheck) { "Scoped restore tests require the devicecheck variant" }
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        optIn.addAll(
+            "kotlin.time.ExperimentalTime",
+            "kotlinx.cinterop.ExperimentalForeignApi",
+            "kotlinx.cinterop.BetaInteropApi",
+            "kotlin.experimental.ExperimentalNativeApi",
+        )
+    }
     androidTarget()
     iosArm64()
     iosSimulatorArm64()
@@ -60,7 +68,6 @@ kotlin {
             implementation("androidx.sqlite:sqlite-bundled:2.5.1")
             implementation("io.ktor:ktor-client-core:3.1.3")
             implementation("androidx.room:room-runtime:2.7.2")
-            implementation("androidx.room:room-ktx:2.7.2")
             implementation("androidx.datastore:datastore-preferences:1.1.7")
             implementation("io.coil-kt.coil3:coil-compose:3.2.0")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.1")

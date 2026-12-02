@@ -6,7 +6,7 @@ import com.shettydev.cardfolio.AppLocale
 import com.shettydev.cardfolio.AppScope
 import com.shettydev.cardfolio.CardfolioResources
 import kotlinx.coroutines.CancellationException
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update

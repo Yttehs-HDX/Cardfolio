@@ -1,18 +1,23 @@
 package com.shettydev.cardfolio.backup
+import kotlinx.cinterop.*
+import com.shettydev.cardfolio.closeAfter
+import platform.Foundation.*
+import platform.UIKit.*
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.cinterop.ObjCAction
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSUserDomainMask
-import okio.ForwardingSink
-import okio.ForwardingSource
+import okio.BufferedSink
+import okio.FileSystem
 import okio.Path.Companion.toPath
+import okio.Sink
+import okio.Source
 import okio.buffer
-import okio.sink
-import okio.source
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSOperationQueue
@@ -23,8 +28,6 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIWindow
 import platform.UIKit.UINavigationController
 import platform.UIKit.UITabBarController
-import platform.UIKit.UIDocumentPickerModeExportToService
-import platform.UIKit.UIDocumentPickerModeImport
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 
@@ -33,13 +36,12 @@ internal actual fun rememberBackupCreateDocument(onCreated: (String?) -> Unit): 
     val latest by rememberUpdatedState(onCreated)
     val delegate = remember { IosBackupDocumentDelegate(onPicked = { url -> url?.let(IosDocumentAccess::retain); latest(url?.path) }, onCancel = { latest(null) }) }
     val picker = remember {
-        UIDocumentPickerViewController(documentTypes = listOf("public.data"), inMode = UIDocumentPickerModeExportToService).apply {
+        UIDocumentPickerViewController(documentTypes = listOf("public.data"), inMode = UIDocumentPickerMode.UIDocumentPickerModeExportToService).apply {
             this.delegate = delegate
         }
     }
     return { name ->
         NSOperationQueue.mainQueue.addOperationWithBlock {
-            picker.defaultInitialURL = NSURL.fileURLWithPath(NSTemporaryDirectory() + name)
             topViewController()?.presentViewController(picker, true, null)
         }
     }
@@ -55,7 +57,7 @@ internal actual fun rememberBackupOpenDocument(onOpened: (String?) -> Unit): () 
         )
     }
     val picker = remember {
-        UIDocumentPickerViewController(documentTypes = listOf("public.data"), inMode = UIDocumentPickerModeImport).apply {
+        UIDocumentPickerViewController(documentTypes = listOf("public.data"), inMode = UIDocumentPickerMode.UIDocumentPickerModeImport).apply {
             this.delegate = delegate
             allowsMultipleSelection = false
         }
@@ -85,11 +87,11 @@ private fun copyDocument(url: NSURL): String? = runCatching {
     val path = requireNotNull(url.path)
     val scoped = url.startAccessingSecurityScopedResource()
     try {
-        val cache = NSFileManager.defaultManager.URLsForDirectory(NSCachesDirectory, NSUserDomainMask, true).first() as NSURL
+        val cache = NSFileManager.defaultManager.URLsForDirectory(NSCachesDirectory, NSUserDomainMask).first() as NSURL
         val target = requireNotNull(cache.URLByAppendingPathComponent("portable-import-${NSProcessInfo.processInfo.globallyUniqueString}.cardfolio"))
         val targetPath = requireNotNull(target.path)
-        FileSystem.SYSTEM.source(path.toPath()).buffer().use { input ->
-            FileSystem.SYSTEM.sink(targetPath.toPath()).buffer().use { output ->
+        FileSystem.SYSTEM.source(path.toPath()).buffer().closeAfter { input ->
+            FileSystem.SYSTEM.sink(targetPath.toPath()).buffer().closeAfter { output ->
                 val buffer = ByteArray(32 * 1024)
                 while (true) {
                     val count = input.read(buffer)
@@ -124,9 +126,9 @@ internal object IosDocumentAccess {
         val url = destinations[path] ?: return null
         url.startAccessingSecurityScopedResource()
         val delegate = FileSystem.SYSTEM.source(path.toPath())
-        return object : ForwardingSource(delegate) {
+        return object : Source by delegate {
             override fun close() {
-                try { super.close() } finally { url.stopAccessingSecurityScopedResource() }
+                try { delegate.close() } finally { url.stopAccessingSecurityScopedResource() }
             }
         }
     }
@@ -135,16 +137,16 @@ internal object IosDocumentAccess {
         val url = destinations[path] ?: return null
         url.startAccessingSecurityScopedResource()
         val delegate = FileSystem.SYSTEM.sink(path.toPath())
-        return object : ForwardingSink(delegate) {
+        return object : Sink by delegate {
             override fun close() {
-                try { super.close() } finally { url.stopAccessingSecurityScopedResource() }
+                try { delegate.close() } finally { url.stopAccessingSecurityScopedResource() }
             }
         }.buffer()
     }
 }
 
 private fun topViewController(): UIViewController? {
-    val window = UIApplication.sharedApplication.windows.firstOrNull { ($0 as? UIWindow)?.isKeyWindow == true } as? UIWindow
+    val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
     var current = window?.rootViewController
     while (current != null) {
         current = current.presentedViewController ?: (current as? UINavigationController)?.visibleViewController

@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import com.shettydev.cardfolio.AppScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +34,8 @@ internal object PortableArchiveTransfer {
         val file = PortableFiles.tempFile(scope.platform, "portable-import-", ".cardfolio")
         try {
             val input = requireNotNull(scope.platform.openInput(uri)) { "Cannot open backup" }
-            input.use { source ->
-                PortableFiles.sink(file).use { output ->
+            input.closeAfter { source ->
+                PortableFiles.sink(file).closeAfter { output ->
                     transfer(scope, source, output, MAX_ARCHIVE)
                     output.flush()
                     scope.platform.syncFile(file.toString())
@@ -66,15 +67,15 @@ internal object PortableArchiveTransfer {
     /** Reads the destination back after closing it. An incomplete provider output fails without deleting it. */
     suspend fun publish(scope: AppScope, uri: String, archive: Path) = withContext(Dispatchers.Default) {
         require(uri.isNotBlank()) { "Invalid document URI" }
-        requireNotNull(scope.platform.openInput(uri)) { "Cannot check destination" }.use { input ->
+        requireNotNull(scope.platform.openInput(uri)) { "Cannot check destination" }.closeAfter { input ->
             require(input.exhausted()) { "Destination is not empty" }
         }
-        val written = PortableFiles.source(archive).use { input ->
-            requireNotNull(scope.platform.openOutput(uri)) { "Cannot open destination" }.use { output ->
+        val written = PortableFiles.source(archive).closeAfter { input ->
+            requireNotNull(scope.platform.openOutput(uri)) { "Cannot open destination" }.closeAfter { output ->
                 transfer(scope, input, output, MAX_ARCHIVE)
             }
         }
-        val readBack = requireNotNull(scope.platform.openInput(uri)) { "Cannot verify destination" }.use { input ->
+        val readBack = requireNotNull(scope.platform.openInput(uri)) { "Cannot verify destination" }.closeAfter { input ->
             transfer(scope, input, null, written.size)
         }
         check(written == readBack) { "Destination verification failed" }

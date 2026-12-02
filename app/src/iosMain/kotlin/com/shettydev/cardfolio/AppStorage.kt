@@ -1,4 +1,7 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences

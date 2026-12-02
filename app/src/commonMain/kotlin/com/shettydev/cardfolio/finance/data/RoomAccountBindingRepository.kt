@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import com.shettydev.cardfolio.withTransaction
 import kotlinx.datetime.Instant
 
@@ -66,7 +66,7 @@ class RoomAccountBindingRepository(
             throw ReadOnlyBalanceAccountException(entryId)
         }
         val existing = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.toSet()
-        val selected = accountIds.toSortedSet()
+        val selected = accountIds.distinct().sorted().toSet()
         val accounts = dao.accounts(profileId).associateBy { it.id }
         selected.forEach { accountId ->
             val account = accounts[accountId] ?: throw AccountNotFoundException(profileId, accountId)

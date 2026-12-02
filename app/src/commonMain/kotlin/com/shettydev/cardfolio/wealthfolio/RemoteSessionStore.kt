@@ -2,7 +2,7 @@ package com.shettydev.cardfolio.wealthfolio
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.LocalDate
 
 /** One authenticated, unlocked profile scope. Reads never cross profiles. */

@@ -1,4 +1,7 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getPluralString
@@ -7,12 +10,13 @@ import platform.Foundation.NSLocale
 import platform.Foundation.NSUserDefaults
 
 /** iOS language selection and locale-aware resource access. */
+private const val LANGUAGE_KEY = "cardfolio_app_language"
+
 actual object AppLocale {
-    private const val LANGUAGE_KEY = "cardfolio_app_language"
 
     actual fun currentLocale(): String = currentAppLanguage().languageTag ?: deviceLocale()
 
-    actual fun deviceLocale(): String = NSLocale.currentLocale.identifier
+    actual fun deviceLocale(): String = NSLocale.currentLocale.localeIdentifier ?: "en"
 
     actual fun text(id: ResourceId, vararg args: Any): String {
         val resource = (id as IosResourceId).string ?: error("Expected a string resource")

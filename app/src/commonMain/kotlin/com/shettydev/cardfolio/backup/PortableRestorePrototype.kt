@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import androidx.room.PooledConnection
 import androidx.room.immediateTransaction
@@ -86,7 +87,7 @@ internal object PortableRestorePrototype {
     suspend fun preview(scope: com.shettydev.cardfolio.AppScope, archive: Path): Preview = withContext(Dispatchers.Default) {
         val manifest = PortableContainer.validate(scope.platform, archive)
         require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
-        PortableZip.reader(archive).use { zip ->
+        PortableZip.reader(archive).closeAfter { zip ->
             val snapshot = parse(zip, manifest.schemaVersion)
             validateGraph(snapshot, manifest)
             snapshot.rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.distinct().forEach { id ->
@@ -112,7 +113,7 @@ internal object PortableRestorePrototype {
             withContext(Dispatchers.Default) {
                 val manifest = PortableContainer.validate(scope.platform, archive)
                 require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
-                PortableZip.reader(archive).use { zip ->
+                PortableZip.reader(archive).closeAfter { zip ->
                     val snapshot = parse(zip, manifest.schemaVersion)
                     validateGraph(snapshot, manifest)
                     val oldImages = scope.database.walletDao().imagePaths().filter { it.isNotBlank() }
@@ -348,8 +349,8 @@ internal object PortableRestorePrototype {
         require(scope.platform.version.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck")) { "Sandbox required" }
         val privateArchive = PortableFiles.tempFile(scope.platform, "portable-restore-", ".zip")
         try {
-            PortableFiles.source(archive).use { input ->
-                PortableFiles.sink(privateArchive).use { output ->
+            PortableFiles.source(archive).closeAfter { input ->
+                PortableFiles.sink(privateArchive).closeAfter { output ->
                     copyBuffered(input, output, MAX_ARCHIVE)
                     output.flush()
                     scope.platform.syncFile(privateArchive.toString())
@@ -357,7 +358,7 @@ internal object PortableRestorePrototype {
             }
             val manifest = PortableContainer.validate(scope.platform, privateArchive)
             require(manifest.schemaVersion in 10..WALLET_SCHEMA_VERSION) { "Unsupported data schema" }
-            PortableZip.reader(privateArchive).use { zip ->
+            PortableZip.reader(privateArchive).closeAfter { zip ->
                 val snapshot = parse(zip, manifest.schemaVersion)
                 validateGraph(snapshot, manifest)
                 val connectionIds = remapConnectionIds(scope, snapshot.rows.getValue("remote_connections"))
@@ -416,7 +417,7 @@ internal object PortableRestorePrototype {
         parseTables.groupBy { it.section }.forEach { (section, expectedTables) ->
             val entry = requireNotNull(zip.entry("${PREFIX}data/$section.json"))
             require(requireNotNull(entry.size) in 0..PortableContainer.MAX_DATA)
-            PortableJsonReader(zip.open("${PREFIX}data/$section.json"), MAX_STRING * 6).use { reader ->
+            PortableJsonReader(zip.open("${PREFIX}data/$section.json"), MAX_STRING * 6).closeAfter { reader ->
                 val seen = mutableSetOf<String>()
                 reader.beginObject()
                 while (reader.hasNext()) {
@@ -468,7 +469,7 @@ internal object PortableRestorePrototype {
         }
         val preferencesEntry = requireNotNull(zip.entry("${PREFIX}data/preferences.json"))
         require(requireNotNull(preferencesEntry.size) in 0..PortableContainer.MAX_DATA)
-        val preferences = PortableJsonReader(zip.open("${PREFIX}data/preferences.json"), MAX_STRING * 6).use { reader ->
+        val preferences = PortableJsonReader(zip.open("${PREFIX}data/preferences.json"), MAX_STRING * 6).closeAfter { reader ->
             var current: String? = null
             var hidden: Boolean? = null
             var primary: String? = null
@@ -671,8 +672,8 @@ internal object PortableRestorePrototype {
         val info = manifest.files.getValue(entryName)
         val hash = scope.platform.newSha256()
         var size = 0L
-        zip.open(entryName).use { input ->
-            PortableFiles.sink(path).use { output ->
+        zip.open(entryName).closeAfter { input ->
+            PortableFiles.sink(path).closeAfter { output ->
                 val buffer = ByteArray(32768)
                 while (true) {
                     val count = input.read(buffer)
@@ -709,8 +710,8 @@ internal object PortableRestorePrototype {
         try {
             staged.files.forEach { (id, source) ->
                 val target = targets.getValue(id)
-                PortableFiles.source(source).use { input ->
-                    PortableFiles.sink(target).use { output ->
+                PortableFiles.source(source).closeAfter { input ->
+                    PortableFiles.sink(target).closeAfter { output ->
                         copyBuffered(input, output, PortableContainer.MAX_IMAGE_BYTES)
                         output.flush()
                         scope.platform.syncFile(target.toString())
@@ -748,7 +749,7 @@ internal object PortableRestorePrototype {
     }
 
     private fun validatePngEnvelope(file: Path) {
-        PortableFiles.source(file).use { input ->
+        PortableFiles.source(file).closeAfter { input ->
             val signature = input.readByteArray(8)
             if (!signature.contentEquals(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))) return
             var first = true

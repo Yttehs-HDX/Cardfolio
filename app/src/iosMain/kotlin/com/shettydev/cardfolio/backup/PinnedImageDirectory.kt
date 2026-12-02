@@ -1,4 +1,7 @@
 package com.shettydev.cardfolio.backup
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import com.shettydev.cardfolio.backup.PortableContainer.MAX_IMAGE_BYTES
 import kotlinx.cinterop.addressOf
@@ -16,6 +19,10 @@ import platform.posix.O_DIRECTORY
 import platform.posix.O_NOFOLLOW
 import platform.posix.O_RDONLY
 import platform.posix.SEEK_SET
+import platform.posix.stat
+import platform.posix.S_IFMT
+import platform.posix.S_IFREG
+import platform.posix.S_IFDIR
 import platform.posix.close
 import platform.posix.fstat
 import platform.posix.lseek
@@ -158,8 +165,8 @@ private fun platform.posix.stat.toIdentity(): FileIdentity = FileIdentity(
     inode = st_ino,
     size = st_size,
     links = st_nlink.toInt(),
-    isRegular = platform.posix.S_ISREG(st_mode),
-    isDirectory = platform.posix.S_ISDIR(st_mode),
+    isRegular = (st_mode.toInt() and S_IFMT) == S_IFREG,
+    isDirectory = (st_mode.toInt() and S_IFMT) == S_IFDIR,
     modifiedSeconds = st_mtimespec.tv_sec,
     modifiedNanos = st_mtimespec.tv_nsec,
     changedSeconds = st_ctimespec.tv_sec,

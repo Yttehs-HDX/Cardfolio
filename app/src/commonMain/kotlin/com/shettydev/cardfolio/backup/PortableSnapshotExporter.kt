@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import androidx.room.PooledConnection
 import androidx.room.immediateTransaction
@@ -127,7 +128,7 @@ internal object PortableSnapshotExporter {
                                         writeSection(this, section, images, output)
                                     }
                                 } + PortableContainer.EntrySource("${PREFIX}data/preferences.json") { output ->
-                                    PortableJsonWriter(output).use { writer ->
+                                    PortableJsonWriter(output).closeAfter { writer ->
                                         writer.beginObject()
                                             .name("currentProfile").value(limitedString(snapshotPreferences.currentProfile))
                                             .name("hideBalances").value(snapshotPreferences.hideBalances)
@@ -139,7 +140,7 @@ internal object PortableSnapshotExporter {
                                     }
                                 } + images.values.map { (name, image) ->
                                     PortableContainer.EntrySource("${PREFIX}images/$name") { output ->
-                                        checkNotNull(pinned).openSource(image).use { input -> copyBuffered(input, output, PortableContainer.MAX_IMAGE_BYTES) }
+                                        checkNotNull(pinned).openSource(image).closeAfter { input -> copyBuffered(input, output, PortableContainer.MAX_IMAGE_BYTES) }
                                     }
                                 }
                                 PortableContainer.write(scope.platform, destination, scope.platform.version.versionName, createdAt, schemaVersion.toInt(), counts, entries).also { created = true }
@@ -164,7 +165,7 @@ internal object PortableSnapshotExporter {
     }
 
     private suspend fun writeSection(connection: PooledConnection, section: Section, images: Map<String, Pair<String, PortableImageDirectory.Image>>, output: BufferedSink) {
-        PortableJsonWriter(output).use { writer ->
+        PortableJsonWriter(output).closeAfter { writer ->
             writer.beginObject()
             section.tables.forEach { table ->
                 writer.name(table.jsonName).beginArray()
@@ -187,7 +188,7 @@ internal object PortableSnapshotExporter {
     }
 
     private fun writeRow(output: Buffer, statement: SQLiteStatement, table: Table, images: Map<String, Pair<String, PortableImageDirectory.Image>>) {
-        PortableJsonWriter(output).use { writer ->
+        PortableJsonWriter(output).closeAfter { writer ->
             writer.beginObject()
             table.fields.forEachIndexed { index, field ->
                 writer.name(field.key)

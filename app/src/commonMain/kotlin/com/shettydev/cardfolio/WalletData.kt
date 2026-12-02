@@ -5,7 +5,8 @@ import androidx.room.ConstructedBy
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.*
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import com.shettydev.cardfolio.finance.ProfileSource
 import com.shettydev.cardfolio.finance.data.AccountBindingEntity
 import com.shettydev.cardfolio.finance.data.BalanceSnapshotEntity
@@ -25,7 +26,6 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
 import com.shettydev.cardfolio.finance.defaultCurrencyCode
-import okio.sink
 
 @Entity(tableName = "faces")
 data class FaceEntity(@PrimaryKey val id: String, val imagePath: String, val fit: String, val ratio: Float, val corner: Int, @ColumnInfo(defaultValue = "1") val zoom: Float = 1f, @ColumnInfo(defaultValue = "0") val offsetX: Float = 0f, @ColumnInfo(defaultValue = "0") val offsetY: Float = 0f, @ColumnInfo(defaultValue = "1") val showAccountName: Boolean = true, @ColumnInfo(defaultValue = "1") val showAmount: Boolean = true, @ColumnInfo(defaultValue = "0") val accountNameX: Float = 0f, @ColumnInfo(defaultValue = "1") val accountNameY: Float = 1f, @ColumnInfo(defaultValue = "1") val amountX: Float = 1f, @ColumnInfo(defaultValue = "1") val amountY: Float = 1f, @ColumnInfo(defaultValue = "1") val overlayTextScale: Float = 1f, val overlayTextColor: Long? = null, @ColumnInfo(defaultValue = "1") val accountNameScale: Float = 1f)
@@ -161,7 +161,7 @@ abstract class WalletDatabase : RoomDatabase() {
     abstract fun remoteDao(): RemoteDao
     companion object {
         val MIGRATION_11_12 = object : Migration(11, 12) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN displayCurrency TEXT")
                 db.execSQL("CREATE TABLE account_bindings_new (`profileId` TEXT NOT NULL, `entryId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`profileId`, `entryId`, `accountId`), FOREIGN KEY(`profileId`, `entryId`) REFERENCES `profile_entries`(`profileId`, `entryId`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`profileId`, `accountId`) REFERENCES `financial_accounts`(`profileId`, `id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
                 db.execSQL("INSERT INTO account_bindings_new(profileId, entryId, accountId, createdAt) SELECT profileId, entryId, accountId, createdAt FROM account_bindings")
@@ -177,7 +177,7 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_10_11 = object : Migration(10, 11) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN showAccountName INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN showAmount INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN accountNameX REAL NOT NULL DEFAULT 0")
@@ -187,13 +187,13 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_9_10 = object : Migration(9, 10) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN authMode TEXT NOT NULL DEFAULT 'MCP'")
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN displayName TEXT")
             }
         }
         val MIGRATION_8_9 = object : Migration(8, 9) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN originalCount INTEGER")
                 db.execSQL("DROP INDEX IF EXISTS index_remote_connections_profileId")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_remote_connections_profileId ON remote_connections (profileId)")
@@ -211,19 +211,19 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_7_8 = object : Migration(7, 8) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE remote_connections ADD COLUMN lastFailure TEXT")
             }
         }
         val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE remote_accounts ADD COLUMN cachedAt INTEGER")
                 db.execSQL("ALTER TABLE remote_accounts ADD COLUMN stale INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE remote_accounts SET cachedAt = (SELECT syncedAt FROM remote_connections WHERE id = remote_accounts.connectionId)")
             }
         }
         val MIGRATION_5_6 = object : Migration(5, 6) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `remote_connections` (`id` TEXT NOT NULL, `profileId` TEXT NOT NULL, `url` TEXT NOT NULL, `remoteProfileId` TEXT NOT NULL, `skipTls` INTEGER NOT NULL, `syncedAt` INTEGER, `truncated` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_remote_connections_profileId` ON `remote_connections` (`profileId`)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `remote_accounts` (`connectionId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `type` TEXT NOT NULL, `value` TEXT, `valueType` TEXT, `updatedAt` TEXT, PRIMARY KEY(`connectionId`, `accountId`), FOREIGN KEY(`connectionId`) REFERENCES `remote_connections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
@@ -232,24 +232,24 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN zoom REAL NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetX REAL NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE faces ADD COLUMN offsetY REAL NOT NULL DEFAULT 0")
             }
         }
         val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN showBalance INTEGER NOT NULL DEFAULT 0")
             }
         }
         val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE financial_accounts ADD COLUMN note TEXT NOT NULL DEFAULT ''")
             }
         }
         val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE `profiles` ADD COLUMN `sourceType` TEXT NOT NULL DEFAULT 'MANUAL'")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `financial_accounts` (`id` TEXT NOT NULL, " +
@@ -310,21 +310,21 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_12_13 = object : Migration(12, 13) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE entries ADD COLUMN cardKind TEXT NOT NULL DEFAULT 'PAYMENT'")
                 db.execSQL("ALTER TABLE entries ADD COLUMN network TEXT")
                 db.execSQL("UPDATE entries SET cardKind = 'ACCOUNT' WHERE category = 'Account'")
             }
         }
         val MIGRATION_13_14 = object : Migration(13, 14) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN overlayTextScale REAL NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE faces ADD COLUMN overlayTextColor INTEGER")
             }
         }
         // Move only untouched legacy defaults: account name top-left, amount bottom-left.
         val MIGRATION_14_15 = object : Migration(14, 15) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL(
                     "UPDATE faces SET accountNameY = 0, amountX = 0 " +
                         "WHERE accountNameX = 0 AND accountNameY = 1 AND amountX = 1 AND amountY = 1"
@@ -332,24 +332,24 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_15_16 = object : Migration(15, 16) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE faces ADD COLUMN accountNameScale REAL NOT NULL DEFAULT 1")
                 db.execSQL("UPDATE faces SET accountNameScale = overlayTextScale")
             }
         }
         val MIGRATION_16_17 = object : Migration(16, 17) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE entries ADD COLUMN tier TEXT")
             }
         }
         val MIGRATION_17_18 = object : Migration(17, 18) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE entries ADD COLUMN tiers TEXT")
             }
         }
         // Free-text categories collapse to the fixed card types; provider starts empty.
         val MIGRATION_18_19 = object : Migration(18, 19) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE entries ADD COLUMN provider TEXT NOT NULL DEFAULT ''")
                 db.execSQL(
                     "UPDATE entries SET category = CASE " +
@@ -361,17 +361,17 @@ abstract class WalletDatabase : RoomDatabase() {
             }
         }
         val MIGRATION_19_20 = object : Migration(19, 20) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN supportedCurrencies TEXT")
             }
         }
         val MIGRATION_20_21 = object : Migration(20, 21) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN includeInTotal INTEGER NOT NULL DEFAULT 1")
             }
         }
         val MIGRATION_21_22 = object : Migration(21, 22) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SQLiteConnection) {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN spendCurrencyAuto INTEGER NOT NULL DEFAULT 0")
             }
         }
@@ -402,7 +402,7 @@ class WalletRepository(
     suspend fun delete(id: String) = dao.removeFromProfile(profileId, id)
     suspend fun permanentlyDelete(id: String) = DataSafetyCoordinator.locked {
         val path = dao.permanentlyRemove(id)
-        if (path != null) withContext(Dispatchers.IO) {
+        if (path != null) withContext(Dispatchers.Default) {
             FaceThumbnails.delete(platform, path)
             runCatching { FileSystem.SYSTEM.delete(path.toPath()) }
         }
@@ -484,21 +484,21 @@ class WalletRepository(
             spendCurrencyAuto,
         )
         dao.setDisplayCurrency(profileId, entry.id, resolvedDisplay)
-        if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.IO) {
+        if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.Default) {
             FaceThumbnails.delete(platform, previous)
             runCatching { FileSystem.SYSTEM.delete(previous.toPath()) }
         }
     }
 
-    private suspend fun importImage(uri: String): String = withContext(Dispatchers.IO) {
+    private suspend fun importImage(uri: String): String = withContext(Dispatchers.Default) {
         val directory = platform.filesDir.toPath() / "card-faces"
         FileSystem.SYSTEM.createDirectories(directory)
         val source = directory / "face-${uuid4()}.source"
         try {
             val input = platform.openInput(uri)
                 ?: throw IllegalArgumentException(AppLocale.text(CardfolioResources.string.error_image_open))
-            input.use { stream ->
-                FileSystem.SYSTEM.sink(source).buffer().use { stream.readAll(it) }
+            input.closeAfter { stream ->
+                FileSystem.SYSTEM.sink(source).buffer().closeAfter { stream.readAll(it) }
             }
             require((FileSystem.SYSTEM.metadataOrNull(source)?.size ?: 0L) > 0L) {
                 AppLocale.text(CardfolioResources.string.error_image_empty)

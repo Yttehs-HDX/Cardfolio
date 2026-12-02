@@ -613,7 +613,7 @@ private val NetworkTiersSaver = mapSaver(
             val numberLocale = AppLocale.currentLocale()
             fun percent(value: Double) = Platform.formatNumber((value * 100).toString(), numberLocale, 0, 0, false) + "%"
             Column(
-                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).imeNestedScroll()
+                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(30.dp),
             ) {

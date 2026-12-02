@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import com.shettydev.cardfolio.PlatformServices
 import okio.Buffer
@@ -59,12 +60,12 @@ internal object PortableContainer {
         try {
             val files = linkedMapOf<String, FileInfo>()
             var total = 0L
-            PortableFiles.sink(destination).use { stream ->
-                PortableZip.writer(stream).use { zip ->
+            PortableFiles.sink(destination).closeAfter { stream ->
+                PortableZip.writer(stream).closeAfter { zip ->
                     entries.forEach { entry ->
                         val hash = platform.newSha256()
                         var size = 0L
-                        zip.putNextEntry(entry.name).use { output ->
+                        zip.putNextEntry(entry.name).closeAfter { output ->
                             val hashing = object : Sink {
                                 override fun write(source: Buffer, byteCount: Long) {
                                     source.require(byteCount)
@@ -86,7 +87,7 @@ internal object PortableContainer {
                         }
                         files[entry.name] = FileInfo(size, hash.digest().hex())
                     }
-                    zip.putNextEntry(MANIFEST).use { output ->
+                    zip.putNextEntry(MANIFEST).closeAfter { output ->
                         val writer = PortableJsonWriter(output)
                         writeManifest(writer, Manifest(VERSION, appVersion, createdAt, schemaVersion, counts, files))
                         writer.flush()
@@ -104,7 +105,7 @@ internal object PortableContainer {
     fun validate(platform: PlatformServices, file: Path): Manifest {
         require(PortableFiles.size(file) in 1..MAX_ARCHIVE) { "Archive size is invalid" }
         checkDirectoryBounds(file)
-        PortableZip.reader(file).use { zip ->
+        PortableZip.reader(file).closeAfter { zip ->
             val all = zip.entries
             require(all.size <= MAX_ENTRIES) { "Too many archive entries" }
             require(all.isNotEmpty() && all.none { it.isDirectory })
@@ -113,9 +114,9 @@ internal object PortableContainer {
             val manifestEntry = zip.entry(MANIFEST) ?: error("Missing manifest")
             val manifestSize = requireNotNull(manifestEntry.size)
             require(manifestSize in 1..MAX_MANIFEST)
-            val manifest = zip.open(MANIFEST).use { input ->
+            val manifest = zip.open(MANIFEST).closeAfter { input ->
                 val bytes = readLimited(input, MAX_MANIFEST)
-                val reader = PortableJsonReader(Buffer().write(bytes).buffer())
+                val reader = PortableJsonReader(Buffer().apply { write(bytes, 0, bytes.size) })
                 readManifest(reader).also { reader.requireEndDocument() }
             }
             require(manifest.version == VERSION) { "Unsupported backup version" }
@@ -132,7 +133,7 @@ internal object PortableContainer {
                 require(total <= MAX_TOTAL) { "Archive size limit exceeded" }
                 val hash = platform.newSha256()
                 var actual = 0L
-                zip.open(name).use { input ->
+                zip.open(name).closeAfter { input ->
                     val buffer = ByteArray(32768)
                     while (true) {
                         val read = input.read(buffer)
@@ -153,7 +154,7 @@ internal object PortableContainer {
         val fileSystem = PortableFiles.fileSystem
         val length = PortableFiles.size(file)
         require(length >= 22)
-        val end = fileSystem.source(file).buffer().use { it.skip(length - 22); it.readByteArray(22) }
+        val end = fileSystem.source(file).buffer().closeAfter { it.skip(length - 22); it.readByteArray(22) }
         require(end.intLe(0) == 0x06054b50)
         val disk = end.shortLe(4)
         val directoryDisk = end.shortLe(6)
@@ -174,10 +175,10 @@ internal object PortableContainer {
         writer.name("createdAt").value(manifest.createdAt)
         writer.name("schemaVersion").value(manifest.schemaVersion)
         writer.name("counts").beginObject()
-        manifest.counts.toSortedMap().forEach { (key, value) -> writer.name(key).value(value) }
+        manifest.counts.entries.sortedBy { it.key }.associate { it.key to it.value }.forEach { (key, value) -> writer.name(key).value(value) }
         writer.endObject()
         writer.name("files").beginObject()
-        manifest.files.toSortedMap().forEach { (name, info) ->
+        manifest.files.entries.sortedBy { it.key }.associate { it.key to it.value }.forEach { (name, info) ->
             writer.name(name).beginObject().name("size").value(info.size).name("sha256").value(info.sha256).endObject()
         }
         writer.endObject().endObject()

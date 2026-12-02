@@ -11,7 +11,7 @@ object ProfileBalanceSummary {
         accounts: List<FinancialAccount>,
         balanceOf: (FinancialAccount) -> Money
     ): Map<String, Money> {
-        val totals = sortedMapOf<String, Money>()
+        val totals = mutableMapOf<String, Money>()
         accounts
             .distinctBy { it.id }
             .filterNot { it.archived }

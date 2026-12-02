@@ -1,4 +1,8 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.darwin.NSObject
+import platform.UIKit.*
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
@@ -13,8 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.uikit.LocalUIViewController
 import kotlinx.cinterop.ObjCAction
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,7 +43,6 @@ import platform.Foundation.NSProcessInfo
 
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
-import platform.UIKit.UIAccessibility
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIAlertAction
 import platform.UIKit.UIAlertActionStyleDefault
@@ -59,7 +63,6 @@ import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerImageURL
 import platform.UIKit.UIImagePickerControllerOriginalImage
-import platform.UIKit.UIImagePickerControllerSourceTypePhotoLibrary
 import platform.UIKit.UILabel
 import platform.UIKit.UINavigationController
 import platform.UIKit.NSTextAlignmentCenter
@@ -68,13 +71,11 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UITabBarController
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
-import platform.UIKit.UIUserInterfaceLayoutDirectionRightToLeft
 import platform.UIKit.UIView
 import platform.UIKit.UIWindow
 import platform.UIKit.UIViewController
 import platform.UIKit.UIImagePNGRepresentation
 import platform.UIKit.animateWithDuration
-import platform.UIKit.whiteColor
 
 actual class SavedStateHandle actual constructor(initialState: Map<String, Any?>) {
     private val values = initialState.toMutableMap()
@@ -98,7 +99,7 @@ actual fun rememberPlatformSavedStateHandle(): SavedStateHandle = rememberSaveab
         save = { handle -> handle.keys().associateWith { handle.get<Any?>(it) } },
         restore = { SavedStateHandle(it) },
     ),
-) { SavedStateHandle() }
+) { SavedStateHandle(emptyMap()) }
 
 @Composable
 actual fun rememberImagePicker(onPicked: (String?) -> Unit): ImagePicker {
@@ -106,7 +107,7 @@ actual fun rememberImagePicker(onPicked: (String?) -> Unit): ImagePicker {
     val scope = rememberCoroutineScope()
     val picker = remember {
         UIImagePickerController().apply {
-            sourceType = UIImagePickerControllerSourceTypePhotoLibrary
+            sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
             delegate = IosImagePickerDelegate { path -> scope.launch { latest(path) } }
         }
     }
@@ -122,7 +123,7 @@ actual fun rememberImagePicker(onPicked: (String?) -> Unit): ImagePicker {
     }
 }
 
-private class IosImagePickerDelegate(private val onPicked: (String?) -> Unit) : NSObject(), UIImagePickerControllerDelegateProtocol {
+private class IosImagePickerDelegate(private val onPicked: (String?) -> Unit) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
     override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
         val path = copyPickedImage(
             didFinishPickingMediaWithInfo[UIImagePickerControllerImageURL] as? NSURL,
@@ -154,6 +155,7 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     IosEdgeBackHandler(enabled, false, onStart = {}, onEnd = { _, accepted -> if (accepted) latest() })
 }
 
+@Composable
 actual fun PlatformPredictiveBackHandler(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit) {
     val latest by rememberUpdatedState(onBack)
     val scope = rememberCoroutineScope()
@@ -177,8 +179,8 @@ private fun IosEdgeBackHandler(
     onStart: (Channel<Float>) -> Unit,
     onEnd: (Channel<Float>?, Boolean) -> Unit,
 ) {
-    val view = LocalView.current as? UIView ?: return
-    val rtl = UIApplication.sharedApplication.userInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft
+    val view = LocalUIViewController.current.view
+    val rtl = UIApplication.sharedApplication.userInterfaceLayoutDirection == UIUserInterfaceLayoutDirection.UIUserInterfaceLayoutDirectionRightToLeft
     DisposableEffect(view, enabled, predictive, rtl) {
         if (!enabled) return@DisposableEffect onDispose { }
         val recognizer = IosEdgeBackRecognizer(rtl, predictive, onStart, onEnd).apply {
@@ -284,11 +286,11 @@ actual fun PlatformWheelRefreshRate(enabled: Boolean, hz: Int) = Unit
 actual fun platformBlurSupported(): Boolean = true
 
 @Composable
-actual fun platformMotionScale(): Float = if (UIAccessibility.isReduceMotionEnabled) 0f else 1f
+actual fun platformMotionScale(): Float = if (UIAccessibilityIsReduceMotionEnabled()) 0f else 1f
 
 actual fun showPlatformToast(message: String) {
     NSOperationQueue.mainQueue.addOperationWithBlock {
-        val window = UIApplication.sharedApplication.windows.firstOrNull { ($0 as? UIWindow)?.isKeyWindow == true } as? UIWindow
+        val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow == true } as? UIWindow
             ?: return@addOperationWithBlock
         val label = UILabel(frame = window.bounds).apply {
             backgroundColor = UIColor.colorWithRed(0.12, 0.12, 0.12, 0.92)
@@ -334,7 +336,7 @@ actual fun resolveLocalTimestamp(value: String): kotlinx.datetime.Instant {
 actual suspend fun prewarmCardFaces(paths: Collection<String>) = FaceThumbnails.prewarm(Platform, paths)
 
 private fun topViewController(): UIViewController? {
-    val window = UIApplication.sharedApplication.windows.firstOrNull { ($0 as? UIWindow)?.isKeyWindow == true } as? UIWindow
+    val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow == true } as? UIWindow
     var current = window?.rootViewController
     while (current != null) {
         val presented = current.presentedViewController

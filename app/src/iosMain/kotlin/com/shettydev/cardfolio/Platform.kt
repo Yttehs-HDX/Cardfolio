@@ -1,4 +1,7 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -12,19 +15,19 @@ import platform.Foundation.NSFileHandle
 
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import okio.FileSystem
 import okio.BufferedSink
 import okio.BufferedSource
 import okio.Path.Companion.toPath
 import okio.buffer
-import okio.sink
-import platform.CommonCrypto.CC_SHA256
-import platform.CommonCrypto.CC_SHA256_DIGEST_LENGTH
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDecimalNumber
 import platform.Foundation.NSLocale
 import platform.Foundation.NSNotificationCenter
-import platform.Foundation.NSObjectProtocol
+import platform.darwin.NSObjectProtocol
 
 import platform.Foundation.NSNumberFormatter
 import platform.Foundation.NSNumberFormatterCurrencyStyle
@@ -33,7 +36,6 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSTimeZone
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
-import platform.UIKit.UIAccessibility
 import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
 import platform.UIKit.UINavigationController
@@ -56,9 +58,9 @@ actual object Platform : PlatformServices {
     override val cacheDir: String get() = IosAppStorage.cacheDir
     override val version: AppVersionInfo get() = appVersionInfo()
     override val dynamicColorSupported: Boolean get() = false
-    override val reduceMotion: Boolean? get() = UIAccessibility.isReduceMotionEnabled
+    override val reduceMotion: Boolean? get() = UIAccessibilityIsReduceMotionEnabled()
     override val is24Hour: Boolean
-        get() = !NSDateFormatter.dateFormatFromTemplate("j", 0, NSLocale(localeIdentifier = currentLocale())).contains('a', ignoreCase = true)
+        get() = !(NSDateFormatter.dateFormatFromTemplate("j", 0u, NSLocale(localeIdentifier = currentLocale())) ?: "").contains('a', ignoreCase = true)
 
     override fun currentLocale(): String = AppLocale.currentLocale()
     override fun deviceLocale(): String = AppLocale.deviceLocale()
@@ -71,13 +73,12 @@ actual object Platform : PlatformServices {
         locale: String,
         grouping: Boolean,
     ): String = numberFormatter(locale, NSNumberFormatterCurrencyStyle, grouping).apply {
-        currencyCode = currencyCode
+        this.currencyCode = currencyCode
         minimumFractionDigits = scale.toULong()
         maximumFractionDigits = scale.toULong()
     }.stringFromNumber(
         NSDecimalNumber(string = scaledDecimal(minorUnits, scale)),
-
-    )
+    ) ?: ""
 
     override fun formatNumber(
         value: String,
@@ -88,7 +89,7 @@ actual object Platform : PlatformServices {
     ): String = numberFormatter(locale, NSNumberFormatterDecimalStyle, grouping).apply {
         this.minimumFractionDigits = minimumFractionDigits.toULong()
         this.maximumFractionDigits = maximumFractionDigits.toULong()
-    }.stringFromNumber(NSDecimalNumber(string = value))
+    }.stringFromNumber(NSDecimalNumber(string = value)) ?: ""
 
 
     override fun decimalSymbols(locale: String): DecimalSymbols =
@@ -108,7 +109,7 @@ actual object Platform : PlatformServices {
         }.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochMillis / 1000.0))
 
     override fun bestDatePattern(skeleton: String, locale: String): String =
-        requireNotNull(NSDateFormatter.dateFormatFromTemplate(skeleton, 0, NSLocale(localeIdentifier = locale)))
+        requireNotNull(NSDateFormatter.dateFormatFromTemplate(skeleton, 0u, NSLocale(localeIdentifier = locale)))
 
     override fun currencyFractionDigits(code: String): Int? = runCatching {
         NSNumberFormatter().apply {
@@ -132,7 +133,7 @@ actual object Platform : PlatformServices {
         val digest = ByteArray(CC_SHA256_DIGEST_LENGTH)
         bytes.usePinned { input ->
             digest.usePinned { output ->
-                check(CC_SHA256(input.addressOf(0), bytes.size.toUInt(), output.addressOf(0)) != null)
+                check(CC_SHA256(input.addressOf(0).reinterpret<UByteVar>(), bytes.size.toUInt(), output.addressOf(0).reinterpret<UByteVar>()) != null)
             }
         }
         return digest
@@ -167,7 +168,7 @@ actual object Platform : PlatformServices {
 
     override fun databasePath(name: String): String = "$filesDir/$name".also { path ->
         val parent = path.substringBeforeLast('/', "")
-        if (parent.isNotEmpty()) check(FileSystem.SYSTEM.exists(parent.toPath()) || FileSystem.SYSTEM.createDirectories(parent.toPath()))
+        if (parent.isNotEmpty()) if (!FileSystem.SYSTEM.exists(parent.toPath())) FileSystem.SYSTEM.createDirectories(parent.toPath())
 
     }
 
@@ -188,7 +189,7 @@ actual object Platform : PlatformServices {
         val path = requireNotNull(fileUrl(uri).path)
         IosDocumentAccess.sink(path) ?: run {
             val parent = path.substringBeforeLast('/', "")
-            if (parent.isNotEmpty()) check(FileSystem.SYSTEM.exists(parent.toPath()) || FileSystem.SYSTEM.createDirectories(parent.toPath()))
+            if (parent.isNotEmpty()) if (!FileSystem.SYSTEM.exists(parent.toPath())) FileSystem.SYSTEM.createDirectories(parent.toPath())
             FileSystem.SYSTEM.sink(path.toPath()).buffer()
         }
     }.getOrNull()
@@ -229,7 +230,7 @@ actual object Platform : PlatformServices {
         if (value.contains("://")) NSURL(string = value) else NSURL.fileURLWithPath(value)
 
     private fun topViewController(): UIViewController? {
-        val window = UIApplication.sharedApplication.windows.firstOrNull { ($0 as? UIWindow)?.isKeyWindow == true } as? UIWindow
+        val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
         var current = window?.rootViewController
         while (current != null) {
             current = when (val presented = current.presentedViewController) {
@@ -270,8 +271,8 @@ private object IosScreenPrivacy {
 
     private fun update() {
         NSOperationQueue.mainQueue.addOperationWithBlock {
-            val window = UIApplication.sharedApplication.windows.firstOrNull { ($0 as? UIWindow)?.isKeyWindow == true } as? UIWindow
-            val visible = enabled && UIScreen.mainScreen.isCaptured && window != null
+            val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
+            val visible = enabled && UIScreen.mainScreen.isCaptured() && window != null
             if (!visible) {
                 overlay?.removeFromSuperview()
                 overlay = null
@@ -281,7 +282,7 @@ private object IosScreenPrivacy {
                 overlay?.removeFromSuperview()
                 val cover = UIView(frame = requireNotNull(window).bounds).apply {
                     backgroundColor = UIColor.colorWithRed(0.988, 0.973, 0.945, 1.0)
-                    isUserInteractionEnabled = false
+                    setUserInteractionEnabled(false)
                     autoresizingMask = platform.UIKit.UIViewAutoresizingFlexibleWidth or platform.UIKit.UIViewAutoresizingFlexibleHeight
                 }
                 requireNotNull(window).addSubview(cover)

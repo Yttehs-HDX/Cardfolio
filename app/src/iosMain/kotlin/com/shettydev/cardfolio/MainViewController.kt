@@ -1,8 +1,11 @@
 package com.shettydev.cardfolio
+import kotlinx.cinterop.*
+import platform.Foundation.*
+import platform.UIKit.*
 
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import platform.ComposeUIViewController.ComposeUIViewController
+import androidx.compose.ui.window.ComposeUIViewController
 import platform.Foundation.NSBundle
 import platform.UIKit.UIViewController
 import platform.UIKit.translatesAutoresizingMaskIntoConstraints

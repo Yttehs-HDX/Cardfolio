@@ -91,7 +91,7 @@ import com.shettydev.cardfolio.finance.Transaction
 import com.shettydev.cardfolio.finance.TransactionKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.Instant
 
 private data class BalancePreview(
@@ -411,7 +411,7 @@ private fun BalancePage(
                     if (records.isEmpty()) {
                         item { EmptyLedger(state.mode, selected.writable) }
                     } else {
-                        items(records, key = { it.javaClass.simpleName + it.id }) { event ->
+                        items(records, key = { it.id }) { event ->
                             BalanceEntryRow(
                                 event = event,
                                 mode = state.mode,

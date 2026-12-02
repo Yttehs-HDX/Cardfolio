@@ -1,4 +1,5 @@
 package com.shettydev.cardfolio.backup
+import com.shettydev.cardfolio.closeAfter
 
 import com.shettydev.cardfolio.PlatformServices
 import okio.Path
@@ -28,7 +29,7 @@ internal object RestoreJournal {
         val target = file(platform)
         val temporary = PortableFiles.tempFile(platform, "restore-journal-", ".tmp", platform.filesDir)
         try {
-            PortableFiles.sink(temporary).use { output ->
+            PortableFiles.sink(temporary).closeAfter { output ->
                 val writer = PortableJsonWriter(output)
                 writer.beginObject()
                 writer.name("version").value(VERSION)
@@ -38,7 +39,7 @@ internal object RestoreJournal {
                 writer.name("preferences").writePreferences(pending.preferences)
                 writer.name("previousPreferences").writePreferences(pending.previousPreferences)
                 writer.name("fingerprints").beginObject()
-                pending.fingerprints.toSortedMap().forEach { (table, value) -> writer.name(table).value(limited(value)) }
+                pending.fingerprints.entries.sortedBy { it.key }.associate { it.key to it.value }.forEach { (table, value) -> writer.name(table).value(limited(value)) }
                 writer.endObject()
                 writer.endObject()
                 writer.flush()
@@ -57,7 +58,7 @@ internal object RestoreJournal {
         val file = file(platform)
         if (!PortableFiles.fileSystem.exists(file)) return null
         val reader = PortableJsonReader(PortableFiles.source(file), MAX_STRING)
-        return reader.use {
+        return reader.closeAfter {
             var version: Int? = null
             var newImages: List<String>? = null
             var oldImages: List<String>? = null

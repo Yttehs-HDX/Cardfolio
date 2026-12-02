@@ -149,7 +149,7 @@ fun encodeNetworkTiers(tiers: Map<String, String>): String? {
     }.toMap()
     // Sorted keys keep the stored value stable; a LinkedHashMap keeps the declared Map type
     // so kotlinx.serialization uses the Map serializer instead of looking up TreeMap.
-    return cleaned.takeIf { it.isNotEmpty() }?.let { networkTierJson.encodeToString(LinkedHashMap(it.toSortedMap())) }
+    return cleaned.takeIf { it.isNotEmpty() }?.let { networkTierJson.encodeToString(LinkedHashMap(it.entries.sortedBy { it.key }.associate { it.key to it.value })) }
 }
 
 /** Reads one tier per network, tolerating malformed or legacy values. */

@@ -27,10 +27,24 @@ Android XML files under `app/src/androidMain/res` are the source for localized s
 
 ## Build and verification
 
+The build is pinned so a clean clone behaves the same on every machine:
+Gradle 8.11.1, Kotlin/KSP 2.2.21, Compose Multiplatform 1.9.3, Room 2.7.2 and
+JDK toolchain 17. The toolchain resolver in `settings.gradle.kts` downloads
+JDK 17 when the machine does not have it. An Android SDK (platform 36) is
+still required for the `:app` Android target; `ANDROID_HOME` or
+`local.properties` supplies it. iOS compilation additionally needs macOS and
+Xcode.
+
 Run the Android CI command unchanged:
 
 ```sh
 ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
+```
+
+Compile the iOS targets from any macOS checkout:
+
+```sh
+./gradlew --no-daemon :app:compileKotlinIosArm64 :app:compileKotlinIosSimulatorArm64
 ```
 
 Run all checks available on the current host:
@@ -38,6 +52,15 @@ Run all checks available on the current host:
 ```sh
 tools/verify-kmp.sh all
 ```
+
+`tools/verify-portability.py` is the shared-source rule table: `commonMain`
+may not import `android`/`java`/`androidx.sqlite.db`, call JVM-only APIs
+(`Dispatchers.IO`, `System.currentTimeMillis`, `synchronized`, `sortedMapOf`,
+`javaClass`, ...), and `iosMain` may not use `$0`-style lambda parameters or
+Apple-only package names that do not exist on the pinned Kotlin version. Add a
+rule there whenever a call site is fixed; CI runs the same check on Ubuntu and
+compiles both iOS targets on a macOS runner, so a non-portable change fails
+before it reaches another machine's checkout.
 
 The script rejects changes to `.github/workflows/ci.yml`. On Linux it compiles and links the iOS Kotlin targets and reports that `xcodebuild` requires macOS. On macOS it also builds the unsigned simulator app:
 

@@ -143,6 +143,12 @@ Android 8.0 及以上，以及 iOS 15 及以上。Android 发布页提供 arm64�
 
 Cardfolio 仍在持续更新。新版本会保留升级前的数据，但功能与界面可能继续调整；重要数据请定期导出备份。
 
+## 许可证
+
+Copyright © 2026 Shetty Yttehs。
+
+Cardfolio 采用 [PolyForm Strict License 1.0.0](LICENSE)。该许可证允许非商业使用，但不授予分发、修改或制作衍生作品的权利。
+
 ---
 
 <p align="center">

@@ -15,21 +15,21 @@ class WalletWheelMathTest {
         val ordered = fan.blades.sortedBy { it.distance }
         assertEquals(19, fan.blades.size)
         assertEquals(19, fan.blades.filter { it.interactive }.map { it.index }.distinct().size)
-        assertEquals((-90..90 step 10).map { it.toFloat() }, ordered.map { it.angle })
+        assertEquals(90f, ordered.first().angle, 0f)
         assertEquals((-9..9).toList(), ordered.map { it.copyId })
         assertEquals(0, fan.blades.single { it.active }.copyId)
         assertTrue(fan.blades.all { it.alpha == 1f })
-        assertEquals(List(18) { 10f }, ordered.map { it.angle }.zipWithNext { earlier, later -> later - earlier })
+        assertEquals(List(18) { 10f }, ordered.map { it.angle }.zipWithNext { earlier, later -> earlier - later })
     }
 
-    @Test fun angleMappingIsLinearMonotonicAndClampedToTheSemicircle() {
+    @Test fun angleMappingTurnsCounterclockwiseAndClampsToTheSemicircle() {
         val distances = (-100..100).map { it / 10f }
         val angles = distances.map { WheelMath.angleForDistance(it) }
         assertTrue(angles.all { it in -90f..90f })
-        assertTrue(angles.zipWithNext().all { (earlier, later) -> later >= earlier })
-        assertEquals(-90f, WheelMath.angleForDistance(-10f), 0f)
-        assertEquals(5f, WheelMath.angleForDistance(0.5f), 0f)
-        assertEquals(90f, WheelMath.angleForDistance(10f), 0f)
+        assertTrue(angles.zipWithNext().all { (earlier, later) -> later <= earlier })
+        assertEquals(90f, WheelMath.angleForDistance(-10f), 0f)
+        assertEquals(-5f, WheelMath.angleForDistance(0.5f), 0f)
+        assertEquals(-90f, WheelMath.angleForDistance(10f), 0f)
     }
 
     @Test fun activeCardIsWideAndAllowsIntentionalOuterCropping() {
@@ -44,7 +44,7 @@ class WalletWheelMathTest {
         assertTrue("active right region remains inside the viewport", pivotX <= 1240f)
         assertTrue("active center remains in the readable middle band", pivotY in 2353f * 0.35f..2353f * 0.55f)
         assertTrue("active card remains horizontally readable", activeCenterX - fan.cardWidth / 2f >= 0f)
-        val endpoint = fan.blades.single { it.angle == 90f }
+        val endpoint = fan.blades.single { it.angle == -90f }
         assertEquals(9f, endpoint.distance, 0f)
     }
 

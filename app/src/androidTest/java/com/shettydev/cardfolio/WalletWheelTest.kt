@@ -115,7 +115,7 @@ class WalletWheelTest {
         compose.setContent { MaterialTheme { WalletWheel(cards(), Modifier.testTag("wheel"), onOpen = {}, content = content()) } }
         swipeVertically(-100f)
         accessibilityWheel().assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "第 8 张，共 8 张；上下滑动旋转")
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "第 2 张，共 8 张；上下滑动旋转")
         )
         swipeVertically(100f)
         accessibilityWheel().assert(
@@ -123,7 +123,7 @@ class WalletWheelTest {
         )
         swipeVertically(100f)
         accessibilityWheel().assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "第 2 张，共 8 张；上下滑动旋转")
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "第 8 张，共 8 张；上下滑动旋转")
         )
     }
 
@@ -196,7 +196,7 @@ class WalletWheelTest {
         compose.setContent { MaterialTheme { WalletWheel(cards(), Modifier.testTag("wheel"), onOpen = {}, content = content()) } }
         compose.onNodeWithTag("wheel").performTouchInput {
             down(center)
-            moveBy(Offset(0f, 30.dp.toPx()))
+            moveBy(Offset(0f, -30.dp.toPx()))
         }
         assertEquals((-8..10).toSet(), copyBounds().keys)
         copyTag(2).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
@@ -342,12 +342,12 @@ class WalletWheelTest {
         compose.mainClock.advanceTimeBy(1000)
         val active = tag("wheel-0").fetchSemanticsNode().boundsInRoot
         val exposed = tag("wheel-1").fetchSemanticsNode().boundsInRoot
-        val tip = exposedTip(exposed, active, 10f)
+        val tip = exposedTip(exposed, active, -10f)
         compose.onNodeWithTag("wheel").performTouchInput { down(tip) }
         compose.mainClock.advanceTimeBy(80)
         assertEquals("selection starts before release", "wheel-1", selectedCardTag())
         compose.onNodeWithTag("wheel").performTouchInput {
-            moveBy(Offset(0f, 100f * compose.density.density))
+            moveBy(Offset(0f, -100f * compose.density.density))
         }
         val duringDrag = tag("wheel-1").fetchSemanticsNode().boundsInRoot
         assertTrue("drag continues after immediate selection", abs(duringDrag.top - exposed.top) > 2f || abs(duringDrag.height - exposed.height) > 2f)
@@ -364,7 +364,10 @@ class WalletWheelTest {
         compose.mainClock.advanceTimeBy(1000)
         val active = tag("wheel-0").fetchSemanticsNode().boundsInRoot
         val exposed = tag("wheel-1").fetchSemanticsNode().boundsInRoot
-        val tip = exposedTip(exposed, active, 10f)
+        val centers = copyBounds()
+        assertTrue("previous card is above the active card", centers.getValue(-1).y < centers.getValue(0).y)
+        assertTrue("next card is below the active card", centers.getValue(1).y > centers.getValue(0).y)
+        val tip = exposedTip(exposed, active, -10f)
         compose.onNodeWithTag("wheel").performTouchInput {
             click(tip)
         }
@@ -379,7 +382,7 @@ class WalletWheelTest {
         compose.setContent { MaterialTheme { WalletWheel(cards(), Modifier.testTag("wheel"), onOpen = {}, content = content()) } }
         val active = tag("wheel-0").fetchSemanticsNode().boundsInRoot
         val wrapped = tag("wheel-7").fetchSemanticsNode().boundsInRoot
-        val tip = exposedTip(wrapped, active, -10f)
+        val tip = exposedTip(wrapped, active, 10f)
         compose.onNodeWithTag("wheel").performTouchInput {
             click(tip)
         }
@@ -425,7 +428,7 @@ class WalletWheelTest {
         compose.mainClock.advanceTimeBy(1000)
         val active = tag("wheel-0").fetchSemanticsNode().boundsInRoot
         val exposed = tag("wheel-1").fetchSemanticsNode().boundsInRoot
-        val tip = exposedTip(exposed, active, 10f)
+        val tip = exposedTip(exposed, active, -10f)
         compose.onNodeWithTag("wheel").performTouchInput {
             click(tip)
         }
@@ -450,7 +453,7 @@ class WalletWheelTest {
         val idle = tag("wheel-1").fetchSemanticsNode().boundsInRoot
         wheel.performTouchInput {
             down(center)
-            moveBy(Offset(0f, -100f))
+            moveBy(Offset(0f, 100f))
         }
         val dragged = tag("wheel-1").fetchSemanticsNode().boundsInRoot
         assertTrue("drag rotates the blade", abs(dragged.top - idle.top) > 2f || abs(dragged.height - idle.height) > 2f)
@@ -495,7 +498,7 @@ class WalletWheelTest {
             }
         }
         val wheel = compose.onNodeWithTag("wheel")
-        wheel.performTouchInput { swipe(center, center + Offset(0f, -100f), durationMillis = 180) }
+        wheel.performTouchInput { swipe(center, center + Offset(0f, 100f), durationMillis = 180) }
         compose.mainClock.advanceTimeBy(1000)
         accessibilityWheel().assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "第 8 张，共 8 张；上下滑动旋转")
@@ -574,7 +577,7 @@ class WalletWheelTest {
 
         wheel.performTouchInput {
             down(center)
-            moveBy(Offset(0f, -100f))
+            moveBy(Offset(0f, 100f))
         }
         val midDrag = wheel.captureToImage().asAndroidBitmap()
         save(midDrag, "pinwheel-mid-drag.png")

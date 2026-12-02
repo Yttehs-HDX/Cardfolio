@@ -196,7 +196,7 @@ fun WalletWheel(
                             }
                             if (moved) {
                                 change.consume()
-                                position = startPosition + total / dragScale
+                                position = startPosition - total / dragScale
                             }
                         }
                         if (moved) {
@@ -346,5 +346,5 @@ internal object WheelMath {
     }
 
     fun angleForDistance(distance: Float): Float =
-        (distance * ANGLE_STEP).coerceIn(-MAX_ANGLE, MAX_ANGLE)
+        (-distance * ANGLE_STEP).coerceIn(-MAX_ANGLE, MAX_ANGLE)
 }

@@ -75,7 +75,7 @@ internal object IosImageCodec {
                             8u,
                             (image.width * 4).toULong(),
                             colorSpace,
-                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst,
+                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst.value,
                         ),
                     )
                     try {
@@ -152,7 +152,7 @@ internal object IosImageCodec {
                             8u,
                             (width * 4).toULong(),
                             colorSpace,
-                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst,
+                            kCGBitmapByteOrder32Little or CGImageAlphaInfo.kCGImageAlphaPremultipliedFirst.value,
                         ),
                     )
                     try {

@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio
 import kotlinx.cinterop.*
 import platform.Foundation.*
+import platform.darwin.*
 import platform.darwin.NSObject
 import platform.UIKit.*
 
@@ -215,24 +216,24 @@ private class IosEdgeBackRecognizer(
         val location = recognizer.locationInView(parent)
         when (recognizer.state) {
             UIGestureRecognizerStateBegan -> {
-                startX = location.x
-                if ((!rtl && startX > 32.0) || (rtl && startX < parent.bounds.size.width - 32.0)) {
-                    state = UIGestureRecognizerStateFailed
+                startX = location.useContents { x }
+                if ((!rtl && startX > 32.0) || (rtl && startX < parent.bounds.useContents { size.width } - 32.0)) {
+                    active = false
                     return
                 }
                 active = true
                 progress = 0f
-                if (predictive) channel = Channel(Channel.CONFLATED).also { onStart(it) }
+                if (predictive) channel = Channel<Float>(Channel.CONFLATED).also { onStart(it) }
             }
             UIGestureRecognizerStateChanged -> {
                 if (!active) return
-                val distance = if (rtl) startX - location.x else location.x - startX
-                progress = (distance / parent.bounds.size.width).toFloat().coerceIn(0f, 1f)
+                val distance = if (rtl) startX - location.useContents { x } else location.useContents { x } - startX
+                progress = (distance / parent.bounds.useContents { size.width }).toFloat().coerceIn(0f, 1f)
                 channel?.trySend(progress)
             }
             UIGestureRecognizerStateEnded -> {
                 if (!active) return
-                val velocity = recognizer.velocityInView(parent).x
+                val velocity = recognizer.velocityInView(parent).useContents { x }
                 val accepted = progress > 0.3f || (!rtl && velocity > 300.0) || (rtl && velocity < -300.0)
                 channel?.trySend(progress)
                 channel?.close()
@@ -252,8 +253,8 @@ private class IosEdgeBackRecognizer(
 
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         val parent = gestureRecognizer.view ?: return false
-        val x = gestureRecognizer.locationInView(parent).x
-        return (!rtl && x <= 32.0) || (rtl && x >= parent.bounds.size.width - 32.0)
+        val x = gestureRecognizer.locationInView(parent).useContents { x }
+        return (!rtl && x <= 32.0) || (rtl && x >= parent.bounds.useContents { size.width } - 32.0)
     }
 }
 
@@ -290,7 +291,7 @@ actual fun platformMotionScale(): Float = if (UIAccessibilityIsReduceMotionEnabl
 
 actual fun showPlatformToast(message: String) {
     NSOperationQueue.mainQueue.addOperationWithBlock {
-        val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow == true } as? UIWindow
+        val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
             ?: return@addOperationWithBlock
         val label = UILabel(frame = window.bounds).apply {
             backgroundColor = UIColor.colorWithRed(0.12, 0.12, 0.12, 0.92)
@@ -301,19 +302,19 @@ actual fun showPlatformToast(message: String) {
             numberOfLines = 0
             layer.cornerRadius = 12.0
             alpha = 0.0
-            isUserInteractionEnabled = false
+            setUserInteractionEnabled(false)
         }
-        val width = minOf(window.bounds.size.width - 32.0, 420.0)
-        val measured = label.sizeThatFits(CGSizeMake(width, window.bounds.size.height))
+        val width = minOf(window.bounds.useContents { size.width } - 32.0, 420.0)
+        val measured = label.sizeThatFits(CGSizeMake(width, window.bounds.useContents { size.height }))
         label.setFrame(CGRectMake(
-            (window.bounds.size.width - width) / 2.0,
-            window.bounds.size.height - measured.height - 120.0,
+            (window.bounds.useContents { size.width } - width) / 2.0,
+            window.bounds.useContents { size.height } - measured.useContents { height } - 120.0,
             width,
-            measured.height + 24.0,
+            measured.useContents { height } + 24.0,
         ))
         window.addSubview(label)
         UIView.animateWithDuration(0.2) { label.alpha = 1.0 }
-        NSOperationQueue.mainQueue.addOperationWithDelay(2.0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2_000_000_000L), dispatch_get_main_queue()) {
             UIView.animateWithDuration(0.2) {
                 label.alpha = 0.0
                 label.removeFromSuperview()
@@ -336,7 +337,7 @@ actual fun resolveLocalTimestamp(value: String): kotlinx.datetime.Instant {
 actual suspend fun prewarmCardFaces(paths: Collection<String>) = FaceThumbnails.prewarm(Platform, paths)
 
 private fun topViewController(): UIViewController? {
-    val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow == true } as? UIWindow
+    val window = UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
     var current = window?.rootViewController
     while (current != null) {
         val presented = current.presentedViewController

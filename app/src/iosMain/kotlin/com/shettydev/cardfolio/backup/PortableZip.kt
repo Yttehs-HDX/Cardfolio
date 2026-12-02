@@ -95,8 +95,8 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
                 check(compressedSize != UINT32_MAX && uncompressedSize != UINT32_MAX && localOffset != UINT32_MAX) { "ZIP64 is unsupported" }
                 val nameBytes = ByteArray(nameSize)
                 central.readFully(nameBytes)
-                check(central.skip(extraSize.toLong()) == extraSize.toLong()) { "Truncated ZIP directory" }
-                check(central.skip(commentSize.toLong()) == commentSize.toLong()) { "Truncated ZIP directory" }
+                skipOrThrow(central, extraSize.toLong())
+                skipOrThrow(central, commentSize.toLong())
                 val name = nameBytes.decodeToString()
                 parsed += Entry(name, method, crc, compressedSize, uncompressedSize, localOffset, name.endsWith('/'))
             }
@@ -300,7 +300,7 @@ private class EntryWriter(
 
     private fun pump(flush: Int): Int {
         output.usePinned {
-            stream.next_out = it.addressOf(0)
+            stream.next_out = it.addressOf(0).reinterpret<UByteVar>()
             stream.avail_out = output.size.toUInt()
             val status = deflate(stream.ptr, flush)
             check(status == Z_OK || status == Z_STREAM_END) { "Deflate failed with status $status" }
@@ -341,7 +341,7 @@ private class InflaterSource(private val compressed: BoundedSource) : Source {
             }
             val capacity = minOf(byteCount, output.size.toLong()).toInt()
             val status = output.usePinned {
-                stream.next_out = it.addressOf(0)
+                stream.next_out = it.addressOf(0).reinterpret<UByteVar>()
                 stream.avail_out = capacity.toUInt()
                 inflate(stream.ptr, Z_NO_FLUSH)
             }
@@ -417,6 +417,17 @@ private class ChecksumSource(
 actual object PortableZip {
     actual fun reader(path: Path): PortableZipReader = PortableZipReader(path)
     actual fun writer(destination: BufferedSink): PortableZipWriter = PortableZipWriter(destination)
+}
+
+private fun skipOrThrow(source: BufferedSource, byteCount: Long) {
+    var remaining = byteCount
+    val scratch = Buffer()
+    while (remaining > 0) {
+        val read = source.read(scratch, remaining)
+        if (read < 0) throw IllegalStateException("Truncated ZIP directory")
+        scratch.clear()
+        remaining -= read
+    }
 }
 
 private fun readShort(bytes: ByteArray, offset: Int): Int =

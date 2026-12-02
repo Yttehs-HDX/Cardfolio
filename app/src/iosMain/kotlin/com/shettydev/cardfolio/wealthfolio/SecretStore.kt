@@ -5,6 +5,7 @@ import platform.UIKit.*
 
 import com.shettydev.cardfolio.AppLocale
 import com.shettydev.cardfolio.CardfolioResources
+import com.shettydev.cardfolio.toByteArray
 
 import platform.CoreFoundation.CFTypeRefVar
 import kotlinx.cinterop.addressOf

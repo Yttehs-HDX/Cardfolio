@@ -172,7 +172,7 @@ actual object PortableCrypto {
 
 private fun deriveKey(password: String, salt: ByteArray, iterations: Int): ByteArray {
     val passwordBytes = password.encodeToByteArray()
-    val key = ByteArray(kCCKeySizeAES256)
+    val key = ByteArray(kCCKeySizeAES256.toInt())
     val status = run {
         salt.usePinned { saltPin ->
             key.usePinned { keyPin ->

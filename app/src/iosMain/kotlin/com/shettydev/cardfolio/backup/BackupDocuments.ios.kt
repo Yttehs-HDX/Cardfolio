@@ -2,6 +2,7 @@ package com.shettydev.cardfolio.backup
 import kotlinx.cinterop.*
 import com.shettydev.cardfolio.closeAfter
 import platform.Foundation.*
+import platform.darwin.NSObject
 import platform.UIKit.*
 
 import androidx.compose.runtime.Composable

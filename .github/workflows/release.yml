@@ -155,6 +155,11 @@ jobs:
           name: ios-${{ github.ref_name }}
           path: dist
 
+      - name: Verify downloaded IPA
+        run: |
+          cd dist
+          sha256sum --check "Cardfolio-$GITHUB_REF_NAME-ios-sideload.ipa.sha256"
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -214,6 +219,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Build unsigned iOS device app
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
       - name: Package iOS artifacts
         shell: bash
         run: |
@@ -236,6 +253,31 @@ jobs:
           sha256sum "$framework_zip" > "$framework_zip.sha256"
           sha256sum "$simulator_zip" > "$simulator_zip.sha256"
 
+      - name: Package IPA for re-signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="build/ios/Build/Products/Release-iphoneos/Cardfolio.app"
+          test -f "$app/Cardfolio"
+          test -f "$app/Info.plist"
+          test -d "$app/compose-resources"
+
+          staging="$(mktemp -d "$RUNNER_TEMP/ipa.XXXXXX")"
+          trap 'rm -rf "$staging"' EXIT
+          mkdir "$staging/Payload"
+          ditto "$app" "$staging/Payload/Cardfolio.app"
+          frameworks="$staging/Payload/Cardfolio.app/Frameworks"
+          if [[ -d "$frameworks" ]]; then
+            find "$frameworks" -depth -type d -name '*.framework' \
+              -exec codesign --force --sign - --preserve-metadata=identifier,entitlements {} +
+          fi
+
+          ipa="Cardfolio-$GITHUB_REF_NAME-ios-sideload.ipa"
+          ditto -c -k --keepParent "$staging/Payload" "dist/$ipa"
+          cd dist
+          unzip -tq "$ipa" Payload/Cardfolio.app/Cardfolio Payload/Cardfolio.app/Info.plist
+          shasum -a 256 "$ipa" > "$ipa.sha256"
+
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -243,6 +285,7 @@ jobs:
           path: |
             dist/*.xcframework.zip
             dist/*.app.zip
+            dist/*.ipa
             dist/*.sha256
           if-no-files-found: error
           retention-days: 90

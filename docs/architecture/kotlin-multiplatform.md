@@ -77,4 +77,4 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
   -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
 ```
 
-Tag releases build signed Android APKs with the existing names and mapping paths. They also publish an unsigned device XCFramework and an unsigned simulator app. The default iOS verification path needs no signing secrets.
+Tag releases publish signed Android APKs, a device IPA for re-signing, an unsigned device XCFramework, and an unsigned simulator app. CI builds the device app without Apple signing credentials. It applies a local ad-hoc signature only to embedded frameworks, if present, for AltSign compatibility. The static Cardfolio framework is linked into the executable, so it is not signed separately. Users re-sign the IPA before installing it on a device.

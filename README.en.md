@@ -101,7 +101,7 @@ Releases include APKs split by device architecture plus a universal APK:
 | `x86_64` / `x86` | Android emulators |
 | `universal` | Use when unsure; larger, but compatible with every device |
 
-Tag releases also include an unsigned device `XCFramework` and an unsigned iOS simulator app. The simulator app runs on an Apple silicon simulator. Installing the device framework on a physical iPhone or iPad requires your own signing identity.
+Download `Cardfolio-<tag>-ios-sideload.ipa` from GitHub Releases and use AltStore or another sideloading tool to re-sign and install it on your iPhone or iPad. The IPA has no Apple distribution signature and cannot be installed directly. Each release still includes an unsigned device `XCFramework` and an app for Apple silicon simulators.
 
 > [!WARNING]
 > Uninstalling the app deletes all data in its private storage. Export and keep backups regularly; a lost backup password cannot be recovered.
@@ -134,7 +134,7 @@ No. Cards, accounts and ledgers work offline by default. Cardfolio only goes onl
 All local data is deleted. Export a backup from Settings → Backup and restore first; a lost backup password cannot be recovered.
 
 **Which devices are supported?**
-Android 8.0 and newer, plus iOS 15 and newer. Android releases provide arm64, armv7 and x86 builds; choose universal if you are unsure. iOS release artifacts are unsigned.
+Android 8.0 and newer, plus iOS 15 and newer. Android releases provide arm64, armv7 and x86 builds. Choose universal if you are unsure. For a physical iOS device, re-sign the sideload IPA before installing it.
 
 **Is my data uploaded to the cloud?**
 No. There is no account system, advertising or telemetry, and remote connection credentials are not included in backups.

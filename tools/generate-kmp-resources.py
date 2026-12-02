@@ -102,14 +102,14 @@ ios = """package com.shettydev.cardfolio
 
 import androidx.compose.runtime.Composable
 import com.shettydev.cardfolio.resources.Res
-import com.shettydev.cardfolio.resources.pluralStringResource as composePluralStringResource
-import com.shettydev.cardfolio.resources.stringResource as composeStringResource
+import org.jetbrains.compose.resources.pluralStringResource as composePluralStringResource
+import org.jetbrains.compose.resources.stringResource as composeStringResource
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 
 actual open class ResourceId
 
-actual data class IosResourceId(
+data class IosResourceId(
     val string: StringResource? = null,
     val plural: PluralStringResource? = null,
 ) : ResourceId()

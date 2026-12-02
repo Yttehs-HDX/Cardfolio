@@ -198,7 +198,7 @@ private class IosEdgeBackRecognizer(
     private val predictive: Boolean,
     private val onStart: (Channel<Float>) -> Unit,
     private val onEnd: (Channel<Float>?, Boolean) -> Unit,
-) : UIPanGestureRecognizer(), UIGestureRecognizerDelegateProtocol {
+) : UIPanGestureRecognizer(target = null, action = null), UIGestureRecognizerDelegateProtocol {
     private var channel: Channel<Float>? = null
     private var startX = 0.0
     private var progress = 0f

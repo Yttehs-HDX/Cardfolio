@@ -143,6 +143,12 @@ No. There is no account system, advertising or telemetry, and remote connection 
 
 Cardfolio is under active development. New versions keep your existing data, but features and the interface may continue to change. Export backups regularly.
 
+## License
+
+Copyright © 2026 Shetty Yttehs.
+
+Cardfolio is licensed under the [PolyForm Strict License 1.0.0](LICENSE). It permits noncommercial use but does not grant permission to redistribute, modify, or create derivative works.
+
 ---
 
 <p align="center">

@@ -13,30 +13,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    needs: ios
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    outputs:
+      name: ${{ steps.tag.outputs.name }}
+      ios_version: ${{ steps.tag.outputs.ios_version }}
+      code: ${{ steps.tag.outputs.code }}
     steps:
-      - name: Check out tag
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-
-      - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "platform-tools"
-
       - name: Derive version from tag
+        id: tag
         shell: bash
         run: |
           set -euo pipefail
@@ -58,9 +43,38 @@ jobs:
             echo "::error::Tag '$tag' maps to unsupported versionCode $version_code."
             exit 1
           fi
-          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
-          echo "VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          {
+            echo "name=$version"
+            echo "ios_version=$major.$minor.$patch"
+            echo "code=$version_code"
+          } >> "$GITHUB_OUTPUT"
           echo "Building $version ($version_code)"
+
+  release:
+    needs: [version, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION_NAME: ${{ needs.version.outputs.name }}
+      VERSION_CODE: ${{ needs.version.outputs.code }}
+    steps:
+      - name: Check out tag
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "platform-tools"
 
       - name: Decode and validate release keystore
         shell: bash
@@ -172,8 +186,12 @@ jobs:
             dist/*
 
   ios:
+    needs: version
     runs-on: macos-15
     timeout-minutes: 60
+    env:
+      IOS_VERSION: ${{ needs.version.outputs.ios_version }}
+      VERSION_CODE: ${{ needs.version.outputs.code }}
     steps:
       - name: Check out tag
         uses: actions/checkout@v5
@@ -229,6 +247,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$IOS_VERSION" \
+            CURRENT_PROJECT_VERSION="$VERSION_CODE" \
             build
 
       - name: Package iOS artifacts
@@ -260,6 +280,8 @@ jobs:
           app="build/ios/Build/Products/Release-iphoneos/Cardfolio.app"
           test -f "$app/Cardfolio"
           test -f "$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$IOS_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$VERSION_CODE"
           test -d "$app/compose-resources"
 
           staging="$(mktemp -d "$RUNNER_TEMP/ipa.XXXXXX")"

@@ -81,7 +81,7 @@ java tools/GenerateCurrencyData.java | cmp - app/src/commonMain/kotlin/com/shett
 # Plain grep keeps this check dependency-free on stock macOS and CI images.
 grep -qE '^  ios:' .github/workflows/release.yml \
   || { echo "Release workflow has no ios job." >&2; exit 1; }
-grep -qE '^    needs: ios$' .github/workflows/release.yml \
+grep -qF '    needs: [version, ios]' .github/workflows/release.yml \
   || { echo "Release job does not depend on the ios job." >&2; exit 1; }
 grep -qE '^  badge:' .github/workflows/release.yml \
   || { echo "Release workflow has no badge job." >&2; exit 1; }

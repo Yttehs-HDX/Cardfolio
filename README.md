@@ -13,7 +13,7 @@
   <a href="https://github.com/Yttehs-HDX/Cardfolio/releases/latest"><img src="https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Download APK" height="28"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android 8.0+" height="28">
   <img src="https://img.shields.io/badge/languages-13-6E56CF?style=for-the-badge" alt="13 languages" height="28">
-  <a href="https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https://github.com/Yttehs-HDX/Cardfolio"><img src="https://archive.softwareheritage.org/badge/origin/https://github.com/Yttehs-HDX/Cardfolio/" alt="Software Heritage 源代码归档" height="28"></a>
+  <a href="https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https://github.com/Yttehs-HDX/Cardfolio"><img src="https://img.shields.io/badge/Software%20Heritage-Archived-F36A24?style=for-the-badge" alt="Software Heritage 源代码归档" height="28"></a>
 </p>
 
 <p align="center">

@@ -207,7 +207,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-2.1.20
+          key: konan-${{ runner.os }}-2.2.21
+
+      - name: Raise the Gradle heap for the Kotlin/Native link
+        # The Kotlin/Native compiler and LLVM run inside the Gradle JVM and need more than the
+        # 2 GiB default from the project's gradle.properties: at 2 GiB and at 3 GiB linking the
+        # release framework ends in OutOfMemoryError. This file also applies to the Gradle build
+        # phase embedAndSignAppleFrameworkForXcode that the xcodebuild steps below invoke:
+        # GRADLE_USER_HOME's gradle.properties overrides the project's, and the launcher reads
+        # it wherever it starts, unlike an environment variable such as GRADLE_OPTS.
+        run: echo 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
 
       - name: Build unsigned device framework
         run: ./gradlew --no-daemon :app:linkReleaseFrameworkIosArm64

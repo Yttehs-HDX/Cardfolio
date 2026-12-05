@@ -218,18 +218,29 @@ jobs:
         # it wherever it starts, unlike an environment variable such as GRADLE_OPTS.
         run: echo 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
 
-      - name: Build unsigned device framework
-        run: ./gradlew --no-daemon :app:linkReleaseFrameworkIosArm64
+      - name: Build unsigned iOS device app and framework
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$IOS_VERSION" \
+            CURRENT_PROJECT_VERSION="$VERSION_CODE" \
+            build
 
       - name: Assemble unsigned device XCFramework
         run: |
           set -euo pipefail
-          # xcodebuild assembles the XCFramework from the Kotlin/Native framework; Kotlin Gradle
-          # Plugin 2.1.20 exposes no Gradle task for this on a single-ABI device framework.
-          # xcodebuild refuses to overwrite an existing output directory.
+          # Use the framework linked by the device app's Gradle build phase.
+          framework=app/build/bin/iosArm64/releaseFramework/Cardfolio.framework
+          test -f "$framework/Cardfolio"
           rm -rf app/build/XCFrameworks/release/Cardfolio.xcframework
           xcodebuild -create-xcframework \
-            -framework app/build/bin/iosArm64/releaseFramework/Cardfolio.framework \
+            -framework "$framework" \
             -output app/build/XCFrameworks/release/Cardfolio.xcframework
 
       - name: Build unsigned simulator app
@@ -244,20 +255,6 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO \
-            build
-
-      - name: Build unsigned iOS device app
-        run: |
-          xcodebuild \
-            -project iosApp/iosApp.xcodeproj \
-            -scheme iosApp \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/ios \
-            CODE_SIGNING_ALLOWED=NO \
-            MARKETING_VERSION="$IOS_VERSION" \
-            CURRENT_PROJECT_VERSION="$VERSION_CODE" \
             build
 
       - name: Package iOS artifacts

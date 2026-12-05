@@ -630,7 +630,7 @@ private fun HistoryChart(
                 }
             }
     ) {
-        val values = points.map { it.total.floatValue() }
+        val values = FloatArray(points.size) { chartCoordinate(points[it].total) }
         if (values.any { !it.isFinite() }) return@Canvas
         val rawMin = values.minOrNull() ?: 0f
         val rawMax = values.maxOrNull() ?: 0f
@@ -643,8 +643,8 @@ private fun HistoryChart(
         fun x(date: LocalDate): Float =
             if (points.size == 1) size.width / 2f
             else 6.dp.toPx() + ((date.toEpochDays() - firstDay).toFloat() / (lastDay - firstDay).coerceAtLeast(1)) * horizontal
-        fun y(value: BigDecimal): Float =
-            3.dp.toPx() + (1f - ((value.floatValue() - low) / valueSpan)) * vertical
+        fun y(value: Float): Float =
+            3.dp.toPx() + (1f - ((value - low) / valueSpan)) * vertical
 
         drawLine(
             primary.copy(alpha = 0.09f),
@@ -661,7 +661,7 @@ private fun HistoryChart(
         drawLine(primary.copy(alpha = 0.14f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
 
         if (points.size == 1) {
-            val center = Offset(size.width / 2f, y(points.single().total))
+            val center = Offset(size.width / 2f, y(values[0]))
             val inset = 8.dp.toPx()
             drawLine(
                 primary.copy(alpha = 0.30f),
@@ -680,7 +680,7 @@ private fun HistoryChart(
         val path = Path()
         points.forEachIndexed { i, point ->
             val px = x(point.date)
-            val py = y(point.total)
+            val py = y(values[i])
             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         val fill = Path().apply {
@@ -697,9 +697,9 @@ private fun HistoryChart(
         )
         drawPath(path, lineBrush, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
-        val selected = points[selectedIndex.coerceIn(0, points.lastIndex)]
-        val sx = x(selected.date)
-        val sy = y(selected.total)
+        val selected = selectedIndex.coerceIn(0, points.lastIndex)
+        val sx = x(points[selected].date)
+        val sy = y(values[selected])
         drawLine(primary.copy(alpha = 0.35f), Offset(sx, 0f), Offset(sx, size.height), 1.dp.toPx())
         drawCircle(surfaceColor.copy(alpha = 0.95f), 5.5.dp.toPx(), Offset(sx, sy))
         drawCircle(primary, 3.5.dp.toPx(), Offset(sx, sy))

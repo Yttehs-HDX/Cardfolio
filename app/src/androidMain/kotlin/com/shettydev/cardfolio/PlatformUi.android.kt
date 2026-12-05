@@ -174,3 +174,6 @@ actual fun resolveLocalTimestamp(value: String): kotlinx.datetime.Instant {
 }
 
 actual suspend fun prewarmCardFaces(paths: Collection<String>) = FaceThumbnails.prewarm(Platform, paths)
+
+internal actual fun chartCoordinate(value: com.ionspin.kotlin.bignum.decimal.BigDecimal): Float =
+    value.floatValue(exactRequired = false)

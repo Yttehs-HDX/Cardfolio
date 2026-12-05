@@ -57,3 +57,5 @@ expect fun resolveLocalTimestamp(value: String): kotlinx.datetime.Instant
 
 expect suspend fun prewarmCardFaces(paths: Collection<String>)
 
+internal expect fun chartCoordinate(value: com.ionspin.kotlin.bignum.decimal.BigDecimal): Float
+

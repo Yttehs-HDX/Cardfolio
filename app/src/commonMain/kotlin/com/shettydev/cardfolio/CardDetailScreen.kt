@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
@@ -45,7 +44,6 @@ fun CardDetailScreen(
     onBack: () -> Unit,
     onBind: () -> Unit,
     onManageBalance: () -> Unit = {},
-    onToggleTotalInclusion: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     cardCurrency: String,
@@ -91,21 +89,6 @@ fun CardDetailScreen(
                             modifier = Modifier.testTag("detail-menu-balance"),
                             onClick = { menuOpen = false; onManageBalance() },
                         )
-                        if (card.showBalance) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(CardfolioResources.string.detail_include_in_total)) },
-                                leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
-                                trailingIcon = {
-                                    Switch(
-                                        checked = card.includeInTotal,
-                                        onCheckedChange = null,
-                                        modifier = Modifier.testTag("detail-total-switch"),
-                                    )
-                                },
-                                modifier = Modifier.testTag("detail-menu-total"),
-                                onClick = { menuOpen = false; onToggleTotalInclusion() },
-                            )
-                        }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         DropdownMenuItem(
                             text = { Text(stringResource(CardfolioResources.string.detail_remove_from_profile)) },

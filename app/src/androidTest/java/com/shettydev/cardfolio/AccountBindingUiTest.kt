@@ -50,6 +50,7 @@ class AccountBindingUiTest {
             }
         }
         try {
+            compose.setWalletBalancesHidden(false)
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
             openBindingDialog()
@@ -59,11 +60,16 @@ class AccountBindingUiTest {
             compose.onNodeWithText("完成").performClick()
             compose.waitUntil(30000) { runBlocking { bindings.binding("default", id)?.accountId == account.id } }
             assertEquals(account.id, runBlocking { bindings.binding("default", id)?.accountId })
-            openBindingDialog()
-            compose.onNodeWithText("显示卡面余额").performClick()
-            compose.onNodeWithText("取消").performClick()
-            compose.setWalletBalancesHidden(false)
             val amount = Money.parse("1234.00", "TWD").format()
+            val faceAmount = hasAnyAncestor(hasTestTag("card-info-amount")) and hasText(amount)
+            compose.waitUntil(30000) { compose.onAllNodes(faceAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            openBindingDialog()
+            compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("计入余额统计") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("取消").performClick()
+            compose.onNode(faceAmount, useUnmergedTree = true).assertIsDisplayed()
+            compose.setWalletBalancesHidden(false)
+            compose.onNodeWithTag("wallet-balance-subtitle").assertTextEquals("暂无余额")
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
             compose.setWalletBalancesHidden(true)
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
@@ -119,9 +125,6 @@ class AccountBindingUiTest {
                 runBlocking { bindings.bindingsForEntry("default", id).map { it.accountId }.toSet() == setOf(created.first.id, created.second.id) }
             }
             assertEquals("TWD", runBlocking { db.walletDao().displayCurrency("default", id) })
-            openBindingDialog()
-            compose.onNodeWithText("显示卡面余额").performClick()
-            compose.onNodeWithText("取消").performClick()
             val amount = Money.parse("123.45", "TWD").format()
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
         } finally {

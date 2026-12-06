@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">以下账户已绑定当前卡包的其他卡片。继续绑定后，顶栏总额仍会按账户去重，只计算一次。</string>
     <string name="binding_conflict_card">%1$s 已绑定：%2$s</string>
     <string name="binding_still_bind">仍然绑定</string>
-    <string name="binding_hide_balance">关闭卡面余额</string>
-    <string name="binding_show_balance">显示卡面余额</string>
     <string name="binding_search">搜索账户名称</string>
     <string name="binding_unbind">不绑定</string>
     <string name="binding_account_unavailable">账户不可用 · %1$s</string>

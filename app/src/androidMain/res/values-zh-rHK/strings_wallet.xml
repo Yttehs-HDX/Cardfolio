@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">淺紅色</string>
     <string name="editor_preview_hidden">餘額已全域隱藏；預覽會使用佔位文字。</string>
     <string name="editor_preview_unbound">尚未綁定戶口；預覽會使用佔位文字。</string>
-    <string name="editor_bind_hint">需先綁定戶口並開啟「顯示卡片餘額」，戶口資訊才會顯示在卡包中。</string>
     <string name="editor_corner_title">圓角半徑</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">借記卡、信用卡或預付卡；可留空。</string>

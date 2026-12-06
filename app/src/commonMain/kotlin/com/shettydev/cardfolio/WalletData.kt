@@ -55,7 +55,7 @@ internal fun DisplayCardRow.toDisplayCard(): DisplayCard {
     val spend = decodeCurrencyCodes(supportedCurrencies)
     // Cards saved before the auto flag existed have no explicit spend list; they follow the
     // balance display currency until the user picks currencies themselves.
-    return DisplayCard(entry.toModel(), face.toModel(), showBalance, includeInTotal, displayCurrency, spend, spendCurrencyAuto || spend.isEmpty())
+    return DisplayCard(entry.toModel(), face.toModel(), includeInTotal, displayCurrency, spend, spendCurrencyAuto || spend.isEmpty())
 }
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
@@ -83,7 +83,6 @@ abstract class WalletDao {
     @Transaction open suspend fun addToProfile(profileId: String, entryId: String) {
         insertMembership(ProfileEntry(profileId, entryId, nextPosition(profileId)))
     }
-    @Query("UPDATE profile_entries SET showBalance = :shown WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setShowBalance(profileId: String, entryId: String, shown: Boolean)
     @Query("UPDATE profile_entries SET includeInTotal = :included WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setIncludeInTotal(profileId: String, entryId: String, included: Boolean)
     @Query("UPDATE profile_entries SET displayCurrency = :currency WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setDisplayCurrency(profileId: String, entryId: String, currency: String?)
     @Query("SELECT displayCurrency FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun displayCurrency(profileId: String, entryId: String): String?

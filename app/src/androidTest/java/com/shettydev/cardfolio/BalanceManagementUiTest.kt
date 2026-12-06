@@ -112,7 +112,6 @@ class BalanceManagementUiTest {
                         onBack = {},
                         onBind = {},
                         onManageBalance = { page = true },
-                        onToggleTotalInclusion = {},
                         onEdit = {},
                         onRemove = {},
                         cardCurrency = "USD",

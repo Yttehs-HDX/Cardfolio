@@ -26,6 +26,7 @@ import com.ionspin.kotlin.bignum.decimal.BigDecimal
 import com.ionspin.kotlin.bignum.decimal.RoundingMode
 import kotlinx.datetime.Instant
 import com.shettydev.cardfolio.AppLocale
+import com.shettydev.cardfolio.BindingTotalToggle
 import com.shettydev.cardfolio.Platform
 import com.shettydev.cardfolio.PredictiveBackLayer
 import com.shettydev.cardfolio.CardfolioResources
@@ -357,7 +358,7 @@ import com.shettydev.cardfolio.WalletViewModel
 
 private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
-@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
+@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.remoteAccounts.collectAsStateWithLifecycle()
     val connection by vm.remoteConnection.collectAsStateWithLifecycle()
     val initial by remember(entryId, connection?.id) { vm.remoteBindingIds(entryId) }.collectAsState(initial = null)
@@ -377,6 +378,7 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
         .sorted()
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.remote_binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            BindingTotalToggle(entryId, vm, includeInTotal)
             Text(connection?.url.orEmpty())
             val connectionId = connection?.remoteProfileId
             val identity = when {
@@ -388,7 +390,6 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
             if (connection?.truncated == true) Text(stringResource(CardfolioResources.string.remote_binding_truncated), color = MaterialTheme.colorScheme.error)
             else Text(stringResource(CardfolioResources.string.remote_binding_local_only))
             OutlinedTextField(query, { query = it }, label = { Text(stringResource(CardfolioResources.string.remote_binding_search)) }, singleLine = true)
-            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(stringResource(if (showBalance) CardfolioResources.string.binding_hide_balance else CardfolioResources.string.binding_show_balance)) }
             connection?.let { selectedConnection ->
                 TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) { Text(stringResource(CardfolioResources.string.remote_binding_unbind)) }
                 filtered.forEach { account ->

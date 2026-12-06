@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">這些帳戶已綁定至此卡包中的其他卡片。若繼續，頂端合計仍只會計算每個帳戶一次。</string>
     <string name="binding_conflict_card">%1$s 已綁定至：%2$s</string>
     <string name="binding_still_bind">仍要綁定</string>
-    <string name="binding_hide_balance">隱藏卡片餘額</string>
-    <string name="binding_show_balance">顯示卡片餘額</string>
     <string name="binding_search">搜尋帳戶名稱</string>
     <string name="binding_unbind">不綁定</string>
     <string name="binding_account_unavailable">帳戶無法使用 · %1$s</string>

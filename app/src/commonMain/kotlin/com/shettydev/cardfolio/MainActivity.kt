@@ -135,7 +135,7 @@ internal fun editFingerprint(card: DisplayCard): String {
     PlatformScreenshotProtection(true)
     PlatformSecureScreen(
         accountPage || balanceEntry != null ||
-            (!hideBalances && cards.any { it.showBalance && balances.containsKey(it.entry.id) })
+            (!hideBalances && cards.any { balances.containsKey(it.entry.id) })
     )
     var editorMode by rememberSaveable { mutableIntStateOf(0) }
     var editCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -198,7 +198,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     if (pageId != null) {
                         val card = cards.firstOrNull { it.entry.id == pageId }
                         val balance = card?.let {
-                            when (val state = balanceUiState(it.entry.id, it.showBalance, hideBalances, balanceState, bindingCounts?.get(it.entry.id)?.let { count -> count > 0 })) {
+                            when (val state = balanceUiState(it.entry.id, hideBalances, balanceState, bindingCounts?.let { counts -> (counts[it.entry.id] ?: 0) > 0 })) {
                                 BalanceUiState.Hidden, BalanceUiState.Unbound -> null
                                 BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
                                 BalanceUiState.Error -> balances[it.entry.id] ?: CardBalance(stringResource(CardfolioResources.string.wallet_account_fallback), null, false)
@@ -211,7 +211,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                         CardDetailScreen(card, balance, sharedFace = sharedFace, onBack = { selected = null },
                             onBind = { if (card != null) bindingEntry = card.entry.id },
                             onManageBalance = { if (card != null) balanceEntry = card.entry.id },
-                            onToggleTotalInclusion = { if (card != null) vm.setCardIncludedInTotal(card.entry.id, !card.includeInTotal) },
                             onEdit = { if (card != null) { editCardId = card.entry.id; editDigest = editFingerprint(card); editCard = card; editorSessionId = uuid4().toString(); editorMode = 2 } },
                             onRemove = { if (card != null) delete = card },
                             cardCurrency = card?.let { cardCurrencies[it.entry.id] } ?: primaryCurrency,
@@ -268,7 +267,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     } else {
                                         val face: @Composable (DisplayCard, Boolean) -> Unit = { card, pointerClickable ->
                                             val open = { selected = card.entry.id }
-                                            val cardBalance = when (val state = balanceUiState(card.entry.id, card.showBalance, hideBalances, balanceState, bindingCounts?.get(card.entry.id)?.let { count -> count > 0 })) {
+                                            val cardBalance = when (val state = balanceUiState(card.entry.id, hideBalances, balanceState, bindingCounts?.let { counts -> (counts[card.entry.id] ?: 0) > 0 })) {
                                                 BalanceUiState.Hidden, BalanceUiState.Unbound -> null
                                                 BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
                                                 BalanceUiState.Error -> balances[card.entry.id] ?: CardBalance(stringResource(CardfolioResources.string.wallet_account_fallback), null, archived = false)
@@ -412,7 +411,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     WalletEntry(requireNotNull(editCardId), "", "", "", ""), CardFace("", "")
                 ) else null
                 key(editorSessionId) {
-                    val previewBalance = editorCard?.let { card -> if (hideBalances || !card.showBalance) null else balances[card.entry.id] }
+                    val previewBalance = if (hideBalances) null else editorCard?.let { balances[it.entry.id] }
                     CardEditor(displayedCard, { closeEditor() }, canSave = !draftOnly, draftOnly = draftOnly,
                         previewBalance = previewBalance, balanceGloballyHidden = hideBalances,
                         providerSuggestions = providerSuggestions,
@@ -433,8 +432,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     bindingEntry?.let { id ->
         val card = cards.firstOrNull { it.entry.id == id }
         val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
-        if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency, suggested) { bindingEntry = null }
-        else AccountBindingDialog(id, vm, card?.showBalance ?: false, card?.displayCurrency, suggested) { bindingEntry = null }
+        if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
+        else AccountBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
     }
     BindingConflictDialog(vm)
     if (showLibrary) CardLibraryDialog(
@@ -461,16 +460,14 @@ internal fun editFingerprint(card: DisplayCard): String {
                 Box(Modifier.fillMaxSize()) {
                     if (card.face.imagePath.isBlank()) PresetCardFace(card.entry.name, cardCategoryLabel(card.entry.category), Modifier.fillMaxSize(), if (decorativeFace) null else card.entry.name)
                     else FaceImage(card.face.imagePath, if (decorativeFace) null else card.entry.name, card.face.fit, CropTransform(card.face.zoom, card.face.offsetX, card.face.offsetY), highResolution = highResolution)
-                    if (balance != null) {
-                        CardInfoOverlay(
-                            cardName = card.entry.name,
-                            amountText = balance.amountDisplay(),
-                            settings = card.face.overlay,
-                            textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
-                            shadow = card.face.imagePath.isNotBlank(),
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
+                    CardInfoOverlay(
+                        cardName = card.entry.name,
+                        amountText = if (card.face.overlay.showAmount) balance?.amountDisplay().orEmpty() else "",
+                        settings = card.face.overlay,
+                        textColor = if (card.face.imagePath.isBlank()) presetOnContainer else androidx.compose.ui.graphics.Color.White,
+                        shadow = card.face.imagePath.isNotBlank(),
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
             } else {
                 Box(
@@ -883,12 +880,12 @@ private val NetworkTiersSaver = mapSaver(
                 ) {
                     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            OverlayToggleRow(
+                            LabeledSwitch(
                                 label = stringResource(CardfolioResources.string.editor_show_name),
                                 checked = showAccountName,
                                 onCheckedChange = { showAccountName = it },
                             )
-                            OverlayToggleRow(
+                            LabeledSwitch(
                                 label = stringResource(CardfolioResources.string.editor_show_amount),
                                 checked = showAmount,
                                 onCheckedChange = { showAmount = it },
@@ -1016,11 +1013,6 @@ private val NetworkTiersSaver = mapSaver(
                         resetDescription = stringResource(CardfolioResources.string.editor_reset_value, stringResource(CardfolioResources.string.editor_corner_title)),
                     )
                 }
-                Text(
-                    stringResource(CardfolioResources.string.editor_bind_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -1116,7 +1108,7 @@ private fun EditorValueRow(
 }
 
 @Composable
-private fun OverlayToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun LabeledSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)

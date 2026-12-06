@@ -2,6 +2,7 @@ package com.shettydev.cardfolio.backup
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -13,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.shettydev.cardfolio.AppLocale
@@ -127,6 +129,7 @@ internal fun BackupScreen(
                             OutlinedTextField(
                                 password, { password = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 label = { Text(stringResource(CardfolioResources.string.backup_password)) },
                                 supportingText = { Text(stringResource(CardfolioResources.string.backup_password_min)) },
                                 singleLine = true,
@@ -134,6 +137,7 @@ internal fun BackupScreen(
                             OutlinedTextField(
                                 confirmation, { confirmation = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 label = { Text(stringResource(CardfolioResources.string.backup_confirm_password)) },
                                 isError = confirmation.isNotEmpty() && confirmation != password,
                                 supportingText = if (confirmation.isNotEmpty() && confirmation != password) {
@@ -187,6 +191,7 @@ internal fun BackupScreen(
                             OutlinedTextField(
                                 importPassword, { importPassword = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 label = { Text(stringResource(CardfolioResources.string.backup_password)) },
                                 singleLine = true,
                             )

@@ -154,7 +154,6 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
             }
         }
     }
-    fun setCardBalance(entryId: String, shown: Boolean) = launch { db.walletDao().setShowBalance(profileId, entryId, shown) }
     fun setCardIncludedInTotal(entryId: String, included: Boolean) = launch {
         db.walletDao().setIncludeInTotal(profileId, entryId, included)
     }

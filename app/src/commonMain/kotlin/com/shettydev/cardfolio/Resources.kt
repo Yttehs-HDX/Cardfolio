@@ -192,10 +192,8 @@ expect object CardfolioResources {
         val binding_conflict_card: ResourceId
         val binding_display_currency: ResourceId
         val binding_fx_hint: ResourceId
-        val binding_hide_balance: ResourceId
         val binding_no_accounts: ResourceId
         val binding_search: ResourceId
-        val binding_show_balance: ResourceId
         val binding_still_bind: ResourceId
         val binding_title: ResourceId
         val binding_unbind: ResourceId
@@ -375,7 +373,6 @@ expect object CardfolioResources {
         val editor_align_right: ResourceId
         val editor_align_top: ResourceId
         val editor_balance_size: ResourceId
-        val editor_bind_hint: ResourceId
         val editor_card_currency_hint: ResourceId
         val editor_card_preview: ResourceId
         val editor_category_hint: ResourceId

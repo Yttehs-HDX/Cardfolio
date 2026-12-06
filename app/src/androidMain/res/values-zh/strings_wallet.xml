@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">浅红</string>
     <string name="editor_preview_hidden">全局余额已隐藏，预览使用占位文本。</string>
     <string name="editor_preview_unbound">当前未绑定账户，预览使用占位文本。</string>
-    <string name="editor_bind_hint">绑定账户并开启「显示卡面余额」后，账户信息才会显示在卡包中。</string>
     <string name="editor_corner_title">圆角半径</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">借记卡、信用卡或预付卡，可留空。</string>

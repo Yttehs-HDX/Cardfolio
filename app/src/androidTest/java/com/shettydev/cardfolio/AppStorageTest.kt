@@ -54,13 +54,13 @@ class AppStorageTest {
             assertEquals(0f, row.face.amountX, 0f)
             assertEquals(1f, row.face.amountY, 0f)
             first.walletDao().setLayout("default", "Grid")
-            first.walletDao().setShowBalance("default", "card", true)
+            first.walletDao().setIncludeInTotal("default", "card", false)
         } finally { first.close() }
         val second = AppStorage.openDatabase(isolated)
         try {
             assertNotSame(first, second)
             assertEquals("Grid", second.walletDao().profile("default").first()!!.layout)
-            assertTrue(second.walletDao().cards("default").first().single().showBalance)
+            assertEquals(false, second.walletDao().cards("default").first().single().includeInTotal)
             assertEquals(WALLET_SCHEMA_VERSION, second.openHelper.readableDatabase.version)
         } finally { second.close() }
     }

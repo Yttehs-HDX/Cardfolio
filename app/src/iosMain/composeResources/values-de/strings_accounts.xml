@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">Diese Konten sind bereits mit anderen Karten in diesem Profil verknüpft. Wenn Sie fortfahren, zählt die obere Summe jedes Konto weiterhin nur einmal.</string>
     <string name="binding_conflict_card">%1$s bereits verknüpft mit: %2$s</string>
     <string name="binding_still_bind">Trotzdem verknüpfen</string>
-    <string name="binding_hide_balance">Kartensaldo ausblenden</string>
-    <string name="binding_show_balance">Kartensaldo anzeigen</string>
     <string name="binding_search">Kontonamen suchen</string>
     <string name="binding_unbind">Nicht verknüpfen</string>
     <string name="binding_account_unavailable">Konto nicht verfügbar · %1$s</string>

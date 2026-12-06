@@ -24,7 +24,7 @@ class CardAccessibilityTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun announcesStateAndOpensDetail() {
-        val card = DisplayCard(WalletEntry("id", "face", "交通卡", "", "交通"), CardFace("face", "/missing"), showBalance = true)
+        val card = DisplayCard(WalletEntry("id", "face", "交通卡", "", "交通"), CardFace("face", "/missing"))
         var opened = false
         compose.setContent {
             val toggle = { opened = true }
@@ -51,7 +51,7 @@ class CardAccessibilityTest {
         val card = DisplayCard(WalletEntry("id", "face", "测试", "", ""), CardFace("face", "/missing"))
         compose.setContent {
             MaterialTheme {
-                CardDetailScreen(card, null, onBack = {}, onBind = {}, onToggleTotalInclusion = {}, onEdit = {}, onRemove = {}, cardCurrency = "CNY")
+                CardDetailScreen(card, null, onBack = {}, onBind = {}, onEdit = {}, onRemove = {}, cardCurrency = "CNY")
             }
         }
         compose.onNodeWithTag("detail-card-face").performClick()

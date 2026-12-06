@@ -227,7 +227,7 @@ private fun sumMoney(amounts: List<Money>): Money? =
 
 /**
  * Top-bar total. Every account is counted at most once even when several included cards bind it.
- * A card contributes only while it tracks its balance and is not opted out of the total.
+ * Only cards included in the total contribute their bound accounts.
  * Raw per-account amounts are summed per source currency and only then converted to
  * [primaryCurrency]; per-card display currencies never change the total.
  */
@@ -241,7 +241,7 @@ internal fun totalAccountBalance(
 ): TextRef {
     if (hidden) return TextRef.Resource(CardfolioResources.string.state_balance_hidden)
     val visibleEntries = cards.asSequence()
-        .filter { it.showBalance && it.includeInTotal }
+        .filter { it.includeInTotal }
         .map { it.entry.id }
         .toSet()
     val unique = LinkedHashMap<AccountIdentity, CardBalancePart>()

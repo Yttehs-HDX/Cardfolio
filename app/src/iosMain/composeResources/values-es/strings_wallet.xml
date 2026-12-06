@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">Rojo claro</string>
     <string name="editor_preview_hidden">Los saldos están ocultos globalmente; la vista previa usa texto de marcador de posición.</string>
     <string name="editor_preview_unbound">No hay ninguna cuenta vinculada; la vista previa usa texto de marcador de posición.</string>
-    <string name="editor_bind_hint">La información de la cuenta aparece en la cartera solo tras vincular una cuenta y activar «Mostrar saldo de la tarjeta».</string>
     <string name="editor_corner_title">Radio de esquina</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Débito, crédito o prepago; puede quedar en blanco.</string>

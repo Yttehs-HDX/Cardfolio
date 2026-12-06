@@ -50,7 +50,6 @@ class ProfileSwitchUiTest {
             bindings.bind(a, cardA, accountA.id); bindings.bind(b, cardB, accountB.id)
             events.addSnapshot(a, accountA.id, Clock.System.now(), Money.parse("123.45", "USD"))
             events.addSnapshot(b, accountB.id, Clock.System.now(), Money.parse("543.21", "USD"))
-            db.walletDao().setShowBalance(a, cardA, true); db.walletDao().setShowBalance(b, cardB, true)
         }
         fun switch(name: String) {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }

@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">Ces comptes sont déjà associés à d\'autres cartes de ce profil. Si vous continuez, le total de la barre supérieure comptera chaque compte une seule fois.</string>
     <string name="binding_conflict_card">%1$s est déjà associé à : %2$s</string>
     <string name="binding_still_bind">Associer quand même</string>
-    <string name="binding_hide_balance">Masquer le solde de la carte</string>
-    <string name="binding_show_balance">Afficher le solde de la carte</string>
     <string name="binding_search">Rechercher un nom de compte</string>
     <string name="binding_unbind">Ne pas associer</string>
     <string name="binding_account_unavailable">Compte indisponible · %1$s</string>

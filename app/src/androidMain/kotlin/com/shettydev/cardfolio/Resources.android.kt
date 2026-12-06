@@ -189,10 +189,8 @@ actual object CardfolioResources {
         actual val binding_conflict_card: ResourceId = com.shettydev.cardfolio.R.string.binding_conflict_card
         actual val binding_display_currency: ResourceId = com.shettydev.cardfolio.R.string.binding_display_currency
         actual val binding_fx_hint: ResourceId = com.shettydev.cardfolio.R.string.binding_fx_hint
-        actual val binding_hide_balance: ResourceId = com.shettydev.cardfolio.R.string.binding_hide_balance
         actual val binding_no_accounts: ResourceId = com.shettydev.cardfolio.R.string.binding_no_accounts
         actual val binding_search: ResourceId = com.shettydev.cardfolio.R.string.binding_search
-        actual val binding_show_balance: ResourceId = com.shettydev.cardfolio.R.string.binding_show_balance
         actual val binding_still_bind: ResourceId = com.shettydev.cardfolio.R.string.binding_still_bind
         actual val binding_title: ResourceId = com.shettydev.cardfolio.R.string.binding_title
         actual val binding_unbind: ResourceId = com.shettydev.cardfolio.R.string.binding_unbind
@@ -372,7 +370,6 @@ actual object CardfolioResources {
         actual val editor_align_right: ResourceId = com.shettydev.cardfolio.R.string.editor_align_right
         actual val editor_align_top: ResourceId = com.shettydev.cardfolio.R.string.editor_align_top
         actual val editor_balance_size: ResourceId = com.shettydev.cardfolio.R.string.editor_balance_size
-        actual val editor_bind_hint: ResourceId = com.shettydev.cardfolio.R.string.editor_bind_hint
         actual val editor_card_currency_hint: ResourceId = com.shettydev.cardfolio.R.string.editor_card_currency_hint
         actual val editor_card_preview: ResourceId = com.shettydev.cardfolio.R.string.editor_card_preview
         actual val editor_category_hint: ResourceId = com.shettydev.cardfolio.R.string.editor_category_hint

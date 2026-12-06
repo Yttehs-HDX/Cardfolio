@@ -265,11 +265,10 @@ class CardBalanceAggregationTest {
         assertTrue(all.archived)
     }
 
-    private fun card(id: String, showBalance: Boolean = true, includeInTotal: Boolean = true, displayCurrency: String? = null) =
+    private fun card(id: String, includeInTotal: Boolean = true, displayCurrency: String? = null) =
         DisplayCard(
             WalletEntry(id, id, id, "", ""),
             CardFace(id, ""),
-            showBalance = showBalance,
             includeInTotal = includeInTotal,
             displayCurrency = displayCurrency,
         )
@@ -280,8 +279,8 @@ class CardBalanceAggregationTest {
     private fun remote(accountId: String, connectionId: String, profileId: String = "p") =
         AccountIdentity(AccountSource.REMOTE, profileId, connectionId, accountId)
 
-    @Test fun totalSumsOnlyVisibleSameCurrencyCards() {
-        val cards = listOf(card("a"), card("b"), card("hidden", showBalance = false))
+    @Test fun totalSumsOnlyIncludedSameCurrencyCards() {
+        val cards = listOf(card("a"), card("b"), card("hidden", includeInTotal = false))
         val parts = mapOf(
             "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
             "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "CNY"))),
@@ -467,8 +466,8 @@ class CardBalanceAggregationTest {
         )
     }
 
-    @Test fun totalIsEmptyWhenEveryAccountIsArchivedOrNoCardShowsBalance() {
-        val cards = listOf(card("first"), card("hidden", showBalance = false))
+    @Test fun totalIsEmptyWhenEveryAccountIsArchivedOrExcluded() {
+        val cards = listOf(card("first"), card("hidden", includeInTotal = false))
         val parts = mapOf(
             "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"), archived = true)),
             "hidden" to listOf(part(id = "hidden", identity = manual("hidden"), amount = Money.parse("99.00", "CNY"))),

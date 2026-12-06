@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">これらのアカウントはすでにこのプロファイル内の他のカードに紐付けられています。続行しても、上部の合計では各アカウントは 1 回だけ集計されます。</string>
     <string name="binding_conflict_card">%1$s はすでに紐付け済み：%2$s</string>
     <string name="binding_still_bind">それでも紐付け</string>
-    <string name="binding_hide_balance">カード残高を非表示</string>
-    <string name="binding_show_balance">カード残高を表示</string>
     <string name="binding_search">アカウント名を検索</string>
     <string name="binding_unbind">紐付けしない</string>
     <string name="binding_account_unavailable">アカウントを利用できません · %1$s</string>

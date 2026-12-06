@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">Hellrot</string>
     <string name="editor_preview_hidden">Salden sind global ausgeblendet; die Vorschau verwendet Platzhaltertext.</string>
     <string name="editor_preview_unbound">Kein Konto verknüpft; die Vorschau verwendet Platzhaltertext.</string>
-    <string name="editor_bind_hint">Kontoangaben erscheinen im Wallet erst, wenn ein Konto verknüpft und „Kartensaldo anzeigen“ aktiviert ist.</string>
     <string name="editor_corner_title">Eckenradius</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Debit, Kredit oder Prepaid; kann leer bleiben.</string>

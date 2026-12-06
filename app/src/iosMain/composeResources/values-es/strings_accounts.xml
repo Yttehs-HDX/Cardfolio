@@ -59,8 +59,6 @@
     <string name="binding_conflict_body">Estas cuentas ya están vinculadas a otras tarjetas de este perfil. Si continúas, el total de la barra superior seguirá contando cada cuenta una sola vez.</string>
     <string name="binding_conflict_card">%1$s ya está vinculada a: %2$s</string>
     <string name="binding_still_bind">Vincular de todos modos</string>
-    <string name="binding_hide_balance">Ocultar saldo de la tarjeta</string>
-    <string name="binding_show_balance">Mostrar saldo de la tarjeta</string>
     <string name="binding_search">Buscar nombre de cuenta</string>
     <string name="binding_unbind">No vincular</string>
     <string name="binding_account_unavailable">Cuenta no disponible · %1$s</string>

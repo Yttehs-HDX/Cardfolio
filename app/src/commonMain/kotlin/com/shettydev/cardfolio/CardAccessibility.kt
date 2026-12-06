@@ -25,7 +25,8 @@ internal fun Modifier.cardAccessibility(
         ?: stringResource(CardfolioResources.string.accessibility_connections_unavailable)
     val description = stringResource(CardfolioResources.string.accessibility_card, card.entry.name, provider, category, profileName, connections)
     val balanceState = when {
-        balanceHidden || !card.showBalance -> stringResource(CardfolioResources.string.state_balance_hidden)
+        balanceHidden || !card.face.overlay.showAmount -> stringResource(CardfolioResources.string.state_balance_hidden)
+        balance == null -> stringResource(CardfolioResources.string.state_balance_unavailable)
         // The face shows the amount plus a translation-only marker; a screen reader needs the
         // meaning, since the dagger is not spoken.
         balance?.isPartial == true -> listOf(

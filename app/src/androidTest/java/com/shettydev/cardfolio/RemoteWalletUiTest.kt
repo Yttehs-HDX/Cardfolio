@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.*
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.shettydev.cardfolio.finance.Money
 import com.shettydev.cardfolio.finance.ProfileSource
 import com.shettydev.cardfolio.wealthfolio.*
 import kotlinx.coroutines.flow.first
@@ -49,12 +50,18 @@ class RemoteWalletUiTest {
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             openBindingDialog()
-            compose.onNodeWithText("显示卡面余额").performClick()
             compose.onNodeWithText("搜索账户名称").performTextInput("Sample acc")
             compose.onNodeWithText("Sample investment · EUR").assertDoesNotExist()
             compose.onNodeWithText("Sample account · USD").performClick()
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            val amount = Money.parse("12.34", "USD").format()
+            val faceAmount = hasAnyAncestor(hasTestTag("card-info-amount")) and hasText(amount)
+            compose.waitUntil(10000) { compose.onAllNodes(faceAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            openBindingDialog()
+            compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("计入余额统计") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("取消").performClick()
+            compose.onNode(faceAmount, useUnmergedTree = true).assertIsDisplayed()
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!
                 db.remoteDao().replaceCache(connection, emptyList(), 2000, true)

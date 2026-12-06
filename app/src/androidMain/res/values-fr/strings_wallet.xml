@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">Rouge clair</string>
     <string name="editor_preview_hidden">Les soldes sont masqués globalement ; l\'aperçu utilise un texte de remplacement.</string>
     <string name="editor_preview_unbound">Aucun compte n\'est associé ; l\'aperçu utilise un texte de remplacement.</string>
-    <string name="editor_bind_hint">Les informations de compte n\'apparaissent dans le portefeuille qu\'après avoir associé un compte et activé « Afficher le solde de la carte ».</string>
     <string name="editor_corner_title">Rayon des coins</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Débit, crédit ou prépayée ; peut rester vide.</string>

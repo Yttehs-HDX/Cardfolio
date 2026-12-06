@@ -67,7 +67,6 @@
     <string name="editor_color_light_red">Light red</string>
     <string name="editor_preview_hidden">Balances are hidden globally; the preview uses placeholder text.</string>
     <string name="editor_preview_unbound">No account is bound; the preview uses placeholder text.</string>
-    <string name="editor_bind_hint">Account info appears in the wallet only after binding an account and enabling Show card balance.</string>
     <string name="editor_corner_title">Corner radius</string>
     <string name="editor_corner_value">%1$d dp</string>
     <string name="editor_category_hint">Debit, credit or prepaid; may be left blank.</string>

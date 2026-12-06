@@ -55,7 +55,7 @@ fun BindingConflictDialog(vm: WalletViewModel) {
 }
 
 @Composable
-fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
+fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.allAccounts.collectAsState()
     val initial by remember(entryId) { vm.bindingIds(entryId) }.collectAsState(initial = null)
     var selected by remember(entryId) { mutableStateOf<Set<String>?>(null) }
@@ -74,7 +74,7 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
 
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            TextButton(onClick = { vm.setCardBalance(entryId, !showBalance) }) { Text(stringResource(if (showBalance) CardfolioResources.string.binding_hide_balance else CardfolioResources.string.binding_show_balance)) }
+            BindingTotalToggle(entryId, vm, includeInTotal)
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.binding_search)) }, singleLine = true)
             TextButton(onClick = { vm.setBindings(entryId, emptySet(), currency); dismiss() }) { Text(stringResource(CardfolioResources.string.binding_unbind)) }
             filtered.forEach { account ->
@@ -117,5 +117,12 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, showBalance: Bool
                 }
             }
         }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(CardfolioResources.string.action_close)) } })
+    }
+}
+
+@Composable
+internal fun BindingTotalToggle(entryId: String, vm: WalletViewModel, includeInTotal: Boolean) {
+    LabeledSwitch(stringResource(CardfolioResources.string.detail_include_in_total), includeInTotal) {
+        vm.setCardIncludedInTotal(entryId, it)
     }
 }

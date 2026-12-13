@@ -480,7 +480,10 @@ data class HistoryBindings(
     val authMode: String? = null,
     val remote: Map<String, List<String>> = emptyMap(),
     val local: Map<String, List<String>> = emptyMap(),
+    val url: String? = null,
 )
+
+internal data class HistoryLoad(val series: List<HistorySeries>, val cachedAt: Long? = null)
 
 /**
  * Owns one card's history request. Every new request increments a generation, so a late response
@@ -490,7 +493,7 @@ data class HistoryBindings(
  */
 internal class CardHistoryController(
     private val scope: CoroutineScope,
-    private val loader: suspend (HistoryRequest) -> List<HistorySeries>,
+    private val loader: suspend (HistoryRequest) -> HistoryLoad,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val today: () -> LocalDate = { Clock.System.now().toLocalDateTime(currentTimeZone()).date },
 ) {
@@ -554,6 +557,7 @@ internal class CardHistoryController(
         var previous: HistoryBindings? = null
         context.catch { }.collect { current ->
             if (previous != null && previous != current) {
+                cache.clear()
                 onInvalidate()
                 reset()
             }
@@ -572,11 +576,11 @@ internal class CardHistoryController(
         _state.value = CardHistoryUiState.Loading(request.entryId, request.range)
         job = scope.launch {
             try {
-                val series = loader(request)
+                val loaded = loader(request)
                 if (current != generation || active?.cacheKey != request.cacheKey) return@launch
-                val history = CardHistory(request, series, clock())
-                cache[request.cacheKey] = history
-                _state.value = CardHistoryUiState.Ready(request.entryId, history, fromCache = false)
+                val history = CardHistory(request, loaded.series, loaded.cachedAt ?: clock())
+                if (loaded.cachedAt == null) cache[request.cacheKey] = history
+                _state.value = CardHistoryUiState.Ready(request.entryId, history, fromCache = loaded.cachedAt != null)
             } catch (e: CancellationException) {
                 // The repository cancels when the connection or bindings changed. The context
                 // observer normally clears state first; if it has not emitted yet, reset here so

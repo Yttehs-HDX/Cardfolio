@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
@@ -177,14 +178,14 @@ class RemoteRepository(
     }
 
     /** Loads history for the accounts currently bound to [entryId], discarding stale results. */
-    suspend fun history(
+    internal suspend fun history(
         profileId: String,
         entryId: String,
         connectionId: String,
         accountIds: List<String>,
         startDate: LocalDate,
         endDate: LocalDate,
-    ): List<RemoteAccountHistory> = withContext(Dispatchers.Default) {
+    ): RemoteHistoryRead = withContext(Dispatchers.Default) {
         val requested = accountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
         require(requested.isNotEmpty()) { AppLocale.text(CardfolioResources.string.remote_error_unbound) }
         require(endDate >= startDate) { AppLocale.text(CardfolioResources.string.remote_error_history_range) }
@@ -210,21 +211,34 @@ class RemoteRepository(
         val password = secret.optionalString("password")
             ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
         val proof = secret.optionalString("proof")
-        val result = readRestHistory(
-            connectionId, connection.url, connection.remoteProfileId, password, proof,
-            connection.skipTls, currencies, startDate, endDate,
-        )
-        val now = dao.selected(profileId)
-        if (now?.connection?.id != connectionId || now.generation != selected.generation) {
-            throw CancellationException("Connection changed")
+        val result = try {
+            RemoteHistoryRead(readRestHistory(
+                connectionId, connection.url, connection.remoteProfileId, password, proof,
+                connection.skipTls, currencies, startDate, endDate,
+            ))
+        } catch (failure: WealthfolioException) {
+            if (failure.reason != WealthfolioException.Reason.NETWORK &&
+                failure.reason != WealthfolioException.Reason.TIMEOUT) throw failure
+            RemoteHistoryCache.lock.withLock {
+                RemoteHistoryCache.shared.load(connection, currencies, startDate, endDate)
+            } ?: throw failure
         }
-        val after = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.distinct().sorted()
-        if (after != requested) throw CancellationException("Bindings changed")
-        val returned = result.map { it.accountId }
-        require(returned.size == requested.size && returned.toSet() == requested.toSet()) {
-            AppLocale.text(CardfolioResources.string.remote_error_history_mismatch)
+        RemoteHistoryCache.lock.withLock {
+            val now = dao.selected(profileId)
+            if (now?.connection?.id != connectionId || now.generation != selected.generation) {
+                throw CancellationException("Connection changed")
+            }
+            val after = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.distinct().sorted()
+            if (after != requested) throw CancellationException("Bindings changed")
+            val sorted = result.accounts.sortedBy { it.accountId }
+            require(sorted.map { it.accountId } == requested) {
+                AppLocale.text(CardfolioResources.string.remote_error_history_mismatch)
+            }
+            if (result.cachedAt == null) {
+                RemoteHistoryCache.shared.save(connection, sorted, startDate, endDate, clock())
+            }
+            result.copy(accounts = sorted)
         }
-        result.sortedBy { it.accountId }
     }
 
     suspend fun reauthenticate(profileId: String, token: String) = withContext(Dispatchers.Default) {
@@ -307,6 +321,7 @@ class RemoteRepository(
             val page = result.asAccountPage()
             check(dao.replaceCache(updated, result.entities(connectionId), clock(), !page.isComplete, selected.generation + 1, page.originalCount))
         }
+        if (connection.url != serverUrl) RemoteHistoryCache.clear(connectionId)
         RemoteSessionStore.shared.invalidate(connectionId)
     }
 
@@ -322,6 +337,7 @@ class RemoteRepository(
             if (dao.connection(profileId)?.id == connectionId) check(dao.selectConnection(profileId, remaining.first()))
             dao.deleteConnection(connectionId)
         }
+        RemoteHistoryCache.clear(connectionId)
         RemoteSessionStore.shared.invalidate(connectionId)
         try {
             secrets.delete(connectionId)

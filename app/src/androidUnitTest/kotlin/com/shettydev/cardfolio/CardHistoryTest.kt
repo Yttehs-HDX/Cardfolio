@@ -286,7 +286,7 @@ class CardHistoryTest {
             val request = HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.YEAR, today)
             val controller = CardHistoryController(
                 scope,
-                loader = { aggregateCardHistory(listOf(history("a", "USD", point("2026-01-01", "10"))), request, 1L).series },
+                loader = { HistoryLoad(aggregateCardHistory(listOf(history("a", "USD", point("2026-01-01", "10"))), request, 1L).series) },
                 clock = { 1L },
                 today = { today },
             )
@@ -313,7 +313,7 @@ class CardHistoryTest {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
         try {
             val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
-            val controller = CardHistoryController(scope, loader = { emptyList() }, clock = { 1L }, today = { today })
+            val controller = CardHistoryController(scope, loader = { HistoryLoad(emptyList()) }, clock = { 1L }, today = { today })
             // A manual profile: no connection and no remote bindings, only the local ledger.
             val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1"))))
             controller.invalidateOn(contexts)
@@ -332,7 +332,7 @@ class CardHistoryTest {
         try {
             val request = HistoryRequest.create("card", null, emptyList(), listOf("l1"), HistoryRange.YEAR, today)
             var loads = 0
-            val controller = CardHistoryController(scope, loader = { loads++; emptyList() }, clock = { 1L }, today = { today })
+            val controller = CardHistoryController(scope, loader = { loads++; HistoryLoad(emptyList()) }, clock = { 1L }, today = { today })
             // Reordered but identical ids must not count as a change, or every database emission
             // would throw away the curve the user is looking at.
             val contexts = MutableStateFlow(HistoryBindings(local = mapOf("card" to listOf("l1", "l2"))))
@@ -689,7 +689,7 @@ class CardHistoryTest {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
         try {
             val gate = CompletableDeferred<List<HistorySeries>>()
-            val controller = CardHistoryController(scope, loader = { gate.await() }, clock = { 1L }, today = { today })
+            val controller = CardHistoryController(scope, loader = { HistoryLoad(gate.await()) }, clock = { 1L }, today = { today })
             controller.show(HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.WEEK, today))
             assertEquals(HistoryRange.WEEK, controller.state.value.range)
             controller.changeRange(HistoryRange.DAY)
@@ -731,7 +731,7 @@ class CardHistoryTest {
             val request = HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.MONTH, today)
             val controller = CardHistoryController(scope, loader = {
                 calls++
-                aggregateCardHistory(listOf(remote), request, 0L).series
+                HistoryLoad(aggregateCardHistory(listOf(remote), request, 0L).series)
             }, clock = { 7L }, today = { today })
             controller.show(request)
             val first = controller.state.value as CardHistoryUiState.Ready
@@ -753,7 +753,7 @@ class CardHistoryTest {
             val calls = mutableListOf<HistoryRequest>()
             val controller = CardHistoryController(scope, loader = { request ->
                 calls += request
-                if (request.connectionId == "old") old.await() else emptyList()
+                HistoryLoad(if (request.connectionId == "old") old.await() else emptyList())
             }, clock = { 1L }, today = { today })
             controller.show(HistoryRequest.create("card", "old", listOf("a"), emptyList(), HistoryRange.MONTH, today))
             assertTrue(controller.state.value is CardHistoryUiState.Loading)
@@ -779,7 +779,7 @@ class CardHistoryTest {
                     fail = false
                     throw IOException("offline")
                 }
-                emptyList()
+                HistoryLoad(emptyList())
             }, clock = { 1L }, today = { today })
             controller.show(request)
             val error = controller.state.value as CardHistoryUiState.Error
@@ -798,7 +798,7 @@ class CardHistoryTest {
             val requests = mutableListOf<HistoryRequest>()
             val controller = CardHistoryController(scope, loader = { request ->
                 requests += request
-                emptyList()
+                HistoryLoad(emptyList())
             }, clock = { 1L }, today = { today })
             controller.show(
                 HistoryRequest.create("card", "connection", listOf("a"), listOf("l"), HistoryRange.YEAR, today)
@@ -833,7 +833,7 @@ class CardHistoryTest {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
         try {
             var calls = 0
-            val controller = CardHistoryController(scope, loader = { calls++; emptyList() })
+            val controller = CardHistoryController(scope, loader = { calls++; HistoryLoad(emptyList()) })
             controller.unsupported("card", HistorySupport.MCP, TextRef.Resource(checkNotNull(historySupportMessageRes(HistorySupport.MCP))))
             val state = controller.state.value
             assertNotNull(state)

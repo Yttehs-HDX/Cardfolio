@@ -7,6 +7,7 @@ struct CardfolioApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .ignoresSafeArea(.all, edges: .vertical)
         }
     }
 }

@@ -40,7 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.plus
@@ -265,11 +265,23 @@ class FinanceRepositoryTest {
         assertEquals(Money.parse("20.00", "USD"), events.balance("b", b.id, day(2)))
     }
 
+    @Test fun failedCardInsertRollsBackNewAccount() = runBlocking {
+        createProfile("p")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER reject_card BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT, 'card rejected'); END"
+        )
+        assertThrows<android.database.sqlite.SQLiteConstraintException> {
+            createAccountWithCard(db, accounts, Platform, "p", AccountDraft(name = "Checking"), "USD")
+        }
+        assertTrue(accounts.accounts("p").isEmpty())
+        assertTrue(db.walletDao().cards("p").first().isEmpty())
+    }
+
     @Test fun accountCardBindsExistingAccountAndRemovalKeepsLedger() = runBlocking {
         createProfile("p")
         val account = createAccount("p", "Cash")
         events.addSnapshot("p", account.id, day(1), Money.parse("10.00", "USD"))
-        val id = AccountCardCreator(Platform, db).create("p", account.id, account.name)
+        val id = AccountCardCreator(db, Platform).create("p", account.id, account.name)
         val path = db.walletDao().cards("p").first().single().face.imagePath
         try {
             assertEquals(account.id, bindings.binding("p", id)!!.accountId)
@@ -345,8 +357,8 @@ class FinanceRepositoryTest {
         )
 
         assertEquals(Money.parse("30.00", "USD"), events.balance("p", account.id, day(31)))
-        assertTrue(updated.recordedAt.isAfter(transaction.recordedAt))
-        assertTrue(updated.updatedAt.isAfter(transaction.updatedAt))
+        assertTrue(updated.recordedAt > transaction.recordedAt)
+        assertTrue(updated.updatedAt > transaction.updatedAt)
         assertEquals("edited", updated.category)
     }
 
@@ -624,7 +636,7 @@ class FinanceRepositoryTest {
         throw AssertionError("Expected ${T::class.simpleName}, nothing was thrown")
     }
 
-    private class MutableClock(var value: Instant) : Clock() {
+    private class MutableClock(var value: Instant) : Clock {
         override fun now(): Instant = value
     }
 

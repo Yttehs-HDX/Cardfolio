@@ -57,6 +57,7 @@ actual object PortableCrypto {
         maxPlaintextBytes: Long,
     ): Long {
         try {
+            if (!source.request(16L)) throw PortableCryptoException(null)
             val cipher = cipher(Cipher.DECRYPT_MODE, password, salt, nonce, aad, iterations)
             val buffer = ByteArray(32 * 1024)
             var total = 0L

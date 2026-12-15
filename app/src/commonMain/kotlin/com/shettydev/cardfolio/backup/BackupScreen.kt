@@ -2,7 +2,7 @@ package com.shettydev.cardfolio.backup
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,8 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+
+import com.shettydev.cardfolio.PasswordField
+import com.shettydev.cardfolio.dismissKeyboardOnTap
 import androidx.compose.ui.unit.dp
 import com.shettydev.cardfolio.AppLocale
 import com.shettydev.cardfolio.CardfolioResources
@@ -91,7 +92,7 @@ internal fun BackupScreen(
             )
         }) { padding ->
             Column(
-                Modifier.fillMaxSize().imePadding().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Card(
@@ -126,24 +127,19 @@ internal fun BackupScreen(
                             Text(stringResource(CardfolioResources.string.backup_encrypt_checkbox))
                         }
                         if (encrypt) {
-                            OutlinedTextField(
+                            PasswordField(
                                 password, { password = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                next = true,
                                 label = { Text(stringResource(CardfolioResources.string.backup_password)) },
                                 supportingText = { Text(stringResource(CardfolioResources.string.backup_password_min)) },
-                                singleLine = true,
                             )
-                            OutlinedTextField(
+                            PasswordField(
                                 confirmation, { confirmation = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 label = { Text(stringResource(CardfolioResources.string.backup_confirm_password)) },
                                 isError = confirmation.isNotEmpty() && confirmation != password,
                                 supportingText = if (confirmation.isNotEmpty() && confirmation != password) {
                                     { Text(stringResource(CardfolioResources.string.backup_password_mismatch)) }
                                 } else null,
-                                singleLine = true,
                             )
                         }
                         Button(
@@ -188,12 +184,9 @@ internal fun BackupScreen(
                         }
                         if (state.needsPassword) {
                             Text(stringResource(CardfolioResources.string.backup_encrypted_prompt), style = MaterialTheme.typography.bodyMedium)
-                            OutlinedTextField(
+                            PasswordField(
                                 importPassword, { importPassword = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 label = { Text(stringResource(CardfolioResources.string.backup_password)) },
-                                singleLine = true,
                             )
                             Button(
                                 enabled = !state.busy && importPassword.isNotEmpty(),

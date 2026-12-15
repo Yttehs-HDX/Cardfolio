@@ -156,12 +156,14 @@ private fun FirstWalletScreen(controller: ProfileController, busy: Boolean, open
     }
 }
 
+private class ProfileNameEditor(val profile: ProfileEntity? = null) {
+    var name by mutableStateOf(profile?.name.orEmpty())
+}
+
 @Composable
 private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, openBackup: () -> Unit, close: () -> Unit) {
-    var nameFor by remember { mutableStateOf<ProfileEntity?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<ProfileNameEditor?>(null) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
-    var name by remember { mutableStateOf("") }
     AppAlertDialog(onDismissRequest = close, title = { Text(stringResource(CardfolioResources.string.profile_dialog_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
@@ -203,7 +205,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                     TextButton(
                         modifier = Modifier.semantics { contentDescription = renameDescription },
                         enabled = !busy,
-                        onClick = { name = profile.name; nameFor = profile },
+                        onClick = { editor = ProfileNameEditor(profile) },
                     ) { Text(stringResource(CardfolioResources.string.profile_rename_title)) }
                     if (selection.profiles.size > 1) {
                         TextButton(
@@ -223,17 +225,28 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                 )
             }
         }
-    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(CardfolioResources.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text(stringResource(CardfolioResources.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) } })
-    DialogWhen(creating || nameFor != null) {
-        AppAlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(stringResource(if (creating) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true) }, confirmButton = {
-            TextButton(enabled = !busy && name.isNotBlank(), onClick = {
-                if (canChange()) {
-                    if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
-                    close()
-                    creating = false; nameFor = null
-                }
-            }) { Text(stringResource(CardfolioResources.string.action_save)) }
-        }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
+    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(CardfolioResources.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { editor = ProfileNameEditor() }) { Text(stringResource(CardfolioResources.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) } })
+    DialogItem(editor) { draft ->
+        val profile = draft.profile
+        AppAlertDialog(
+            onDismissRequest = { editor = null },
+            title = {
+                Text(stringResource(if (profile == null) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title))
+            },
+            text = {
+                OutlinedTextField(draft.name, { draft.name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && draft.name.isNotBlank(), onClick = {
+                    if (canChange()) {
+                        if (profile == null) controller.create(draft.name) else controller.rename(profile.id, draft.name)
+                        editor = null
+                        close()
+                    }
+                }) { Text(stringResource(CardfolioResources.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { editor = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
+        )
     }
     DialogItem(deleting) { profile -> AppAlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(CardfolioResources.string.profile_delete_title)) }, text = { Text(stringResource(if (profile.sourceType == "WEALTHFOLIO") CardfolioResources.string.profile_delete_wealthfolio_body else CardfolioResources.string.profile_delete_manual_body, profile.name)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text(stringResource(CardfolioResources.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
 }

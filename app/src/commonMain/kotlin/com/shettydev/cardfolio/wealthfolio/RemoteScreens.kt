@@ -120,17 +120,14 @@ import com.shettydev.cardfolio.WalletViewModel
     var remoteId by rememberSaveable { mutableStateOf("") }
     var newUrl by rememberSaveable { mutableStateOf("") }
     var newSkipTls by rememberSaveable { mutableStateOf(false) }
-    var newToken by remember { mutableStateOf("") }
     var newRestMode by rememberSaveable { mutableStateOf(true) }
-    var newPassword by remember { mutableStateOf("") }
-    var newProof by remember { mutableStateOf("") }
     var newSelectedProfile by rememberSaveable { mutableStateOf("") }
     var reauthProof by remember { mutableStateOf("") }
     val restProfiles by vm.restProfiles.collectAsStateWithLifecycle()
     val restProfilesLoaded by vm.restProfilesLoaded.collectAsStateWithLifecycle()
     val selectedRestProfile = restProfiles.firstOrNull { it.id == newSelectedProfile }
     LaunchedEffect(addedConnection) {
-        addedConnection?.let { id -> pendingSelection = id; newToken = ""; newPassword = ""; newProof = ""; vm.clearRestProfiles(); addProfile = false; vm.consumeAddedConnection() }
+        addedConnection?.let { id -> pendingSelection = id; vm.clearRestProfiles(); addProfile = false; vm.consumeAddedConnection() }
     }
     LaunchedEffect(connection?.id, busy, error) {
         if (pendingSelection != null && (connection?.id == pendingSelection || (!busy && error != null))) pendingSelection = null
@@ -313,11 +310,14 @@ import com.shettydev.cardfolio.WalletViewModel
                     }
                 }
             }
-        }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newToken = ""; newPassword = ""; newProof = ""; newSelectedProfile = ""; vm.clearRestProfiles(); newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; newRestMode = true; addProfile = true }) { Text(stringResource(CardfolioResources.string.remote_add_profile)) } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text(stringResource(CardfolioResources.string.action_close)) } })
+        }, confirmButton = { TextButton(enabled = !busy, onClick = { chooseProfile = false; remoteId = ""; newSelectedProfile = ""; vm.clearRestProfiles(); newUrl = connection?.url.orEmpty(); newSkipTls = connection?.skipTls == true; newRestMode = true; addProfile = true }) { Text(stringResource(CardfolioResources.string.remote_add_profile)) } }, dismissButton = { TextButton(onClick = { chooseProfile = false }) { Text(stringResource(CardfolioResources.string.action_close)) } })
     }
     DialogItem(deletingConnection) { item -> AppAlertDialog(onDismissRequest = { deletingConnection = null }, title = { Text(stringResource(CardfolioResources.string.remote_delete_connection_title)) }, text = { Text(stringResource(CardfolioResources.string.remote_delete_connection_body)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (item.id == connection?.id) pendingSelection = connections.firstOrNull { it.id != item.id }?.id; vm.deleteConnection(profileId, item.id); deletingConnection = null; chooseProfile = false }) { Text(stringResource(CardfolioResources.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deletingConnection = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
     DialogWhen(addProfile) {
-        AppAlertDialog(onDismissRequest = { if (!busy) { addProfile = false; newToken = "" } }, title = { Text(stringResource(CardfolioResources.string.remote_add_profile)) }, text = {
+        var newToken by remember { mutableStateOf("") }
+        var newPassword by remember { mutableStateOf("") }
+        var newProof by remember { mutableStateOf("") }
+        AppAlertDialog(onDismissRequest = { if (!busy) addProfile = false }, title = { Text(stringResource(CardfolioResources.string.remote_add_profile)) }, text = {
             Column(Modifier.dismissKeyboardOnTap().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(newRestMode, onClick = { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
@@ -342,7 +342,7 @@ import com.shettydev.cardfolio.WalletViewModel
         }, confirmButton = { TextButton(enabled = !busy && newUrl.isNotBlank() && if (newRestMode) selectedRestProfile != null && newPassword.isNotEmpty() && (!selectedRestProfile.locked || newProof.isNotEmpty()) else remoteId.isNotBlank() && newToken.isNotBlank(), onClick = {
             pendingSelection = ""
             if (newRestMode) selectedRestProfile?.let { vm.addRestProfile(profileId, newUrl, it, newPassword, newProof.ifEmpty { null }, newSkipTls) } else vm.addRemoteProfile(profileId, newUrl, remoteId, newToken, newSkipTls)
-        }) { Text(stringResource(CardfolioResources.string.remote_test_select)) } }, dismissButton = { TextButton(enabled = !busy, onClick = { newToken = ""; newPassword = ""; newProof = ""; addProfile = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
+        }) { Text(stringResource(CardfolioResources.string.remote_test_select)) } }, dismissButton = { TextButton(enabled = !busy, onClick = { addProfile = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
     }
     DialogWhen(editingConnection) {
         AppAlertDialog(onDismissRequest = { if (!busy) { editingConnection = false; editCredential = ""; editProof = "" } }, title = { Text(stringResource(CardfolioResources.string.remote_edit_connection)) }, text = {

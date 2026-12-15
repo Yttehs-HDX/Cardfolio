@@ -115,45 +115,34 @@ actual object PortableCrypto {
         val initialCounter = if (nonce.size == 12) {
             nonce.copyOf(16).also { it[15] = 1 }
         } else {
-            GHash(hashKey).also { it.update(nonce) }.finish(0, nonce.size.toLong() * 8)
+            GHash(hashKey).also { it.updatePadded(nonce) }.finish(0, nonce.size.toLong() * 8)
         }
-        val ghash = GHash(hashKey).also { it.update(aad) }
-        ghash.pad()
+        val ghash = GHash(hashKey).also { it.updatePadded(aad) }
         val counter = initialCounter.copyOf()
-        val input = ByteArray(32 * 1024)
-        val held = ByteArray(16)
-        var heldSize = 0
+        incrementCounter(counter)
+        val tagSize = if (encrypt) 0L else 16L
+        val chunkSize = 32 * 1024L
         var total = 0L
-
-        fun process(bytes: ByteArray, offset: Int, count: Int) {
-            if (count == 0) return
-            require(total + count <= limit) { "Plaintext exceeds the allowed size" }
-            val output = cryptBytes(key, counter, bytes, offset, count)
-            ghash.update(output)
-            destination.write(output, 0, count)
-            total += count
-        }
-
+        // Keep the tag buffered and consume whole counter blocks until the final chunk.
         while (true) {
-            val count = source.read(input)
-            if (count < 0) break
-            if (count == 0) continue
-            if (encrypt) {
-                process(input, 0, count)
-            } else if (count >= 16) {
-                process(held, 0, heldSize)
-                heldSize = 0
-                process(input, 0, count - 16)
-                input.copyInto(held, 0, count - 16, count)
-                heldSize = 16
-            } else {
-                val overflow = maxOf(0, heldSize + count - 16)
-                process(held, 0, overflow)
-                held.copyInto(held, 0, overflow, heldSize)
-                heldSize -= overflow
-                input.copyInto(held, heldSize, 0, count)
-                heldSize += count
+            val full = source.request(chunkSize + tagSize)
+            val count = if (full) chunkSize else source.buffer.size - tagSize
+            check(count >= 0) { "Missing authentication tag" }
+            if (count == 0L) break
+            require(total + count <= limit) { "Plaintext exceeds the allowed size" }
+            val bytes = source.readByteArray(count)
+            val counters = ByteArray((bytes.size + 15) / 16 * 16)
+            for (offset in counters.indices step 16) {
+                counter.copyInto(counters, offset)
+                incrementCounter(counter)
             }
+            val mask = aesEcb(key, counters)
+            if (!encrypt) ghash.updatePadded(bytes)
+            for (index in bytes.indices) bytes[index] = (bytes[index].toInt() xor mask[index].toInt()).toByte()
+            if (encrypt) ghash.updatePadded(bytes)
+            destination.write(bytes)
+            total += count
+            if (!full) break
         }
         val expected = ghash.finish(aad.size.toLong() * 8, total * 8)
         val mask = aesEcb(key, initialCounter)
@@ -161,7 +150,7 @@ actual object PortableCrypto {
         if (encrypt) {
             destination.write(expected)
         } else {
-            check(heldSize == 16 && constantTimeEquals(expected, held)) { "Authentication failed" }
+            check(constantTimeEquals(expected, source.readByteArray(tagSize))) { "Authentication failed" }
         }
         destination.flush()
         total
@@ -226,17 +215,6 @@ private fun aesEcb(key: ByteArray, input: ByteArray): ByteArray {
     return output
 }
 
-private fun cryptBytes(key: ByteArray, counter: ByteArray, input: ByteArray, offset: Int, count: Int): ByteArray {
-    val blockCount = (count + 15) / 16
-    val counters = ByteArray(blockCount * 16)
-    for (block in 0 until blockCount) {
-        counters.copyInto(counters, block * 16, 0, 16)
-        incrementCounter(counter)
-    }
-    val mask = aesEcb(key, counters)
-    return ByteArray(count) { index -> (input[offset + index].toInt() xor mask[index].toInt()).toByte() }
-}
-
 private fun incrementCounter(counter: ByteArray) {
     for (index in 15 downTo 12) {
         val next = (counter[index].toInt() and 0xff) + 1
@@ -245,58 +223,66 @@ private fun incrementCounter(counter: ByteArray) {
     }
 }
 
-private class GHash(private val hashKey: ByteArray) {
-    private val state = ByteArray(16)
-    private val pending = ByteArray(16)
-    private var pendingSize = 0
+private const val GHASH_REDUCTION = -0x1F00000000000000L
 
-    fun update(bytes: ByteArray) {
+private class GHash(hashKey: ByteArray) {
+    private val hashHi = readLong(hashKey, 0)
+    private val hashLo = readLong(hashKey, 8)
+    private var stateHi = 0L
+    private var stateLo = 0L
+
+    fun updatePadded(bytes: ByteArray) {
         var offset = 0
-        while (offset < bytes.size) {
-            val count = minOf(16 - pendingSize, bytes.size - offset)
-            bytes.copyInto(pending, pendingSize, offset, offset + count)
-            pendingSize += count
-            offset += count
-            if (pendingSize == 16) {
-                multiply(pending)
-                pendingSize = 0
-            }
+        while (offset + 16 <= bytes.size) {
+            absorbLongs(readLong(bytes, offset), readLong(bytes, offset + 8))
+            offset += 16
+        }
+        if (offset < bytes.size) {
+            val last = bytes.copyInto(ByteArray(16), startIndex = offset)
+            absorbLongs(readLong(last, 0), readLong(last, 8))
         }
     }
 
     fun finish(aadBits: Long, cipherBits: Long): ByteArray {
-        val lengths = ByteArray(16)
-        writeLong(lengths, 0, aadBits)
-        writeLong(lengths, 8, cipherBits)
-        pad()
-        multiply(lengths)
-        return state.copyOf()
+        absorbLongs(aadBits, cipherBits)
+        val result = ByteArray(16)
+        writeLong(result, 0, stateHi)
+        writeLong(result, 8, stateLo)
+        return result
     }
 
-    fun pad() {
-        if (pendingSize != 0) {
-            pending.fill(0, pendingSize)
-            multiply(pending)
-            pendingSize = 0
+    private fun absorbLongs(blockHi: Long, blockLo: Long) {
+        val xHi = stateHi xor blockHi
+        val xLo = stateLo xor blockLo
+        var zHi = 0L
+        var zLo = 0L
+        var vHi = hashHi
+        var vLo = hashLo
+        for (bit in 63 downTo 0) {
+            val mask = -((xHi ushr bit) and 1L)
+            zHi = zHi xor (vHi and mask)
+            zLo = zLo xor (vLo and mask)
+            val carry = -(vLo and 1L)
+            vLo = (vLo ushr 1) or (vHi shl 63)
+            vHi = (vHi ushr 1) xor (GHASH_REDUCTION and carry)
         }
+        for (bit in 63 downTo 0) {
+            val mask = -((xLo ushr bit) and 1L)
+            zHi = zHi xor (vHi and mask)
+            zLo = zLo xor (vLo and mask)
+            val carry = -(vLo and 1L)
+            vLo = (vLo ushr 1) or (vHi shl 63)
+            vHi = (vHi ushr 1) xor (GHASH_REDUCTION and carry)
+        }
+        stateHi = zHi
+        stateLo = zLo
     }
+}
 
-    private fun multiply(block: ByteArray) {
-        val product = ByteArray(16)
-        val value = hashKey.copyOf()
-        for (bit in 0 until 128) {
-            if (state[bit / 8].toInt() and (0x80 ushr (bit % 8)) != 0) {
-                for (index in product.indices) product[index] = (product[index].toInt() xor value[index].toInt()).toByte()
-            }
-            val carry = value[15].toInt() and 1
-            for (index in 15 downTo 1) {
-                value[index] = ((value[index].toInt() ushr 1) or ((value[index - 1].toInt() and 1) shl 7)).toByte()
-            }
-            value[0] = ((value[0].toInt() ushr 1) or (carry shl 7)).toByte()
-            if (carry != 0) value[0] = (value[0].toInt() xor 0xe1).toByte()
-        }
-        product.copyInto(state)
-    }
+private fun readLong(source: ByteArray, offset: Int): Long {
+    var value = 0L
+    for (index in 0 until 8) value = (value shl 8) or (source[offset + index].toLong() and 0xff)
+    return value
 }
 
 private fun writeLong(target: ByteArray, offset: Int, value: Long) {

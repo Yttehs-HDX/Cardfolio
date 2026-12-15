@@ -4,7 +4,6 @@ import com.shettydev.cardfolio.closeAfter
 import platform.Foundation.*
 import platform.UIKit.*
 
-import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
@@ -52,12 +51,22 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
     actual val entries: List<PortableZipEntry>
 
     init {
+        val parsed = try {
+            parseEntries()
+        } catch (failure: Throwable) {
+            runCatching { file.close() }
+            throw failure
+        }
+        byName = parsed.associateBy { it.name }
+        entries = parsed.map { PortableZipEntry(it.name, it.uncompressedSize, it.isDirectory) }
+    }
+
+    private fun parseEntries(): List<Entry> {
         val size = file.size()
         require(size >= 22) { "Truncated ZIP archive" }
         val tailSize = minOf(size, 65_557L)
-        val tail = Buffer()
-        check(file.read(size - tailSize, tail, tailSize) == tailSize) { "Truncated ZIP archive" }
-        val bytes = tail.readByteArray()
+        val bytes = ByteArray(tailSize.toInt())
+        readFileFully(file, size - tailSize, bytes, "Truncated ZIP archive")
         var end = -1
         for (index in bytes.size - 22 downTo 0) {
             if (readInt(bytes, index) == END_HEADER && index + 22 + readShort(bytes, index + 20) == bytes.size) {
@@ -102,8 +111,7 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
             }
         }
         check(parsed.map { it.name }.distinct().size == parsed.size) { "Duplicate ZIP entry" }
-        byName = parsed.associateBy { it.name }
-        entries = parsed.map { PortableZipEntry(it.name, it.uncompressedSize, it.isDirectory) }
+        return parsed
     }
 
     actual fun entry(name: String): PortableZipEntry? = byName[name]?.let {
@@ -115,13 +123,27 @@ actual class PortableZipReader actual constructor(path: Path) : Closeable {
         if (entry.isDirectory) return Buffer()
         check(entry.localOffset <= file.size() - 30L) { "Invalid ZIP local header" }
         val header = ByteArray(30)
-        check(file.read(entry.localOffset, header, 0, header.size) == header.size) { "Truncated ZIP local header" }
+        readFileFully(file, entry.localOffset, header, "Truncated ZIP local header")
         check(readInt(header, 0) == LOCAL_HEADER) { "Invalid ZIP local header" }
         val dataOffset = entry.localOffset + 30 + readShort(header, 26) + readShort(header, 28)
         check(dataOffset <= file.size() && entry.compressedSize <= file.size() - dataOffset) { "Invalid ZIP entry bounds" }
         val compressed = BoundedSource(file.source(dataOffset), entry.compressedSize)
-        val decoded = if (entry.method == DEFLATE_METHOD) InflaterSource(compressed) else compressed
-        return ChecksumSource(decoded, entry.uncompressedSize, entry.crc).buffer()
+        val decoded = if (entry.method == DEFLATE_METHOD) {
+            try {
+                InflaterSource(compressed)
+            } catch (failure: Throwable) {
+                compressed.close()
+                throw failure
+            }
+        } else {
+            compressed
+        }
+        return try {
+            ChecksumSource(decoded, entry.uncompressedSize, entry.crc).buffer()
+        } catch (failure: Throwable) {
+            decoded.close()
+            throw failure
+        }
     }
 
     override fun close() = file.close()
@@ -239,19 +261,30 @@ actual class PortableZipWriter actual constructor(private val destination: Buffe
     )
 }
 
+private fun newZStream() = nativeHeap.alloc<z_stream> {
+    zalloc = null
+    zfree = null
+    opaque = null
+    next_in = null
+    avail_in = 0u
+}
+
 private class EntryWriter(
     private val destination: BufferedSink,
     private val onFinish: (Long, Long, Long) -> Unit,
 ) : Sink {
-    @OptIn(ExperimentalNativeApi::class)
-    private val stream = nativeHeap.alloc<z_stream>()
+    private val stream = newZStream()
     private val input = ByteArray(32 * 1024)
     private val output = ByteArray(32 * 1024)
     private val crc = PortableCrc32()
     private var closed = false
 
     init {
-        check(deflateInit2(stream.ptr, -1, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) == Z_OK) { "Cannot initialize deflate" }
+        val status = deflateInit2(stream.ptr, -1, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY)
+        if (status != Z_OK) {
+            nativeHeap.free(stream)
+            error("Cannot initialize deflate")
+        }
     }
 
     override fun write(source: Buffer, byteCount: Long) {
@@ -259,16 +292,21 @@ private class EntryWriter(
         var remaining = byteCount
         while (remaining > 0) {
             val count = minOf(remaining, input.size.toLong()).toInt()
-            check(source.read(input, 0, count) == count) { "Truncated ZIP entry source" }
+            source.readExact(input, 0, count, "Truncated ZIP entry source")
             crc.update(input, 0, count)
-            input.usePinned {
-                stream.next_in = it.addressOf(0).reinterpret<UByteVar>()
-                stream.avail_in = count.toUInt()
-                while (stream.avail_in > 0u) {
-                    val before = stream.avail_in
-                    pump(Z_NO_FLUSH)
-                    check(stream.avail_in < before) { "Deflate made no progress" }
+            try {
+                input.usePinned {
+                    stream.next_in = it.addressOf(0).reinterpret<UByteVar>()
+                    stream.avail_in = count.toUInt()
+                    while (stream.avail_in > 0u) {
+                        val beforeIn = stream.avail_in
+                        pump(Z_NO_FLUSH)
+                        val progressed = stream.avail_in < beforeIn || stream.avail_out < output.size.toUInt()
+                        check(progressed) { "Deflate made no progress" }
+                    }
                 }
+            } finally {
+                stream.next_in = null
             }
             remaining -= count
         }
@@ -276,18 +314,20 @@ private class EntryWriter(
 
     fun closeEntry() {
         if (closed) return
+        closed = true
         try {
+            stream.next_in = null
+            stream.avail_in = 0u
             while (true) {
                 val status = pump(Z_FINISH)
                 if (status == Z_STREAM_END) break
-                check(stream.avail_out == 0u) { "Deflate made no progress" }
+                val produced = output.size - stream.avail_out.toInt()
+                check(produced > 0) { "Deflate made no progress" }
             }
             val compressedSize = stream.total_out.toLong()
             val uncompressedSize = stream.total_in.toLong()
             check(compressedSize <= UINT32_MAX && uncompressedSize <= UINT32_MAX) { "ZIP64 is required" }
-            closed = true
             onFinish(compressedSize, uncompressedSize, crc.digest())
-
         } finally {
             deflateEnd(stream.ptr)
             nativeHeap.free(stream)
@@ -299,29 +339,38 @@ private class EntryWriter(
     override fun timeout(): Timeout = destination.timeout()
 
     private fun pump(flush: Int): Int {
-        output.usePinned {
+        val status = output.usePinned {
             stream.next_out = it.addressOf(0).reinterpret<UByteVar>()
             stream.avail_out = output.size.toUInt()
-            val status = deflate(stream.ptr, flush)
-            check(status == Z_OK || status == Z_STREAM_END) { "Deflate failed with status $status" }
-            val produced = output.size - stream.avail_out.toInt()
-            if (produced > 0) destination.write(output, 0, produced)
-            return status
+            deflate(stream.ptr, flush)
         }
+        stream.next_out = null
+        check(
+            status == Z_OK || status == Z_STREAM_END ||
+                (flush == Z_FINISH && status == Z_BUF_ERROR)
+        ) { "Deflate failed with status $status" }
+        val produced = output.size - stream.avail_out.toInt()
+        if (produced > 0) destination.write(output, 0, produced)
+        return status
     }
 }
 
 private class InflaterSource(private val compressed: BoundedSource) : Source {
 
-    @OptIn(ExperimentalNativeApi::class)
-    private val stream = nativeHeap.alloc<z_stream>()
+    private val stream = newZStream()
     private val input = ByteArray(32 * 1024)
     private val output = ByteArray(32 * 1024)
+    private val staged = Buffer()
+    private var inputOffset = 0
     private var finished = false
     private var closed = false
 
     init {
-        check(inflateInit2(stream.ptr, -MAX_WBITS) == Z_OK) { "Cannot initialize inflate" }
+        val status = inflateInit2(stream.ptr, -MAX_WBITS)
+        if (status != Z_OK) {
+            nativeHeap.free(stream)
+            error("Cannot initialize inflate")
+        }
     }
 
     override fun read(sink: Buffer, byteCount: Long): Long {
@@ -329,22 +378,27 @@ private class InflaterSource(private val compressed: BoundedSource) : Source {
         require(byteCount > 0)
         if (finished) return -1
         while (true) {
-            if (stream.avail_in == 0u) {
-                val buffer = Buffer()
-                val count = compressed.read(buffer, input.size.toLong())
-                check(count >= 0) { "Truncated deflate stream" }
-                check(buffer.read(input, 0, count.toInt()) == count.toInt())
-                input.usePinned {
-                    stream.next_in = it.addressOf(0).reinterpret<UByteVar>()
-                    stream.avail_in = count.toUInt()
-                }
+            if (stream.avail_in == 0u && compressed.remaining > 0) {
+                val count = compressed.read(staged, input.size.toLong())
+                check(count > 0) { "Truncated deflate stream" }
+                staged.readExact(input, 0, count.toInt(), "Truncated deflate stream")
+                inputOffset = 0
+                stream.avail_in = count.toUInt()
             }
             val capacity = minOf(byteCount, output.size.toLong()).toInt()
-            val status = output.usePinned {
-                stream.next_out = it.addressOf(0).reinterpret<UByteVar>()
-                stream.avail_out = capacity.toUInt()
-                inflate(stream.ptr, Z_NO_FLUSH)
+            val beforeIn = stream.avail_in
+            val status = input.usePinned { inputPin ->
+                stream.next_in = if (beforeIn == 0u) null else inputPin.addressOf(inputOffset).reinterpret<UByteVar>()
+                output.usePinned { outputPin ->
+                    stream.next_out = outputPin.addressOf(0).reinterpret<UByteVar>()
+                    stream.avail_out = capacity.toUInt()
+                    inflate(stream.ptr, Z_NO_FLUSH)
+                }
             }
+            stream.next_in = null
+            stream.next_out = null
+            val consumed = beforeIn - stream.avail_in
+            inputOffset += consumed.toInt()
             val produced = capacity - stream.avail_out.toInt()
             if (produced > 0) sink.write(output, 0, produced)
             if (status == Z_STREAM_END) {
@@ -353,9 +407,8 @@ private class InflaterSource(private val compressed: BoundedSource) : Source {
                 return if (produced > 0) produced.toLong() else -1
             }
             check(status == Z_OK || status == Z_BUF_ERROR) { "Inflate failed with status $status" }
-            if (produced == 0 && stream.avail_in == 0u) continue
-            check(produced > 0) { "Inflate made no progress" }
-            return produced.toLong()
+            if (produced > 0) return produced.toLong()
+            check(consumed > 0u) { "Truncated deflate stream" }
         }
     }
 
@@ -401,11 +454,12 @@ private class ChecksumSource(
             check(size == expectedSize) { "ZIP entry size mismatch" }
             check(crc.digest() == expectedCrc) { "ZIP entry checksum mismatch" }
         } else if (count > 0) {
-            check(buffer.read(input, 0, count.toInt()) == count.toInt())
+            val length = count.toInt()
+            buffer.readExact(input, 0, length, "Truncated ZIP entry")
             size += count
             check(size <= expectedSize) { "ZIP entry exceeds its declared size" }
-            crc.update(input, 0, count.toInt())
-            sink.write(input, 0, count.toInt())
+            crc.update(input, 0, length)
+            sink.write(input, 0, length)
         }
         return count
     }
@@ -419,12 +473,32 @@ actual object PortableZip {
     actual fun writer(destination: BufferedSink): PortableZipWriter = PortableZipWriter(destination)
 }
 
+private fun Buffer.readExact(target: ByteArray, offset: Int, byteCount: Int, message: String) {
+    var position = offset
+    var remaining = byteCount
+    while (remaining > 0) {
+        val count = read(target, position, remaining)
+        check(count > 0) { message }
+        position += count
+        remaining -= count
+    }
+}
+
+private fun readFileFully(file: FileHandle, fileOffset: Long, target: ByteArray, message: String) {
+    var position = 0
+    while (position < target.size) {
+        val count = file.read(fileOffset + position, target, position, target.size - position)
+        check(count > 0) { message }
+        position += count
+    }
+}
+
 private fun skipOrThrow(source: BufferedSource, byteCount: Long) {
     var remaining = byteCount
     val scratch = Buffer()
     while (remaining > 0) {
         val read = source.read(scratch, remaining)
-        if (read < 0) throw IllegalStateException("Truncated ZIP directory")
+        if (read <= 0) throw IllegalStateException("Truncated ZIP directory")
         scratch.clear()
         remaining -= read
     }

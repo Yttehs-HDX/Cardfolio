@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,9 +25,7 @@ class WalletUiTest {
 
     @After fun removeCardsCreatedByThisTest() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(app)
         try {
             runBlocking {
                 db.walletDao().cards("default").first()

@@ -5,7 +5,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -22,9 +21,7 @@ class CurrentProfileProcessTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val key = stringPreferencesKey("current_profile")
     private val record get() = File(app.cacheDir, "process-profile-acceptance.txt")
-    private fun database() = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-        .addMigrations(*WalletDatabase.MIGRATIONS)
-        .enableMultiInstanceInvalidation().build()
+    private fun database() = AppStorage.openDatabase(app)
 
     @Test fun aPrepareProfile() = runBlocking {
         val old = app.settings.data.first()[key] ?: "default"

@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.*
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.shettydev.cardfolio.finance.Money
 import com.shettydev.cardfolio.finance.ProfileSource
@@ -17,17 +16,46 @@ import org.junit.Test
 class RemoteWalletUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun openBindingDialog() {
-        compose.onNodeWithContentDescription("更多操作").performClick()
-        compose.onNodeWithTag("detail-menu-bind").performClick()
+    private fun waitForWallet() {
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun waitForDetail() {
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("卡片详情").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().size == 1
+        }
+    }
+
+    private fun openBindingDialog() {
+        waitForDetail()
+        compose.onNodeWithContentDescription("更多操作").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithTag("detail-menu-bind").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("detail-menu-bind").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("搜索账户名称").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun faceAmount(amount: String) = hasAnyAncestor(hasTestTag("card-info-amount")) and hasText(amount)
+
+    private fun leaveSettingsForWallet() {
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithContentDescription("返回").performClick()
+        waitForWallet()
+    }
+
     @Test fun cachedRemoteAccountCanBeBoundAndHidden() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db").addMigrations(*WalletDatabase.MIGRATIONS).enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(app)
         val prefs = runBlocking { app.settings.data.first() }
         val oldProfile = prefs[stringPreferencesKey("current_profile")]; val oldHide = prefs[booleanPreferencesKey("hide_balances")]
         val id = "remote-ui-${System.nanoTime()}"; val face = "$id-face"; val entry = "$id-card"
         try {
+            // Let the running wallet subscribe to Room before the fixture writes from a second instance.
+            waitForWallet()
             runBlocking {
                 db.walletDao().insertProfile(Profile(id, "Remote UI test", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
                 val connection = RemoteConnectionEntity("$id-connection", id, "https://example.invalid", "remote", false, null, false)
@@ -47,71 +75,100 @@ class RemoteWalletUiTest {
                 db.walletDao().save(CardFace(face, "/missing").toEntity(), WalletEntry(entry, face, "Remote test card", "", "").toEntity(), true, id)
                 app.settings.edit { it[stringPreferencesKey("current_profile")] = id; it[booleanPreferencesKey("hide_balances")] = false }
             }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Remote UI test").fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Remote test card", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             openBindingDialog()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Sample account · USD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("搜索账户名称").performTextInput("Sample acc")
             compose.onNodeWithText("Sample investment · EUR").assertDoesNotExist()
             compose.onNodeWithText("Sample account · USD").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
             val amount = Money.parse("12.34", "USD").format()
-            val faceAmount = hasAnyAncestor(hasTestTag("card-info-amount")) and hasText(amount)
-            compose.waitUntil(10000) { compose.onAllNodes(faceAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            val firstAmount = faceAmount(amount)
+            compose.waitUntil(10000) { compose.onAllNodes(firstAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             openBindingDialog()
             compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
             compose.waitUntil(10000) { compose.onAllNodes(hasText("计入余额统计") and isOff()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("取消").performClick()
-            compose.onNode(faceAmount, useUnmergedTree = true).assertIsDisplayed()
+            compose.onNode(firstAmount, useUnmergedTree = true).assertIsDisplayed()
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!
                 db.remoteDao().replaceCache(connection, emptyList(), 2000, true)
             }
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(firstAmount, useUnmergedTree = true).assertIsDisplayed()
             compose.setWalletBalancesHidden(true)
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodes(firstAmount, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
             compose.setWalletBalancesHidden(false)
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) { compose.onAllNodes(firstAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
+            waitForDetail()
             runBlocking { db.remoteDao().recordFailure("$id-connection", "AUTH", 2000) }
-            compose.waitUntil(10000) { compose.onAllNodesWithText("现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(firstAmount, useUnmergedTree = true).assertIsDisplayed()
             openBindingDialog()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Sample account · USD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Sample account · USD").performClick()
             compose.onNodeWithText("Sample investment · EUR").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("资产市值暂不支持").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) {
+                runBlocking { db.remoteDao().bindingsForEntry(id, entry).map { it.accountId } == listOf("investment") }
+            }
+            compose.waitUntil(10000) { compose.onAllNodes(firstAmount, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
             openBindingDialog()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Sample investment · EUR").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Sample investment · EUR").performClick()
             compose.onNodeWithText("Sample credit · USD").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) {
+                runBlocking { db.remoteDao().bindingsForEntry(id, entry).map { it.accountId } == listOf("credit") }
+            }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("当前欠款暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
+            waitForWallet()
             compose.openWalletMenu("设置")
+            compose.waitUntil(10000) { compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("账户管理").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("选择远程 Profile").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("选择远程 Profile").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("https://example.invalid\nremote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("https://example.invalid\nremote-other").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-other" } }
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.activityRule.scenario.recreate()
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote-other").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回").performClick()
-            compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isEmpty() }
+            leaveSettingsForWallet()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("当前欠款暂不支持").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
             openBindingDialog()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Other account · USD").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Other account · USD").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasText("完成") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("完成").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("原币现金余额").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10000) {
+                runBlocking { db.remoteDao().bindingsForEntry(id, entry).map { it.connectionId to it.accountId } == listOf("$id-other" to "credit") }
+            }
+            val otherAmount = Money.parse("77", "USD").format()
+            compose.waitUntil(10000) { compose.onAllNodes(faceAmount(otherAmount), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回卡包").performClick()
+            waitForWallet()
             compose.openWalletMenu("设置")
+            compose.waitUntil(10000) { compose.onAllNodesWithText("账户管理").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("账户管理").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("选择远程 Profile").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("选择远程 Profile").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("https://example.invalid\nremote").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("https://example.invalid\nremote").performClick()
             compose.waitUntil(10000) { runBlocking { db.remoteDao().connection(id)?.id == "$id-connection" } }
             compose.waitUntil(10000) { compose.onAllNodesWithText("远程 Profile ID：remote").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("返回").performClick()
-            compose.onNodeWithContentDescription("返回卡包").performClick()
-            compose.waitUntil(10000) { compose.onAllNodesWithText("暂不支持").fetchSemanticsNodes().isNotEmpty() }
+            leaveSettingsForWallet()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("当前欠款暂不支持").fetchSemanticsNodes().isNotEmpty() }
             compose.openWalletMenu("切换卡包")
+            compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("删除卡包 Remote UI test").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("删除卡包 Remote UI test").performClick()
             compose.onNodeWithText("将删除 Remote UI test 的本地连接、凭据、缓存和绑定，不会修改远程账户与账本，也不会删除共享卡面。").assertIsDisplayed()
             compose.onAllNodesWithText("删除").onLast().performClick()

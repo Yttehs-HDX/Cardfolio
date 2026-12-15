@@ -15,13 +15,14 @@ import com.shettydev.cardfolio.AppScope
 import com.shettydev.cardfolio.CURRENT_PROFILE
 import com.shettydev.cardfolio.HIDE_BALANCES
 import com.shettydev.cardfolio.Platform
+import com.shettydev.cardfolio.WALLET_SCHEMA_VERSION
+import com.shettydev.cardfolio.WalletDatabase
 import com.shettydev.cardfolio.finance.BalanceCalculator
 import com.shettydev.cardfolio.finance.Money
 import com.shettydev.cardfolio.finance.data.toModel
 import com.shettydev.cardfolio.testAppScope
 import com.shettydev.cardfolio.wealthfolio.SecretStore
-import okio.Buffer
-import okio.Path.Companion.toPath
+import okio.Path.Companion.toOkioPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,10 +39,20 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
-import java.util.UUID
-import kotlinx.datetime.Instant
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.zip.ZipFile
+import kotlinx.datetime.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @RunWith(AndroidJUnit4::class)
 class PortableRestorePrototypeTest {
@@ -51,6 +62,8 @@ class PortableRestorePrototypeTest {
     private lateinit var root: File
     private lateinit var image: File
     private lateinit var remoteId: String
+    private lateinit var isolatedContext: Context
+    private lateinit var testSecrets: SharedPreferences
     private lateinit var isolatedScope: AppScope
     private lateinit var sourceScope: AppScope
 
@@ -113,7 +126,7 @@ class PortableRestorePrototypeTest {
     }
 
     private suspend fun archive(): File = File(root, "source.cardfolio").also {
-        PortableSnapshotExporter.exportFixture(sourceScope, it.toPath(), 1234, PortablePreferences("p2", true))
+        PortableSnapshotExporter.exportFixture(sourceScope, it.toOkioPath(), 1234, PortablePreferences("p2", true))
     }
 
     @Test fun previewValidatesWithoutCreatingDatabaseOrCardImages() = runBlocking {
@@ -121,7 +134,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces")
         val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
-        val preview = PortableRestorePrototype.preview(isolatedScope, input.toPath())
+        val preview = PortableRestorePrototype.preview(isolatedScope, input.toOkioPath())
         assertEquals(1234L, preview.createdAt)
         assertEquals(2, preview.counts["entries"])
         assertEquals(2, preview.counts["profiles"])
@@ -139,7 +152,7 @@ class PortableRestorePrototypeTest {
         db.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p2','card2','local',1)")
         db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
 
-        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toPath())
+        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toOkioPath())
         assertEquals(2, preview.counts["financial_accounts"])
         assertEquals(2, preview.counts["balance_snapshots"])
     }
@@ -151,7 +164,7 @@ class PortableRestorePrototypeTest {
         db.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('local-s','local',1,1,5000,'USD','','',1,1,NULL)")
 
         // The app keeps local history when a card gets a remote binding, so the backup must too.
-        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toPath())
+        val preview = PortableRestorePrototype.preview(isolatedScope, archive().toOkioPath())
         assertEquals(2, preview.counts["financial_accounts"])
         assertEquals(2, preview.counts["balance_snapshots"])
         assertEquals(1, preview.counts["remote_bindings"])
@@ -162,8 +175,8 @@ class PortableRestorePrototypeTest {
         // failed validation. Every stored layout must survive export and restore.
         source.openHelper.writableDatabase.execSQL("UPDATE profiles SET layout='Wheel' WHERE id='p1'")
         val input = archive()
-        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["profiles"])
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, input.toOkioPath()).counts["profiles"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT layout FROM profiles WHERE id='p1'").use {
@@ -181,13 +194,13 @@ class PortableRestorePrototypeTest {
         source.openHelper.writableDatabase.execSQL(
             "INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["images"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toOkioPath()).counts["images"])
         ZipFile(input).use { zip ->
-            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
-            val faces = cards.getAsJsonArray("faces").map { it.asJsonObject }
-            assertEquals("", faces.single { it["id"].asString == "preset-face" }["image"].asString)
+            val cards = zip.jsonObject("cards")
+            val faces = cards.childObjects("faces")
+            assertEquals("", faces.single { it.text("id") == "preset-face" }.text("image"))
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT imagePath FROM faces WHERE id='preset-face'").use {
@@ -202,16 +215,16 @@ class PortableRestorePrototypeTest {
             "UPDATE faces SET showAccountName=0,showAmount=1,accountNameX=0.25,accountNameY=0.5,amountX=0.75,amountY=0.9 WHERE id='face'")
         val input = archive()
         ZipFile(input).use { zip ->
-            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
-            val face = cards.getAsJsonArray("faces").map { it.asJsonObject }.single { it["id"].asString == "face" }
-            assertFalse(face["showAccountName"].asBoolean)
-            assertTrue(face["showAmount"].asBoolean)
-            assertEquals(0.25, face["accountNameX"].asDouble, 0.0)
-            assertEquals(0.5, face["accountNameY"].asDouble, 0.0)
-            assertEquals(0.75, face["amountX"].asDouble, 0.0)
-            assertEquals(0.9, face["amountY"].asDouble, 0.0)
+            val cards = zip.jsonObject("cards")
+            val face = cards.childObjects("faces").single { it.text("id") == "face" }
+            assertFalse(face.bool("showAccountName"))
+            assertTrue(face.bool("showAmount"))
+            assertEquals(0.25, face.real("accountNameX"), 0.0)
+            assertEquals(0.5, face.real("accountNameY"), 0.0)
+            assertEquals(0.75, face.real("amountX"), 0.0)
+            assertEquals(0.9, face.real("amountY"), 0.0)
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -230,16 +243,16 @@ class PortableRestorePrototypeTest {
 
     @Test fun cardTierRoundTripsThroughBackup() = runBlocking {
         source.openHelper.writableDatabase.execSQL(
-            "UPDATE entries SET cardKind='PAYMENT', network='Mastercard', tier='World' WHERE id='card1'")
+            """UPDATE entries SET cardKind='PAYMENT', network='Mastercard, Visa', tier=NULL, tiers='{"Mastercard":"World","Visa":"Signature"}' WHERE id='card1'""")
         val input = archive()
         ZipFile(input).use { zip ->
-            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
-            val entry = cards.getAsJsonArray("entries").map { it.asJsonObject }.single { it["id"].asString == "card1" }
-            assertEquals("Mastercard, Visa", entry["network"].asString)
-            assertTrue(entry["tier"].isJsonNull)
-            assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", entry["tiers"].asString)
+            val cards = zip.jsonObject("cards")
+            val entry = cards.childObjects("entries").single { it.text("id") == "card1" }
+            assertEquals("Mastercard, Visa", entry.text("network"))
+            assertTrue(entry["tier"] is JsonNull)
+            assertEquals("""{"Mastercard":"World","Visa":"Signature"}""", entry.text("tiers"))
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT network,tier,tiers FROM entries WHERE id='card1'").use {
@@ -256,12 +269,12 @@ class PortableRestorePrototypeTest {
             "UPDATE entries SET provider='招商银行', category='信用卡' WHERE id='card1'")
         val input = archive()
         ZipFile(input).use { zip ->
-            val cards = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/cards.json")).bufferedReader().readText()).asJsonObject
-            val entry = cards.getAsJsonArray("entries").map { it.asJsonObject }.single { it["id"].asString == "card1" }
-            assertEquals("招商银行", entry["provider"].asString)
-            assertEquals("信用卡", entry["category"].asString)
+            val cards = zip.jsonObject("cards")
+            val entry = cards.childObjects("entries").single { it.text("id") == "card1" }
+            assertEquals("招商银行", entry.text("provider"))
+            assertEquals("信用卡", entry.text("category"))
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT provider,category FROM entries WHERE id='card1'").use {
@@ -276,19 +289,17 @@ class PortableRestorePrototypeTest {
         val legacy = rewrite(archive(), "version-eighteen.cardfolio", schemaVersion = 18) { name, bytes ->
             when {
                 name.endsWith("cards.json") -> {
-                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                    cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("provider") }
-                    cards.toString().toByteArray()
+                    val cards = Json.parseToJsonElement(String(bytes)).jsonObject
+                    cards.removingKeysFromEach("entries", setOf("provider")).toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
-                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal"); it.asJsonObject.remove("spendCurrencyAuto") }
-                    profiles.toString().toByteArray()
+                    val profiles = Json.parseToJsonElement(String(bytes)).jsonObject
+                    profiles.removingKeysFromEach("memberships", setOf("supportedCurrencies", "includeInTotal", "spendCurrencyAuto")).toString().toByteArray()
                 }
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(NULLIF(provider,'')) FROM entries").use {
@@ -303,19 +314,17 @@ class PortableRestorePrototypeTest {
         val legacy = rewrite(archive(), "version-sixteen.cardfolio", schemaVersion = 16) { name, bytes ->
             when {
                 name.endsWith("cards.json") -> {
-                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                    cards.getAsJsonArray("entries").forEach { it.asJsonObject.remove("provider"); it.asJsonObject.remove("tier"); it.asJsonObject.remove("tiers") }
-                    cards.toString().toByteArray()
+                    val cards = Json.parseToJsonElement(String(bytes)).jsonObject
+                    cards.removingKeysFromEach("entries", setOf("provider", "tier", "tiers")).toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
-                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal"); it.asJsonObject.remove("spendCurrencyAuto") }
-                    profiles.toString().toByteArray()
+                    val profiles = Json.parseToJsonElement(String(bytes)).jsonObject
+                    profiles.removingKeysFromEach("memberships", setOf("supportedCurrencies", "includeInTotal", "spendCurrencyAuto")).toString().toByteArray()
                 }
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query("SELECT COUNT(*), COUNT(tier) FROM entries").use {
@@ -330,28 +339,21 @@ class PortableRestorePrototypeTest {
         val legacy = rewrite(archive(), "version-ten.cardfolio", schemaVersion = 10) { name, bytes ->
             when {
                 name.endsWith("cards.json") -> {
-                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                    cards.getAsJsonArray("faces").forEach { element ->
-                        val face = element.asJsonObject
-                        listOf("showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY",
-                            "overlayTextScale", "overlayTextColor", "accountNameScale").forEach(face::remove)
-                    }
-                    cards.getAsJsonArray("entries").forEach { element ->
-                        val entry = element.asJsonObject
-                        listOf("provider", "cardKind", "network", "tier", "tiers").forEach(entry::remove)
-                    }
-                    cards.toString().toByteArray()
+                    val cards = Json.parseToJsonElement(String(bytes)).jsonObject
+                    cards.removingKeysFromEach("faces", setOf(
+                        "showAccountName", "showAmount", "accountNameX", "accountNameY", "amountX", "amountY",
+                        "overlayTextScale", "overlayTextColor", "accountNameScale"
+                    )).removingKeysFromEach("entries", setOf("provider", "cardKind", "network", "tier", "tiers")).toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
-                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal"); it.asJsonObject.remove("spendCurrencyAuto") }
-                    profiles.toString().toByteArray()
+                    val profiles = Json.parseToJsonElement(String(bytes)).jsonObject
+                    profiles.removingKeysFromEach("memberships", setOf("displayCurrency", "supportedCurrencies", "includeInTotal", "spendCurrencyAuto")).toString().toByteArray()
                 }
                 else -> bytes
             }
         }
-        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, legacy.toPath()).counts["entries"])
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
+        assertEquals(2, PortableRestorePrototype.preview(isolatedScope, legacy.toOkioPath()).counts["entries"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -372,26 +374,18 @@ class PortableRestorePrototypeTest {
         val legacy = rewrite(archive(), "version-eleven.cardfolio", schemaVersion = 11) { name, bytes ->
             when {
                 name.endsWith("cards.json") -> {
-                    val cards = JsonParser.parseString(String(bytes)).asJsonObject
-                    cards.getAsJsonArray("faces").forEach { element ->
-                        val face = element.asJsonObject
-                        listOf("overlayTextScale", "overlayTextColor", "accountNameScale").forEach(face::remove)
-                    }
-                    cards.getAsJsonArray("entries").forEach { element ->
-                        val entry = element.asJsonObject
-                        listOf("provider", "cardKind", "network", "tier", "tiers").forEach(entry::remove)
-                    }
-                    cards.toString().toByteArray()
+                    val cards = Json.parseToJsonElement(String(bytes)).jsonObject
+                    cards.removingKeysFromEach("faces", setOf("overlayTextScale", "overlayTextColor", "accountNameScale"))
+                        .removingKeysFromEach("entries", setOf("provider", "cardKind", "network", "tier", "tiers")).toString().toByteArray()
                 }
                 name.endsWith("profiles.json") -> {
-                    val profiles = JsonParser.parseString(String(bytes)).asJsonObject
-                    profiles.getAsJsonArray("memberships").forEach { it.asJsonObject.remove("displayCurrency"); it.asJsonObject.remove("supportedCurrencies"); it.asJsonObject.remove("includeInTotal"); it.asJsonObject.remove("spendCurrencyAuto") }
-                    profiles.toString().toByteArray()
+                    val profiles = Json.parseToJsonElement(String(bytes)).jsonObject
+                    profiles.removingKeysFromEach("memberships", setOf("displayCurrency", "supportedCurrencies", "includeInTotal", "spendCurrencyAuto")).toString().toByteArray()
                 }
                 else -> bytes
             }
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -411,15 +405,17 @@ class PortableRestorePrototypeTest {
         }
         val input = archive()
         ZipFile(input).use { zip ->
-            val profiles = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/profiles.json")).bufferedReader().readText()).asJsonObject
-            val member = profiles.getAsJsonArray("memberships").map { it.asJsonObject }.single { it["profileId"].asString == "p1" && it["entryId"].asString == "card1" }
-            assertEquals("CNY", member["displayCurrency"].asString)
-            val bindings = JsonParser.parseString(zip.getInputStream(zip.getEntry("cardfolio-backup/data/bindings.json")).bufferedReader().readText()).asJsonObject
-            assertEquals(2, bindings.getAsJsonArray("bindings").map { it.asJsonObject }.count {
-                it["profileId"].asString == "p1" && it["entryId"].asString == "card1"
+            val profiles = zip.jsonObject("profiles")
+            val member = profiles.childObjects("memberships").single {
+                it.text("profileId") == "p1" && it.text("entryId") == "card1"
+            }
+            assertEquals("CNY", member.text("displayCurrency"))
+            val bindings = zip.jsonObject("bindings")
+            assertEquals(2, bindings.childObjects("bindings").count {
+                it.text("profileId") == "p1" && it.text("entryId") == "card1"
             })
         }
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -438,7 +434,7 @@ class PortableRestorePrototypeTest {
         source.openHelper.writableDatabase.execSQL(
             "UPDATE faces SET overlayTextScale=1.3, overlayTextColor=4294954319 WHERE id='face'"
         )
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
         try {
             restored.openHelper.readableDatabase.query(
@@ -458,7 +454,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces")
         val imagesBefore = requireNotNull(imageDirectory.list()).toSet()
-        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated image accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath()); fail("Truncated image accepted") }
         catch (_: IllegalArgumentException) { }
         assertEquals(databasesBefore, context.databaseList().toSet())
         assertEquals(imagesBefore, requireNotNull(imageDirectory.list()).toSet())
@@ -469,7 +465,7 @@ class PortableRestorePrototypeTest {
         val bad = rewrite(archive(), "missing-png-end.cardfolio") { name, bytes ->
             if (name.contains("/images/")) bytes.copyOf(bytes.size - 12) else bytes
         }
-        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated PNG accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath()); fail("Truncated PNG accepted") }
         catch (_: IllegalArgumentException) { }
     }
 
@@ -484,7 +480,7 @@ class PortableRestorePrototypeTest {
         val bad = rewrite(archive(), "missing-jpeg-end.cardfolio") { name, content ->
             if (name.contains("/images/")) bytes.copyOf(bytes.size - 2) else content
         }
-        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Truncated JPEG accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath()); fail("Truncated JPEG accepted") }
         catch (_: IllegalArgumentException) { }
     }
 
@@ -493,7 +489,7 @@ class PortableRestorePrototypeTest {
             if (name.endsWith("cards.json")) String(bytes).replace("\"name\":\"Card One\"", "\"name\":\"${"x".repeat(1_100_000)}\"").toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Oversized string accepted") }
+        try { PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath()); fail("Oversized string accepted") }
         catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
@@ -513,18 +509,18 @@ class PortableRestorePrototypeTest {
         }
         val before = context.databaseList().toSet()
         for (bad in listOf(invalidUtf8, invalidSurrogate)) {
-            try { PortableRestorePrototype.preview(isolatedScope, bad.toPath()); fail("Malformed text accepted") } catch (_: Exception) { }
+            try { PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath()); fail("Malformed text accepted") } catch (_: Exception) { }
         }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
     }
 
     @Test fun validSupplementaryUnicodeSurvivesRestore() = runBlocking {
-        val title = "Card \ud83c\udfb4"
+        val title = "Card \ud83c\udfb4 \ufffd"
         source.openHelper.writableDatabase.execSQL("UPDATE entries SET name=? WHERE id='card1'", arrayOf(title))
         val input = archive()
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -563,10 +559,10 @@ class PortableRestorePrototypeTest {
         val input = archive()
         val beforeDatabases = context.databaseList().toSet()
         val beforeImages = requireNotNull(imageDirectory.listFiles()).map { it.canonicalPath }.toSet()
-        val preview = PortableRestorePrototype.preview(isolatedScope, input.toPath())
+        val preview = PortableRestorePrototype.preview(isolatedScope, input.toOkioPath())
         assertEquals(102, preview.counts["entries"])
         assertEquals(101, preview.counts["images"])
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertFalse(result.databaseName in beforeDatabases)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -606,9 +602,9 @@ class PortableRestorePrototypeTest {
             sql.setTransactionSuccessful()
         } finally { sql.endTransaction() }
         val input = archive()
-        assertEquals(6001, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["transactions"])
+        assertEquals(6001, PortableRestorePrototype.preview(isolatedScope, input.toOkioPath()).counts["transactions"])
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -643,10 +639,10 @@ class PortableRestorePrototypeTest {
         assertTrue("Test image must have a substantial encoded size", large.length() > 8L * 1024 * 1024)
         source.openHelper.writableDatabase.execSQL("UPDATE faces SET imagePath=? WHERE id='face'", arrayOf(large.absolutePath))
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["images"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toOkioPath()).counts["images"])
         val beforeDatabases = context.databaseList().toSet()
         val beforeImages = requireNotNull(directory.listFiles()).map { it.canonicalPath }.toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertFalse(result.databaseName in beforeDatabases)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val resultFile = context.getDatabasePath(result.databaseName)
@@ -679,7 +675,7 @@ class PortableRestorePrototypeTest {
         val databasesBefore = context.databaseList().toSet()
         val imageDirectory = File(context.filesDir, "card-faces").canonicalFile
         val imagesBefore = requireNotNull(imageDirectory.listFiles()).map { it.canonicalPath }.toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.db")))
         assertFalse(result.databaseName in databasesBefore)
         val restoredDatabaseFile = context.getDatabasePath(result.databaseName)
@@ -728,7 +724,7 @@ class PortableRestorePrototypeTest {
             if (name.endsWith("cards.json")) String(bytes).replace("\"faceId\":\"face\"", "\"faceId\":\"missing\"").toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toPath()); fail("Broken reference accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toOkioPath()); fail("Broken reference accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
         source.openHelper.readableDatabase.query("SELECT COUNT(*) FROM entries").use { assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0)) }
@@ -739,7 +735,7 @@ class PortableRestorePrototypeTest {
             if (name.contains("/images/")) "not an image".toByteArray() else bytes
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toPath()); fail("Invalid image accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, bad.toOkioPath()); fail("Invalid image accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
         assertTrue(image.isFile)
     }
@@ -747,44 +743,44 @@ class PortableRestorePrototypeTest {
     @Test fun duplicateIdsAreRejectedEvenIfManifestCountsMatch() = runBlocking {
         val sourceArchive = archive()
         val altered = File(root, "duplicate.cardfolio")
-        val metadata = PortableContainer.validate(Platform, sourceArchive.toPath())
+        val metadata = PortableContainer.validate(Platform, sourceArchive.toOkioPath())
         ZipFile(sourceArchive).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val content = zip.getInputStream(entry).use { it.readBytes() }
                 val bytes = if (entry.name.endsWith("cards.json")) {
-                    val document = JsonParser.parseString(String(content)).asJsonObject
-                    document.getAsJsonArray("entries").add(document.getAsJsonArray("entries")[0].deepCopy())
-                    document.toString().toByteArray()
+                    val document = Json.parseToJsonElement(String(content)).jsonObject
+                    val entries = document.getValue("entries").jsonArray
+                    document.withArray("entries", entries + entries.first()).toString().toByteArray()
                 } else content
                 PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(Platform, altered.toPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(Platform, altered.toOkioPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toPath()); fail("Duplicate ID accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toOkioPath()); fail("Duplicate ID accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
     }
 
     @Test fun incorrectManifestCountsAreRejected() = runBlocking {
         val original = archive()
         val altered = File(root, "bad-count.cardfolio")
-        val metadata = PortableContainer.validate(Platform, original.toPath())
+        val metadata = PortableContainer.validate(Platform, original.toOkioPath())
         ZipFile(original).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val bytes = zip.getInputStream(entry).use { it.readBytes() }
                 PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(Platform, altered.toPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
+            PortableContainer.write(Platform, altered.toOkioPath(), "test", 1234, WALLET_SCHEMA_VERSION, metadata.counts + ("entries" to 3), entries)
         }
         val before = context.databaseList().toSet()
-        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toPath()); fail("Incorrect count accepted") } catch (_: IllegalArgumentException) { }
+        try { PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, altered.toOkioPath()); fail("Incorrect count accepted") } catch (_: IllegalArgumentException) { }
         assertEquals(before, context.databaseList().toSet())
     }
 
     @Test fun restoresRemoteBindingWhenAccountIsMissingFromCache() = runBlocking {
         source.openHelper.writableDatabase.execSQL("DELETE FROM remote_accounts WHERE connectionId=? AND accountId='ra'", arrayOf(remoteId))
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toOkioPath())
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.db")))
         assertFalse(result.databaseName in before)
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -804,9 +800,9 @@ class PortableRestorePrototypeTest {
     @Test fun remoteCachePreservesNonIsoCurrency() = runBlocking {
         source.openHelper.writableDatabase.execSQL("UPDATE remote_accounts SET currency='USDT' WHERE connectionId=? AND accountId='ra'", arrayOf(remoteId))
         val input = archive()
-        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toPath()).counts["remote_accounts"])
+        assertEquals(1, PortableRestorePrototype.preview(isolatedScope, input.toOkioPath()).counts["remote_accounts"])
         val before = context.databaseList().toSet()
-        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toPath())
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
         assertFalse(result.databaseName in before)
         assertTrue(result.databaseName.matches(Regex("portable-restore-[0-9a-f-]{36}\\.db")))
         val restoredFile = context.getDatabasePath(result.databaseName)
@@ -848,7 +844,7 @@ class PortableRestorePrototypeTest {
                 execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p1','preset-card',2,1,0)")
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
-            val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(context, target, settings), archive().toPath())
+            val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(context, target, settings), archive().toOkioPath())
             assertEquals(PortablePreferences("p2", true), result.preferences)
             assertNull(result.warning)
             val sql = target.openHelper.readableDatabase
@@ -907,7 +903,7 @@ class PortableRestorePrototypeTest {
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
             try {
-                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, failing, SecretStore(isolatedContext)), archive().toPath())
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, failing, SecretStore(isolatedContext)), archive().toOkioPath())
                 fail("A failed preference write must abort the restore")
             } catch (_: IllegalStateException) { }
             val sql = target.openHelper.readableDatabase
@@ -948,7 +944,7 @@ class PortableRestorePrototypeTest {
             }
             settings.edit { it[CURRENT_PROFILE] = "old"; it[HIDE_BALANCES] = false }
             try {
-                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, settings, SecretStore(isolatedContext)), archive().toPath())
+                PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(isolatedContext, target, settings, SecretStore(isolatedContext)), archive().toOkioPath())
                 fail("The synthetic trigger must abort the transaction")
             } catch (_: Exception) { }
             val sql = target.openHelper.readableDatabase
@@ -996,7 +992,7 @@ class PortableRestorePrototypeTest {
     @Test fun committedJournalRemovesReplacedImagesAndCredentialsAndAppliesPreferences() = runBlocking {
         val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "committed-settings.preferences_pb") }
-        val restoredResult = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toPath())
+        val restoredResult = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, archive().toOkioPath())
         val restored = Room.databaseBuilder(context, WalletDatabase::class.java, restoredResult.databaseName).build()
         val restoredScope = testAppScope(isolatedContext, restored, settings, SecretStore(isolatedContext))
         val directory = File(context.filesDir, "card-faces").canonicalFile
@@ -1035,6 +1031,26 @@ class PortableRestorePrototypeTest {
         }
     }
 
+    private fun ZipFile.jsonObject(name: String): JsonObject {
+        val stream = getInputStream(getEntry("cardfolio-backup/data/$name.json"))
+        return stream.bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
+    }
+
+    private fun JsonObject.childObjects(name: String): List<JsonObject> =
+        getValue(name).jsonArray.map { it.jsonObject }
+
+    private fun JsonObject.text(name: String): String = getValue(name).jsonPrimitive.content
+    private fun JsonObject.bool(name: String): Boolean = getValue(name).jsonPrimitive.boolean
+    private fun JsonObject.real(name: String): Double = getValue(name).jsonPrimitive.double
+
+    private fun JsonObject.withArray(name: String, elements: List<JsonElement>): JsonObject =
+        JsonObject(this + (name to JsonArray(elements)))
+
+    private fun JsonObject.removingKeysFromEach(name: String, keys: Set<String>): JsonObject =
+        withArray(name, getValue(name).jsonArray.map { element ->
+            JsonObject(element.jsonObject.filterKeys { it !in keys })
+        })
+
     private class FailingSettings(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
         var failing = true
         override val data get() = delegate.data
@@ -1047,13 +1063,13 @@ class PortableRestorePrototypeTest {
     private suspend fun rewrite(sourceArchive: File, name: String, schemaVersion: Int? = null,
                         transform: (String, ByteArray) -> ByteArray): File {
         val output = File(root, name)
-        val metadata = PortableContainer.validate(Platform, sourceArchive.toPath())
+        val metadata = PortableContainer.validate(Platform, sourceArchive.toOkioPath())
         ZipFile(sourceArchive).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
                 val bytes = transform(entry.name, zip.getInputStream(entry).use { it.readBytes() })
                 PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
-            PortableContainer.write(Platform, output.toPath(), metadata.appVersion, metadata.createdAt,
+            PortableContainer.write(Platform, output.toOkioPath(), metadata.appVersion, metadata.createdAt,
                 schemaVersion ?: metadata.schemaVersion, metadata.counts, entries)
         }
         return output

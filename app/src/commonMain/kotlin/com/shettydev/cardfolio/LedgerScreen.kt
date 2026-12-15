@@ -108,8 +108,8 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    revoke?.let { event -> AlertDialog(onDismissRequest = { revoke = null }, title = { Text(stringResource(CardfolioResources.string.ledger_revoke_title)) }, text = { Text(stringResource(CardfolioResources.string.ledger_revoke_body)) }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(CardfolioResources.string.ledger_confirm_revoke)) } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
-    state.error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.ledger_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
+    DialogItem(revoke) { event -> AppAlertDialog(onDismissRequest = { revoke = null }, title = { Text(stringResource(CardfolioResources.string.ledger_revoke_title)) }, text = { Text(stringResource(CardfolioResources.string.ledger_revoke_body)) }, confirmButton = { TextButton(onClick = { revoke = null; vm.revoke(event) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(CardfolioResources.string.ledger_confirm_revoke)) } }, dismissButton = { TextButton(onClick = { revoke = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
+    DialogItem(state.error) { AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.ledger_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -347,12 +347,15 @@ internal fun DateTimeField(
         },
         singleLine = true,
     )
-    if (pickingDate) {
+    DialogWhen(pickingDate, usePlatformDefaultWidth = false) {
         val initial = current()
         val state = rememberDatePickerState(
             initialSelectedDateMillis = formatDateAtMidnightUtc(initial.date)
         )
+        val frame = LocalDialogFrame.current
         DatePickerDialog(
+            modifier = frame?.modifier ?: Modifier,
+            properties = frame?.properties ?: androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             onDismissRequest = { pickingDate = false },
             confirmButton = {
                 TextButton(onClick = {
@@ -367,14 +370,14 @@ internal fun DateTimeField(
             dismissButton = { TextButton(onClick = { pickingDate = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
         ) { DatePicker(state = state) }
     }
-    if (pickingTime) {
+    DialogWhen(pickingTime) {
         val initial = current()
         val state = rememberTimePickerState(
             initialHour = initial.hour,
             initialMinute = initial.minute,
             is24Hour = Platform.is24Hour,
         )
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pickingTime = false },
             title = { Text(stringResource(CardfolioResources.string.ledger_choose_time)) },
             text = { TimePicker(state = state) },

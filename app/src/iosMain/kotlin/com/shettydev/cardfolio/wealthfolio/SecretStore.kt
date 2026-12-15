@@ -29,6 +29,7 @@ import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 import platform.Security.kSecAttrAccount
+import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrService
 import platform.Security.kSecClass
 import platform.Security.kSecClassGenericPassword
@@ -45,17 +46,18 @@ internal class KeychainCredentialStore : CredentialStore {
 
     override fun save(id: String, secret: String) {
         val query = query(id)
-        val data = secret.encodeToByteArray().usePinned { NSData.create(bytes = it.addressOf(0), length = secret.encodeToByteArray().size.toULong()) }
+        val bytes = secret.encodeToByteArray()
+        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         val values = dictionary(2).also {
             add(it, kSecValueData, data)
-            add(it, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            CFDictionaryAddValue(it, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
         }
         val attributes = dictionary(5).also {
-            add(it, kSecClass, kSecClassGenericPassword)
+            CFDictionaryAddValue(it, kSecClass, kSecClassGenericPassword)
             add(it, kSecAttrService, service)
             add(it, kSecAttrAccount, id)
             add(it, kSecValueData, data)
-            add(it, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            CFDictionaryAddValue(it, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
         }
         try {
             val status = SecItemAdd(attributes, null)
@@ -73,7 +75,7 @@ internal class KeychainCredentialStore : CredentialStore {
 
     override fun load(id: String): String? {
         val query = query(id)
-        add(query, kSecReturnData, kCFBooleanTrue)
+        CFDictionaryAddValue(query, kSecReturnData, kCFBooleanTrue)
         return try {
             memScoped {
                 val result = alloc<CFTypeRefVar>()
@@ -101,7 +103,7 @@ internal class KeychainCredentialStore : CredentialStore {
     }
 
     private fun query(id: String) = dictionary(3).also {
-        add(it, kSecClass, kSecClassGenericPassword)
+        CFDictionaryAddValue(it, kSecClass, kSecClassGenericPassword)
         add(it, kSecAttrService, service)
         add(it, kSecAttrAccount, id)
     }
@@ -113,13 +115,12 @@ internal class KeychainCredentialStore : CredentialStore {
         kCFTypeDictionaryValueCallBacks.ptr,
     )
 
-    private fun add(dictionary: platform.CoreFoundation.CFMutableDictionaryRef?, key: Any?, value: Any?) {
-        val retainedKey = CFBridgingRetain(key)
+    private fun add(dictionary: platform.CoreFoundation.CFMutableDictionaryRef?, key: COpaquePointer?, value: Any) {
         val retainedValue = CFBridgingRetain(value)
         try {
-            CFDictionaryAddValue(dictionary, retainedKey, retainedValue)
+            CFDictionaryAddValue(dictionary, key, retainedValue)
         } finally {
-            CFRelease(retainedKey)
+
             CFRelease(retainedValue)
         }
     }

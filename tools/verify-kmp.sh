@@ -3,15 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Assert what CI must do rather than pinning a file hash: the workflow is
-# allowed to evolve, but every clone must keep the Android build, the iOS
-# Kotlin compile and the portability gate on a machine-independent path.
-grep -q ':app:testDebugUnitTest :app:assembleDebug' .github/workflows/ci.yml \
-  || { echo "CI does not run the Android unit tests and debug build." >&2; exit 1; }
-grep -q ':app:compileKotlinIosArm64 :app:compileKotlinIosSimulatorArm64' .github/workflows/ci.yml \
-  || { echo "CI does not compile both iOS Kotlin targets." >&2; exit 1; }
-grep -q 'tools/verify-portability.py' .github/workflows/ci.yml \
-  || { echo "CI does not run the portability check." >&2; exit 1; }
+for task in testDebugUnitTest assembleDebug assembleSandbox assembleSandboxAndroidTest compileKotlinIosArm64 compileKotlinIosSimulatorArm64; do
+  grep -Eq "^[[:space:]]*run: .*:app:${task}([[:space:]]|$)" .github/workflows/ci.yml \
+    || { echo "CI is missing :app:$task" >&2; exit 1; }
+done
+grep -qF 'run: tools/verify-kmp.sh shared' .github/workflows/ci.yml \
+  || { echo "CI is missing shared checks" >&2; exit 1; }
 tools/generate-kmp-resources.py --check
 python3 tools/verify-domain-port.py --self-test
 python3 tools/verify-portability.py --self-test
@@ -61,7 +58,7 @@ if "xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)" not in project:
     raise SystemExit("Xcode project does not use the Kotlin/Native framework directory")
 # Compose Multiplatform's own Gradle task copies resources into BUILT_PRODUCTS_DIR; the
 # packaging step asserts they reached the bundle.
-if not re.search(r"Compose Multiplatform syncs resources", pathlib.Path(".github/workflows/release.yml").read_text()):
+if 'test -d "$app/compose-resources"' not in pathlib.Path(".github/workflows/release.yml").read_text():
     raise SystemExit("release workflow does not verify bundled Compose resources")
 if not re.search(r"^fun MainViewController\(\): UIViewController", pathlib.Path("app/src/iosMain/kotlin/com/shettydev/cardfolio/MainViewController.kt").read_text(), re.MULTILINE):
     raise SystemExit("iOS MainViewController export is missing")
@@ -76,20 +73,16 @@ if [[ -z "${JAVA_HOME:-}" ]] || ! command -v java >/dev/null 2>&1; then
     exit 1
   fi
 fi
-java tools/GenerateCurrencyData.java | cmp - app/src/commonMain/kotlin/com/shettydev/cardfolio/finance/CurrencyCodes.kt
+"$JAVA_HOME/bin/java" tools/GenerateCurrencyData.java | cmp - app/src/commonMain/kotlin/com/shettydev/cardfolio/finance/CurrencyCodes.kt
 
-# Plain grep keeps this check dependency-free on stock macOS and CI images.
-grep -qE '^  ios:' .github/workflows/release.yml \
-  || { echo "Release workflow has no ios job." >&2; exit 1; }
-grep -qF '    needs: [version, ios]' .github/workflows/release.yml \
-  || { echo "Release job does not depend on the ios job." >&2; exit 1; }
-grep -qE '^  badge:' .github/workflows/release.yml \
-  || { echo "Release workflow has no badge job." >&2; exit 1; }
+grep -qF '    needs: [android, ios]' .github/workflows/release.yml \
+  || { echo "Release publication requires Android and iOS artifacts." >&2; exit 1; }
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 case "${1:-all}" in
+  shared) ;;
   android)
-    ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
+    ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug :app:assembleSandbox :app:assembleSandboxAndroidTest
     ;;
   ios)
     ./gradlew --no-daemon --build-cache \
@@ -117,7 +110,7 @@ case "${1:-all}" in
     "$0" ios
     ;;
   *)
-    echo "Usage: $0 [android|ios|all]" >&2
+    echo "Usage: $0 [shared|android|ios|all]" >&2
     exit 2
     ;;
 esac

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import okio.Path.Companion.toPath
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 

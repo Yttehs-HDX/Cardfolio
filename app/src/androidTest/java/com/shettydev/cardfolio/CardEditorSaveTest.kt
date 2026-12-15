@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -23,7 +24,7 @@ class CardEditorSaveTest {
 
     @Test fun cardWithoutImageCanBeSaved() {
         var saves = 0
-        var image: android.net.Uri? = null
+        var image: String? = null
         compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, selected, _, _, _, _, _, _, _, _, _, _, _, _, done -> saves++; image = selected; done(true) }) } }
         compose.onNodeWithText("未选择图片，将使用预设卡面").assertIsDisplayed()
         compose.onNodeWithText("名称").performTextInput("预设卡")
@@ -61,7 +62,10 @@ class CardEditorSaveTest {
         val saves = mutableListOf<CardOverlaySettings>()
         compose.setContent { MaterialTheme { CardEditor(null, {}, save = { _, _, _, _, _, _, _, _, _, _, overlay, _, _, _, _, _, _, done -> saves += overlay; done(true) }) } }
         compose.onNodeWithText("名称").performTextInput("卡片")
-        compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput { swipeRight() }
+        val screenWidth = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        compose.onNodeWithTag("editor-card-info-account-name", useUnmergedTree = true).performTouchInput {
+            swipe(center, center + Offset(screenWidth, 0f))
+        }
         compose.onNodeWithTag("editor-card-info-amount", useUnmergedTree = true).performTouchInput { swipeLeft() }
         compose.onNodeWithText("保存").performClick()
         compose.runOnIdle {

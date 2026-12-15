@@ -3,6 +3,7 @@ package com.shettydev.cardfolio
 import android.app.Application
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -38,7 +39,11 @@ class WalletSettingsNavigationTest {
             override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, "settings-$tag", false, db, settings) as T
         })[WalletViewModel::class.java]
         try {
-            compose.setContent { MaterialTheme { WalletScreen(vm, {}) } }
+            compose.setContent {
+                CompositionLocalProvider(LocalAppScope provides appScope) {
+                    MaterialTheme { WalletScreen(vm, {}) }
+                }
+            }
             compose.waitUntil(10000) { !vm.hideBalances.value }
             compose.setWalletBalancesHidden(true)
             compose.waitUntil(10000) { vm.hideBalances.value && runBlocking { settings.data.first()[booleanPreferencesKey("hide_balances")] == true } }
@@ -49,10 +54,12 @@ class WalletSettingsNavigationTest {
             compose.onNodeWithText("隐藏所有余额").assertDoesNotExist()
             compose.onNodeWithText("切换卡包").assertDoesNotExist()
             compose.onNodeWithText("重命名卡包").assertDoesNotExist()
-            listOf("账户管理", "卡片素材库", "备份与恢复").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHasClickAction() }
+            listOf("账户管理", "卡片素材库", "备份与恢复").forEach {
+                compose.onNodeWithText(it).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            }
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("更多操作").assertIsDisplayed()
-        } finally { store.clear(); db.close() }
+        } finally { store.clear(); appScope.close() }
     }
 
     @Test fun settingsRoutesActions() {
@@ -60,19 +67,23 @@ class WalletSettingsNavigationTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(app, WalletDatabase::class.java).build()
         val settings = PreferenceDataStoreFactory.create { File(app.cacheDir, "appearance-${UUID.randomUUID()}.preferences_pb") }
-        val appearance = AppearanceViewModel(testAppScope(app, db, settings))
-        compose.setContent {
-            MaterialTheme {
-                WalletSettingsScreen(true, { actions += "back" },
-                    { actions += "accounts" }, { actions += "library" }, { actions += "order" },
-                    { actions += "backup" }, { actions += "retry" }, { actions += "about" }, appearance = appearance)
+        val appScope = testAppScope(app, db, settings)
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalAppScope provides appScope) {
+                    MaterialTheme {
+                        WalletSettingsScreen(true, { actions += "back" },
+                            { actions += "accounts" }, { actions += "library" }, { actions += "order" },
+                            { actions += "backup" }, { actions += "retry" }, { actions += "about" })
+                    }
+                }
             }
+            listOf("账户管理", "卡片素材库", "卡片排序", "重试余额查询", "备份与恢复", "关于 Cardfolio").forEach {
+                compose.onNodeWithText(it).performScrollTo().performClick()
+            }
+            assertEquals(listOf("accounts", "library", "order", "retry", "backup", "about"), actions)
+        } finally {
+            appScope.close()
         }
-        listOf("账户管理", "卡片素材库", "卡片排序", "重试余额查询", "备份与恢复").forEach {
-            compose.onNodeWithText(it).performScrollTo().performClick()
-        }
-        compose.onNodeWithText("关于 Cardfolio").performScrollTo().performClick()
-        assertEquals(listOf("accounts", "library", "order", "retry", "backup", "about"), actions)
-        db.close()
-}
+    }
 }

@@ -34,7 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.minus
@@ -44,6 +44,7 @@ class BalanceManagementUiTest {
     @get:Rule val compose = createComposeRule()
 
     private lateinit var app: Application
+    private lateinit var db: WalletDatabase
     private lateinit var appScope: AppScope
     private lateinit var profileId: String
     private lateinit var card: DisplayCard

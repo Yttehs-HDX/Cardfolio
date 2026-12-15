@@ -20,7 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.Instant
 
 @RunWith(AndroidJUnit4::class)
@@ -105,8 +105,8 @@ class MigrationTest {
             assertTrue(db.hasIndex("index_balance_snapshots_accountId_occurredAt_recordedAt"))
             assertTrue(db.hasIndex("index_transactions_accountId_externalId"))
 
-            val now = Instant.parse("2026-02-01T00:00:00Z")
-            val clock = object : Clock() { override fun now(): Instant = now }
+            val fixedNow = Instant.parse("2026-02-01T00:00:00Z")
+            val clock = object : Clock { override fun now(): Instant = fixedNow }
             val accounts = RoomFinancialAccountRepository(db, db.financeDao(), clock)
             val events = RoomBalanceEventRepository(db, db.financeDao(), clock)
             val account = accounts.createAccount(

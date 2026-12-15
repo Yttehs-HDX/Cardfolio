@@ -10,7 +10,7 @@ class LedgerUiTest {
     @Test fun snapshotAndIncomeAreSavedAndListed() {
         val name = "Ledger ${System.nanoTime()}"
         compose.openWalletMenu("设置")
-            compose.onNodeWithText("账户管理").performClick()
+        compose.onNodeWithText("账户管理").performClick()
         compose.onNodeWithContentDescription("新建账户").performClick()
         compose.onNodeWithText("账户名称").performTextInput(name)
         compose.onNodeWithText("货币代码（ISO 4217）").performTextClearance()
@@ -27,17 +27,27 @@ class LedgerUiTest {
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("50").assertExists()
         compose.onNodeWithText("保存").performTouchInput { doubleClick() }
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("收入 ·", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasText("收入 ·", substring = true)).assertCountEquals(1)
+        val income = hasText("收入 ·", substring = true)
+        val history = compose.onNodeWithTag("ledger-list")
+        fun showHistory() {
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithText("保存").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodesWithTag("ledger-list").fetchSemanticsNodes().isNotEmpty()
+            }
+            history.performScrollToNode(income)
+        }
+        showHistory()
+        compose.onAllNodes(income).assertCountEquals(1)
         compose.onNodeWithTag("ledger-list").performScrollToNode(hasText("余额快照 ·", substring = true))
         compose.onNode(hasText("余额快照 ·", substring = true)).assertExists()
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("收入 ·", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("编辑")[0].performClick()
+        showHistory()
+        compose.onAllNodesWithText("编辑")[0].performScrollTo().performClick()
         compose.onNodeWithText("金额（TWD）").performTextReplacement("75")
         compose.onNodeWithText("保存").performClick()
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("75", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("撤销")[0].performClick()
+        showHistory()
+        compose.waitUntil(10000) { compose.onAllNodes(income and hasText("75", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("撤销")[0].performScrollTo().performClick()
         compose.onNodeWithText("确认撤销").performClick()
         compose.waitUntil(10000) { compose.onAllNodes(hasText("已撤销", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("返回").performClick()

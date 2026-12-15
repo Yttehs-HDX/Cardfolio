@@ -129,15 +129,16 @@ fun AccountScreen(
             }
         }
     }
-    if (confirmDiscard) AlertDialog(
-        onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(CardfolioResources.string.account_discard_title)) },
-        text = { Text(stringResource(CardfolioResources.string.account_discard_body)) },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.back() }) { Text(stringResource(CardfolioResources.string.action_discard_changes)) } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(CardfolioResources.string.action_continue_editing)) } }
-    )
-    if (confirmation != null && selected != null) {
-        val choice = confirmation
-        AlertDialog(
+    DialogWhen(confirmDiscard) {
+        AppAlertDialog(
+            onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(CardfolioResources.string.account_discard_title)) },
+            text = { Text(stringResource(CardfolioResources.string.account_discard_body)) },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.back() }) { Text(stringResource(CardfolioResources.string.action_discard_changes)) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(CardfolioResources.string.action_continue_editing)) } }
+        )
+    }
+    if (selected != null) DialogItem(confirmation) { choice ->
+        AppAlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(stringResource(when (choice) { "archive" -> CardfolioResources.string.account_confirm_archive_title; "restore" -> CardfolioResources.string.account_confirm_restore_title; else -> CardfolioResources.string.account_confirm_delete_title })) },
             text = { Text(stringResource(when (choice) { "archive" -> CardfolioResources.string.account_confirm_archive_body; "restore" -> CardfolioResources.string.account_confirm_restore_body; else -> CardfolioResources.string.account_confirm_delete_body })) },
@@ -145,8 +146,8 @@ fun AccountScreen(
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }
         )
     }
-    state.pendingCardConflict?.let { pending ->
-        AlertDialog(
+    DialogItem(state.pendingCardConflict) { pending ->
+        AppAlertDialog(
             onDismissRequest = vm::cancelCreateAccountCard,
             title = { Text(stringResource(CardfolioResources.string.account_conflict_title)) },
             text = {
@@ -168,8 +169,8 @@ fun AccountScreen(
             dismissButton = { TextButton(onClick = vm::cancelCreateAccountCard) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
         )
     }
-    state.error?.let { error ->
-        AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(error) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }, dismissButton = if (state.page == AccountPage.ListPage) ({ TextButton(onClick = vm::retry) { Text(stringResource(CardfolioResources.string.action_retry)) } }) else null)
+    DialogItem(state.error) { error ->
+        AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(error) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }, dismissButton = if (state.page == AccountPage.ListPage) ({ TextButton(onClick = vm::retry) { Text(stringResource(CardfolioResources.string.action_retry)) } }) else null)
     }
 }
 
@@ -417,9 +418,11 @@ private fun AccountEditor(draft: AccountDraft, saving: Boolean, creating: Boolea
             },
             singleLine = true,
         )
-        if (currencyPicker) CurrencyPickerDialog(current = draft.currency, onDismiss = { currencyPicker = false }) { code ->
-            change(draft.copy(currency = code))
-            currencyPicker = false
+        DialogWhen(currencyPicker) {
+            CurrencyPickerDialog(current = draft.currency, onDismiss = { currencyPicker = false }) { code ->
+                change(draft.copy(currency = code))
+                currencyPicker = false
+            }
         }
         OutlinedTextField(draft.note, { change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_note)) })
         if (creating) Row(verticalAlignment = Alignment.CenterVertically) {

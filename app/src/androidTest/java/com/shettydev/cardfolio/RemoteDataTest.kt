@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ionspin.kotlin.bignum.decimal.toBigDecimal
+import com.shettydev.cardfolio.finance.AccountIdentity
 import com.shettydev.cardfolio.finance.AccountSource
 import com.shettydev.cardfolio.finance.DuplicateBindingException
 import com.shettydev.cardfolio.finance.ProfileSource

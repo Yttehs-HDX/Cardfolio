@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +66,7 @@ internal fun CardLibraryDialog(
             ).any { it.contains(term, ignoreCase = true) }
         }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.library_title)) },
         text = {
@@ -132,9 +131,9 @@ internal fun CardLibraryDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(CardfolioResources.string.action_close)) } },
     )
-    deleteEntry?.let { card ->
+    DialogItem(deleteEntry) { card ->
         val count = referenceCount(card.entry.id)
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { deleteEntry = null },
             title = { Text(stringResource(CardfolioResources.string.library_delete_title)) },
             text = {

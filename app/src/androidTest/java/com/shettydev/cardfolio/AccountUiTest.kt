@@ -3,7 +3,6 @@ package com.shettydev.cardfolio
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import android.app.Application
 import com.shettydev.cardfolio.finance.data.RoomFinancialAccountRepository
@@ -54,9 +53,7 @@ class AccountUiTest {
     @Test fun createAccountWithAccountCard() {
         val name = "Account card ${System.nanoTime()}"
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(app)
         val profileId = runBlocking { app.settings.data.first()[stringPreferencesKey("current_profile")] ?: "default" }
         try {
             compose.openWalletMenu("设置")

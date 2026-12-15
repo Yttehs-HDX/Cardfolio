@@ -402,10 +402,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                 if (editorMode == 2 && editCard == null && candidate != null) editCard = candidate
             }
             val editorCard = editCard ?: candidate
-            if (invalid) {
-                AlertDialog(onDismissRequest = { closeEditor() }, title = { Text(stringResource(CardfolioResources.string.error_restore_editor)) },
+            DialogWhen(invalid) {
+                AppAlertDialog(onDismissRequest = { closeEditor() }, title = { Text(stringResource(CardfolioResources.string.error_restore_editor)) },
                     text = { Text(stringResource(CardfolioResources.string.error_restore_editor_detail)) }, confirmButton = { TextButton(onClick = { closeEditor() }) { Text(stringResource(CardfolioResources.string.action_ok)) } })
-            } else {
+            }
+            if (!invalid) {
                 val draftOnly = editorMode == 2 && editorCard == null
                 val displayedCard = editorCard ?: if (draftOnly) DisplayCard(
                     WalletEntry(requireNotNull(editCardId), "", "", "", ""), CardFace("", "")
@@ -426,26 +427,28 @@ internal fun editFingerprint(card: DisplayCard): String {
                     }
                 }
             }
-            error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_save_unavailable)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
+            DialogItem(error) { AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_save_unavailable)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
         }
     }
-    bindingEntry?.let { id ->
+    DialogItem(bindingEntry) { id ->
         val card = cards.firstOrNull { it.entry.id == id }
         val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
         if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
         else AccountBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
     }
     BindingConflictDialog(vm)
-    if (showLibrary) CardLibraryDialog(
-        library = library,
-        walletEntryIds = cards.mapTo(mutableSetOf()) { it.entry.id },
-        referenceCount = { id -> libraryReferences.firstOrNull { it.entryId == id }?.count ?: 0 },
-        onAdd = { vm.addFromLibrary(it) },
-        onDelete = { vm.permanentlyDelete(it) },
-        onDismiss = { showLibrary = false },
-    )
-    delete?.let { card -> AlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(CardfolioResources.string.delete_from_profile_title)) }, text = { Text(stringResource(CardfolioResources.string.delete_from_profile_body, card.entry.name)) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(CardfolioResources.string.action_remove)) } }, dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
-    if (editorMode == 0) error?.let { AlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
+    DialogWhen(showLibrary) {
+        CardLibraryDialog(
+            library = library,
+            walletEntryIds = cards.mapTo(mutableSetOf()) { it.entry.id },
+            referenceCount = { id -> libraryReferences.firstOrNull { it.entryId == id }?.count ?: 0 },
+            onAdd = { vm.addFromLibrary(it) },
+            onDelete = { vm.permanentlyDelete(it) },
+            onDismiss = { showLibrary = false },
+        )
+    }
+    DialogItem(delete) { card -> AppAlertDialog(onDismissRequest = { delete = null }, title = { Text(stringResource(CardfolioResources.string.delete_from_profile_title)) }, text = { Text(stringResource(CardfolioResources.string.delete_from_profile_body, card.entry.name)) }, confirmButton = { TextButton(onClick = { vm.delete(card.entry.id); delete = null; selected = null }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(CardfolioResources.string.action_remove)) } }, dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
+    if (editorMode == 0) DialogItem(error) { AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
 }
 
 @Composable fun CardFaceView(card: DisplayCard, modifier: Modifier = Modifier, balance: CardBalance? = null, decorativeFace: Boolean = false, highResolution: Boolean = false, flipped: Boolean? = null, onFlipChange: ((Boolean) -> Unit)? = null, history: CardHistoryUiState = CardHistoryUiState.Idle, historyHidden: Boolean = false, preferredCurrency: String? = null, onHistoryRange: (HistoryRange) -> Unit = {}, onHistoryRetry: () -> Unit = {}) {
@@ -1016,32 +1019,38 @@ private val NetworkTiersSaver = mapSaver(
             }
         }
     }
-    if (confirmDiscard) AlertDialog(
-        onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(CardfolioResources.string.editor_unsaved_title)) },
-        text = { Text(stringResource(CardfolioResources.string.editor_unsaved_body)) },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; cancel() }) { Text(stringResource(CardfolioResources.string.action_discard_changes)) } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(CardfolioResources.string.action_continue_editing)) } }
-    )
-    if (spendCurrencyDialog) CurrencyMultiPickerDialog(
-        selected = supportedCurrencies,
-        auto = spendCurrencyAuto,
-        autoTarget = displayCurrency.ifBlank { suggestedCurrency },
-        options = (COMMON_CURRENCY_CODES + supportedCurrencies).distinct(),
-        titleRes = CardfolioResources.string.detail_spend_currencies,
-        subtitleRes = CardfolioResources.string.editor_spend_dialog_hint,
-        onDismiss = { spendCurrencyDialog = false },
-    ) { auto, codes ->
-        spendCurrencyAuto = auto
-        spendCurrencyCodes = encodeCurrencyCodes(codes).orEmpty()
-        spendCurrencyDialog = false
+    DialogWhen(confirmDiscard) {
+        AppAlertDialog(
+            onDismissRequest = { confirmDiscard = false }, title = { Text(stringResource(CardfolioResources.string.editor_unsaved_title)) },
+            text = { Text(stringResource(CardfolioResources.string.editor_unsaved_body)) },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; cancel() }) { Text(stringResource(CardfolioResources.string.action_discard_changes)) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(CardfolioResources.string.action_continue_editing)) } }
+        )
     }
-    if (displayCurrencyDialog) CurrencyPickerDialog(
-        current = displayCurrency,
-        titleRes = CardfolioResources.string.binding_choose_currency,
-        onDismiss = { displayCurrencyDialog = false },
-    ) { code ->
-        displayCurrency = code
-        displayCurrencyDialog = false
+    DialogWhen(spendCurrencyDialog) {
+        CurrencyMultiPickerDialog(
+            selected = supportedCurrencies,
+            auto = spendCurrencyAuto,
+            autoTarget = displayCurrency.ifBlank { suggestedCurrency },
+            options = (COMMON_CURRENCY_CODES + supportedCurrencies).distinct(),
+            titleRes = CardfolioResources.string.detail_spend_currencies,
+            subtitleRes = CardfolioResources.string.editor_spend_dialog_hint,
+            onDismiss = { spendCurrencyDialog = false },
+        ) { auto, codes ->
+            spendCurrencyAuto = auto
+            spendCurrencyCodes = encodeCurrencyCodes(codes).orEmpty()
+            spendCurrencyDialog = false
+        }
+    }
+    DialogWhen(displayCurrencyDialog) {
+        CurrencyPickerDialog(
+            current = displayCurrency,
+            titleRes = CardfolioResources.string.binding_choose_currency,
+            onDismiss = { displayCurrencyDialog = false },
+        ) { code ->
+            displayCurrency = code
+            displayCurrencyDialog = false
+        }
     }
 }
 

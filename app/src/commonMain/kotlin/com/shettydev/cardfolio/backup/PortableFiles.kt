@@ -138,6 +138,7 @@ internal class PortableCrc32 {
         require(offset >= 0 && byteCount >= 0 && offset + byteCount <= bytes.size)
         for (index in offset until offset + byteCount) {
             val tableIndex = ((value xor (bytes[index].toInt() and 0xff).toLong()) and 0xffL).toInt()
+            value = (value ushr 8) xor TABLE[tableIndex]
         }
     }
 

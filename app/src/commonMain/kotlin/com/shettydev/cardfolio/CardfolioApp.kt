@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelStoreOwner
@@ -19,9 +18,6 @@ fun CardfolioApp(
     wheelFrameRateCap: Int = 90,
     viewModelStoreOwner: ViewModelStoreOwner? = null,
 ) {
-    DisposableEffect(appScope) {
-        onDispose { appScope.close() }
-    }
     CompositionLocalProvider(
         LocalAppScope provides appScope,
         LocalWheelFrameRateCap provides wheelFrameRateCap,

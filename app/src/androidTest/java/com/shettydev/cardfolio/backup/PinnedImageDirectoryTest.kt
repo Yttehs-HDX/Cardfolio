@@ -1,6 +1,7 @@
 package com.shettydev.cardfolio.backup
 
 import com.shettydev.cardfolio.Platform
+import android.content.Context
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
@@ -17,7 +18,7 @@ import org.junit.runner.RunWith
 class PinnedImageDirectoryTest {
     private fun directory(): File {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        check(context.packageName == "com.shettydev.cardfolio.safetycheck")
+        check(context.packageName in setOf("com.shettydev.cardfolio.sandbox", "com.shettydev.cardfolio.safetycheck"))
         val root = File(context.cacheDir, "pinned-image-test-${UUID.randomUUID()}")
         check(root.mkdir())
         return File(root, "images").apply { check(mkdir()) }
@@ -81,7 +82,7 @@ class PinnedImageDirectoryTest {
         requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
             val image = pinned.capture("face")
             val stream = pinned.openSource(image)
-            assertEquals("original", stream.readBytes().toString(Charsets.UTF_8))
+            assertEquals("original", stream.readByteArray().decodeToString())
             file.writeText("modified")
             try { stream.close(); fail("Changed image accepted") } catch (_: IllegalArgumentException) { }
         }
@@ -90,15 +91,16 @@ class PinnedImageDirectoryTest {
     @Test fun sameSizeMutationOfUnreadBytesIsRejected() {
         val directory = directory()
         val file = File(directory, "face")
-        writeNew(file, "original")
+        val mutationOffset = 32 * 1024
+        writeNew(file, "original" + "x".repeat(mutationOffset))
         requireNotNull(Platform.openPinnedImageDirectory(directory.absolutePath)).use { pinned ->
             val image = pinned.capture("face")
             val stream = pinned.openSource(image)
             val prefix = ByteArray(4)
             assertEquals(4, stream.read(prefix))
-            RandomAccessFile(file, "rw").use { it.seek(4); it.write("MUT!".toByteArray()) }
-            val suffix = stream.readBytes()
-            assertEquals("MUT!", suffix.toString(Charsets.UTF_8))
+            RandomAccessFile(file, "rw").use { it.seek(mutationOffset.toLong()); it.write("MUT!".toByteArray()) }
+            val suffix = stream.readByteArray().decodeToString()
+            assertTrue(suffix.contains("MUT!"))
             try { stream.close(); fail("Changed image accepted") } catch (_: IllegalArgumentException) { }
         }
     }

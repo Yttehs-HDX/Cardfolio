@@ -8,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shettydev.cardfolio.WalletDatabase
 import com.shettydev.cardfolio.testAppScope
 import kotlinx.coroutines.runBlocking
-import okio.Buffer
 import okio.Path.Companion.toPath
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -45,20 +44,20 @@ class EncryptedBackupImportTest {
         val db = Room.inMemoryDatabaseBuilder(context, WalletDatabase::class.java).build()
         val scope = testAppScope(context, db, settings)
         try {
-            PortableContainer.write(scope.platform, plain.toPath(), "test", 1234, 10, counts, sources)
-            PortableEncryption.encrypt(scope.platform, plain.toPath(), encrypted.toPath(), "correct horse")
+            PortableContainer.write(scope.platform, plain.absolutePath.toPath(), "test", 1234, 10, counts, sources)
+            PortableEncryption.encrypt(scope.platform, plain.absolutePath.toPath(), encrypted.absolutePath.toPath(), "correct horse")
 
             try {
-                PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), null)
+                PortableArchiveTransfer.openStaged(scope, encrypted.absolutePath.toPath(), null)
                 fail("missing password must not preview")
             } catch (_: PortableEncryption.PasswordRequiredException) { }
 
             try {
-                PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), "wrong password")
+                PortableArchiveTransfer.openStaged(scope, encrypted.absolutePath.toPath(), "wrong password")
                 fail("wrong password must not preview")
             } catch (_: PortableEncryption.WrongPasswordException) { }
 
-            val staged = PortableArchiveTransfer.openStaged(scope, encrypted.toPath(), "correct horse")
+            val staged = PortableArchiveTransfer.openStaged(scope, encrypted.absolutePath.toPath(), "correct horse")
             assertNotNull(staged.preview)
             assertTrue(PortableFiles.fileSystem.exists(staged.file))
             PortableFiles.delete(staged.file)

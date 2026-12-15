@@ -96,7 +96,7 @@ class ImageSafetyTest {
         val fixture = Fixture()
         try {
             fixture.seed()
-            fixture.repo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
+            fixture.repo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile).toString(), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
             val afterFirst = fixture.db.walletDao().library().first().single()
             try {
                 fixture.repo.save(fixture.existing, "Stale", "", "", "", null, "Crop", 1.586f, 20)
@@ -119,7 +119,7 @@ class ImageSafetyTest {
             gate.armed.set(true)
             val job = CoroutineScope(dispatcher).launch {
                 runCatching {
-                    fixture.repo.save(fixture.existing, "Committed", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20)
+                    fixture.repo.save(fixture.existing, "Committed", "", "", "", Uri.fromFile(fixture.newFile).toString(), "Crop", 1.586f, 20)
                 }
             }
             assertTrue("Room did not reach the commit gate", gate.committed.await(20, TimeUnit.SECONDS))
@@ -142,7 +142,7 @@ class ImageSafetyTest {
         val (otherDb, otherRepo) = fixture.secondRepository()
         try {
             fixture.seed()
-            otherRepo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
+            otherRepo.save(fixture.existing, "First", "", "", "", Uri.fromFile(fixture.newFile).toString(), "Crop", 1.586f, 20, 2f, 0.1f, 0.2f)
             val afterFirst = fixture.db.walletDao().library().first().single()
             try {
                 fixture.repo.save(fixture.existing, "Stale", "", "", "", null, "Crop", 1.586f, 20)

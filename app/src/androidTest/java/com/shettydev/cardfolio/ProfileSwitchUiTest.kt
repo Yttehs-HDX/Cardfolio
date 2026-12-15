@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.shettydev.cardfolio.finance.*
 import com.shettydev.cardfolio.finance.data.*
@@ -14,16 +13,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.Rule
 import org.junit.Test
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 class ProfileSwitchUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun switchingProfilesShowsOnlyTheirCardsAndAccounts() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(context)
         val tag = System.nanoTime().toString()
         val a = "pa-$tag"; val b = "pb-$tag"
         val nameA = "Alpha $tag"; val nameB = "Beta $tag"

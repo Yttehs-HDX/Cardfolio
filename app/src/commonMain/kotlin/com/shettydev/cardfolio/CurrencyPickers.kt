@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -58,7 +57,7 @@ internal fun CurrencyPickerDialog(
     }
     val custom = normalized.takeIf { it.length == 3 && it !in options && isCurrencyCode(it) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(titleRes)) },
         text = {
@@ -115,7 +114,7 @@ internal fun CurrencyMultiPickerDialog(
     val all = (COMMON_CURRENCY_CODES + options + chosen + customCodes).distinct().sorted()
     val canAdd = normalized.length == 3 && normalized !in all && isCurrencyCode(normalized)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(titleRes)) },
         text = {

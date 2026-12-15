@@ -102,7 +102,9 @@ Cardfolio 是一个 **离线优先的 Android 与 iOS 私人卡包**。它把卡
 | `x86_64` / `x86` | Android 模拟器 |
 | `universal` | 不确定设备架构时使用；体积更大，兼容所有设备 |
 
-在 GitHub Release 下载 `Cardfolio-<tag>-ios-sideload.ipa`，用 AltStore 等侧载工具重新签名后安装到 iPhone 或 iPad。这个 IPA 没有 Apple 分发签名，不能直接安装。发布页也保留未签名的设备 `XCFramework` 和 Apple 芯片模拟器用的应用。
+在 GitHub Release 下载 `Cardfolio-<tag>-ios-sideload.ipa`，用 AltStore 等侧载工具重新签名后安装到 iPhone 或 iPad。这个 IPA 没有 Apple 分发签名，不能直接安装。
+
+每个 APK 和 IPA 都附带同名的 `.sha256` 文件，可在安装或重新签名前校验下载内容。
 
 > [!WARNING]
 > 卸载应用会删除应用私有目录中的全部数据。请定期导出并妥善保管备份；加密备份的密码丢失后无法恢复。

@@ -3,6 +3,7 @@ import kotlinx.cinterop.*
 import platform.Foundation.*
 import platform.UIKit.*
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -12,6 +13,12 @@ fun MainViewController(): UIViewController {
     val owner = IosViewModelStoreOwner()
     val appScope = createAppScope()
     return ComposeUIViewController {
+        DisposableEffect(owner) {
+            onDispose {
+                owner.viewModelStore.clear()
+                appScope.close()
+            }
+        }
         CardfolioApp(appScope, viewModelStoreOwner = owner)
     }
 }

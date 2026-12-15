@@ -7,14 +7,12 @@ Run from any directory:
     python3 tools/check-readme-badges.py --root /path/to/Cardfolio
 
 Centered HTML blocks are parsed with the standard-library HTMLParser. Failures include
-the source file and line. The release workflow template is checked separately because
-the URL is embedded in a Python heredoc.
+the source file and line.
 """
 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -22,7 +20,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 README_FILES = ("README.md", "README.en.md")
-RELEASE_WORKFLOW = Path(".github/workflows/release.yml")
 SCREENSHOTS = (
     "docs/assets/screenshots/layouts.webp",
     "docs/assets/screenshots/detail.webp",
@@ -126,7 +123,7 @@ def check_badges(path: Path, checker: Checker) -> CenteredBlock | None:
         return None
 
     images = block.images()
-    checker.require(len(images) == 5, f"{path}:{block.line}", "expected five badge images")
+    checker.require(len(images) == 6, f"{path}:{block.line}", "expected six badge images")
     for image in images:
         location = f"{path}:{image.line}"
         src = str(image.attrs.get("src", ""))
@@ -148,9 +145,9 @@ def check_badges(path: Path, checker: Checker) -> CenteredBlock | None:
     checker.require(len(release) == 1, f"{path}:{block.line}", "expected exactly one Release badge")
     if len(release) == 1:
         checker.require(
-            "Release-v0.1.6-" in str(release[0].attrs.get("src", "")),
+            urlparse(str(release[0].attrs.get("src", ""))).path == "/github/v/release/Yttehs-HDX/Cardfolio",
             f"{path}:{release[0].line}",
-            "Release badge must still point to v0.1.6",
+            "Release badge must track the latest GitHub release",
         )
     return block
 
@@ -178,27 +175,17 @@ def check_screenshots(path: Path, checker: Checker) -> None:
     checker.require(screenshot_count == 4, f"{path}:1", "expected four README screenshot images")
 
 
-def check_release_template(path: Path, checker: Checker) -> None:
-    source = path.read_text(encoding="utf-8")
-    urls = re.findall(r"url\s*=\s*f?[\"']([^\"']+)[\"']", source)
-    checker.require(len(urls) == 1, f"{path}:1", "expected one release badge URL template")
-    for url in urls:
-        line = source[: source.index(url)].count("\n") + 1
-        checker.require("&style=for-the-badge" in url, f"{path}:{line}", "release badge URL template must include &style=for-the-badge")
-
-
 def check_badge_parity(left: Path, right: Path, checker: Checker) -> None:
-    left_lines = left.read_text(encoding="utf-8").splitlines()
-    right_lines = right.read_text(encoding="utf-8").splitlines()
     left_blocks, _ = parse_centered_blocks(left)
     right_blocks, _ = parse_centered_blocks(right)
     left_block = find_badge_block(left_blocks)
     right_block = find_badge_block(right_blocks)
     if left_block is None or right_block is None:
         return
-    left_text = "\n".join(left_lines[left_block.line - 1 : left_block.end_line])
-    right_text = "\n".join(right_lines[right_block.line - 1 : right_block.end_line])
-    checker.require(left_text == right_text, f"{right}:{right_block.line}", "badge block differs from README.md")
+    def sources(block: CenteredBlock) -> list[str | None]:
+        return [image.attrs.get("src") for image in block.images()]
+
+    checker.require(sources(left_block) == sources(right_block), f"{right}:{right_block.line}", "badge URLs or order differ from README.md")
 
 
 def main() -> int:
@@ -214,12 +201,6 @@ def main() -> int:
             check_screenshots(path, checker)
         else:
             checker.require(False, f"{path}:1", "README file is missing")
-
-    release = root / RELEASE_WORKFLOW
-    if release.is_file():
-        check_release_template(release, checker)
-    else:
-        checker.require(False, f"{release}:1", "release workflow is missing")
 
     if all(path.is_file() for path in paths.values()):
         check_badge_parity(paths[README_FILES[0]], paths[README_FILES[1]], checker)

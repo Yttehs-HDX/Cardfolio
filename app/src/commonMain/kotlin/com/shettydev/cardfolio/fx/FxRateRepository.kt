@@ -94,7 +94,7 @@ class FxRateRepository internal constructor(
             val root = RemoteJson.parse(raw) as? JsonObject ?: throw IllegalArgumentException("Invalid FX cache")
             val perEur = linkedMapOf<String, BigDecimal>()
             root.forEach { (code, value) ->
-                val rate = (value as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toBigDecimal()
+                val rate = (value as? JsonPrimitive)?.content?.toBigDecimal()
                     ?: throw IllegalArgumentException("Invalid FX cache")
                 require(code.matches(Regex("[A-Z]{3}")) && rate.signum() > 0)
                 perEur[code] = rate

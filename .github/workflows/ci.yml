@@ -1,25 +1,48 @@
 name: CI
+run-name: CI · ${{ github.event.pull_request.title || github.ref_name }}
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  shared:
+    name: Shared checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - name: Check out repository
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify portability, generated resources and project configuration
+        run: tools/verify-kmp.sh shared
+
+      - name: Check README badges and screenshots
+        run: python3 tools/check-readme-badges.py
+
+  android:
+    name: Android
+    needs: shared
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
         uses: actions/checkout@v5
 
       - name: Set up JDK 17
@@ -28,43 +51,39 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-
-      - name: Cache Gradle build outputs
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties', 'app/proguard-rules.pro') }}-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties', 'app/proguard-rules.pro') }}-
-            gradle-build-cache-${{ runner.os }}-
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
 
-      - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-36" "build-tools;35.0.0"
+      - name: Run unit tests
+        run: ./gradlew --build-cache :app:testDebugUnitTest
 
-      - name: Run unit tests and build debug APK
-        run: ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:assembleDebug
+      - name: Build debug APK
+        run: ./gradlew --build-cache :app:assembleDebug
 
-  portability:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
+      - name: Build sandbox and instrumentation APKs
+        run: ./gradlew --build-cache :app:assembleSandbox :app:assembleSandboxAndroidTest
 
-      - name: Reject non-portable shared APIs
-        run: |
-          python3 tools/verify-portability.py --self-test
-          python3 tools/verify-portability.py
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   ios:
+    name: iOS
+    needs: shared
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - name: Check out repository
+      - name: Check out source
         uses: actions/checkout@v5
 
       - name: Set up JDK 17
@@ -74,11 +93,11 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Cache the Kotlin/Native toolchain
+      - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-2.2.21
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Compile the iOS targets
-        run: ./gradlew --no-daemon :app:compileKotlinIosArm64 :app:compileKotlinIosSimulatorArm64
+      - name: Compile device and simulator targets
+        run: ./gradlew --no-daemon --build-cache :app:compileKotlinIosArm64 :app:compileKotlinIosSimulatorArm64

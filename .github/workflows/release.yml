@@ -1,4 +1,5 @@
 name: Release
+run-name: Release · ${{ github.ref_name }}
 
 on:
   push:
@@ -6,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -14,6 +15,8 @@ concurrency:
 
 jobs:
   version:
+    name: Validate version
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.tag.outputs.name }}
@@ -50,15 +53,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Building $version ($version_code)"
 
-  release:
-    needs: [version, ios]
+  android:
+    name: Android · Signed APKs
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       VERSION_NAME: ${{ needs.version.outputs.name }}
       VERSION_CODE: ${{ needs.version.outputs.code }}
     steps:
-      - name: Check out tag
+      - name: Check out source
         uses: actions/checkout@v5
 
       - name: Set up JDK 17
@@ -71,10 +75,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
-
-      - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "platform-tools"
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
 
       - name: Decode and validate release keystore
         shell: bash
@@ -135,7 +136,7 @@ jobs:
             app/build/outputs/mapping/release/seeds.txt
             app/build/outputs/mapping/release/usage.txt
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
 
       - name: Verify and package APKs
         shell: bash
@@ -163,29 +164,16 @@ jobs:
             (cd dist && sha256sum "$name.apk" > "$name.apk.sha256")
           done
 
-      - name: Download iOS artifacts
-        uses: actions/download-artifact@v4
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: ios-${{ github.ref_name }}
-          path: dist
-
-      - name: Verify downloaded IPA
-        run: |
-          cd dist
-          sha256sum --check "Cardfolio-$GITHUB_REF_NAME-ios-sideload.ipa.sha256"
-
-      - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: Cardfolio ${{ github.ref_name }}
-          tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          fail_on_unmatched_files: true
-          files: |
-            dist/*
+          name: android-${{ github.ref_name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
 
   ios:
+    name: iOS · App and framework
     needs: version
     runs-on: macos-15
     timeout-minutes: 60
@@ -193,7 +181,7 @@ jobs:
       IOS_VERSION: ${{ needs.version.outputs.ios_version }}
       VERSION_CODE: ${{ needs.version.outputs.code }}
     steps:
-      - name: Check out tag
+      - name: Check out source
         uses: actions/checkout@v5
 
       - name: Set up JDK 17
@@ -203,11 +191,11 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Cache the Kotlin/Native toolchain
+      - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-2.2.21
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Raise the Gradle heap for the Kotlin/Native link
         # The Kotlin/Native compiler and LLVM run inside the Gradle JVM and need more than the
@@ -276,8 +264,10 @@ jobs:
           simulator_zip="dist/Cardfolio-$GITHUB_REF_NAME-ios-simulator-unsigned.app.zip"
           ditto -c -k --sequesterRsrc --keepParent "$framework" "$framework_zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$simulator_zip"
-          sha256sum "$framework_zip" > "$framework_zip.sha256"
-          sha256sum "$simulator_zip" > "$simulator_zip.sha256"
+          cd dist
+          for archive in "${framework_zip##*/}" "${simulator_zip##*/}"; do
+            shasum -a 256 "$archive" > "$archive.sha256"
+          done
 
       - name: Package IPA for re-signing
         shell: bash
@@ -316,4 +306,46 @@ jobs:
             dist/*.ipa
             dist/*.sha256
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
+
+  publish:
+    name: Verify and publish release
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: android-${{ github.ref_name }}
+          path: dist
+
+      - name: Download iOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-${{ github.ref_name }}
+          path: dist
+
+      - name: Verify release checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for variant in arm64-v8a armeabi-v7a x86 x86_64 universal; do
+            sha256sum --check "Cardfolio-$GITHUB_REF_NAME-$variant.apk.sha256"
+          done
+          for artifact in ios-sideload.ipa ios-simulator-unsigned.app.zip unsigned.xcframework.zip; do
+            sha256sum --check "Cardfolio-$GITHUB_REF_NAME-$artifact.sha256"
+          done
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Cardfolio ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*

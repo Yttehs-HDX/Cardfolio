@@ -127,17 +127,6 @@ jobs:
             -PcardfolioVersionCode="$VERSION_CODE" \
             :app:assembleRelease
 
-      - name: Upload R8 mapping
-        uses: actions/upload-artifact@v4
-        with:
-          name: r8-mapping-${{ github.ref_name }}
-          path: |
-            app/build/outputs/mapping/release/mapping.txt
-            app/build/outputs/mapping/release/seeds.txt
-            app/build/outputs/mapping/release/usage.txt
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Verify and package APKs
         shell: bash
         run: |
@@ -168,12 +157,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-${{ github.ref_name }}
-          path: dist/
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
           if-no-files-found: error
           retention-days: 7
 
   ios:
-    name: iOS · App and framework
+    name: iOS · Sideload IPA
     needs: version
     runs-on: macos-15
     timeout-minutes: 60
@@ -201,12 +192,12 @@ jobs:
         # The Kotlin/Native compiler and LLVM run inside the Gradle JVM and need more than the
         # 2 GiB default from the project's gradle.properties: at 2 GiB and at 3 GiB linking the
         # release framework ends in OutOfMemoryError. This file also applies to the Gradle build
-        # phase embedAndSignAppleFrameworkForXcode that the xcodebuild steps below invoke:
+        # phase embedAndSignAppleFrameworkForXcode invoked by xcodebuild below:
         # GRADLE_USER_HOME's gradle.properties overrides the project's, and the launcher reads
         # it wherever it starts, unlike an environment variable such as GRADLE_OPTS.
         run: echo 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
 
-      - name: Build unsigned iOS device app and framework
+      - name: Build unsigned iOS device app for IPA packaging
         run: |
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
@@ -219,55 +210,6 @@ jobs:
             MARKETING_VERSION="$IOS_VERSION" \
             CURRENT_PROJECT_VERSION="$VERSION_CODE" \
             build
-
-      - name: Assemble unsigned device XCFramework
-        run: |
-          set -euo pipefail
-          # Use the framework linked by the device app's Gradle build phase.
-          framework=app/build/bin/iosArm64/releaseFramework/Cardfolio.framework
-          test -f "$framework/Cardfolio"
-          rm -rf app/build/XCFrameworks/release/Cardfolio.xcframework
-          xcodebuild -create-xcframework \
-            -framework "$framework" \
-            -output app/build/XCFrameworks/release/Cardfolio.xcframework
-
-      - name: Build unsigned simulator app
-        run: |
-          # Pass the configuration explicitly: the project default is Release, while the
-          # packaging step below expects the Debug product the scheme's actions use.
-          xcodebuild \
-            -project iosApp/iosApp.xcodeproj \
-            -scheme iosApp \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/ios \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-      - name: Package iOS artifacts
-        shell: bash
-        run: |
-          set -euo pipefail
-          framework="app/build/XCFrameworks/release/Cardfolio.xcframework"
-          # The shared scheme builds Debug; do not derive the configuration from the tag.
-          app="build/ios/Build/Products/Debug-iphonesimulator/Cardfolio.app"
-          test -d "$framework"
-          test -d "$app"
-          # Cardfolio is a static framework, so it is linked into Cardfolio.app/Cardfolio
-          # rather than copied to Frameworks/. An embedded copy would be dead weight.
-          test -f "$app/Cardfolio"
-          # Compose Multiplatform syncs resources into BUILT_PRODUCTS_DIR, i.e. the bundle root.
-          test -d "$app/compose-resources"
-          mkdir -p dist
-          framework_zip="dist/Cardfolio-$GITHUB_REF_NAME-unsigned.xcframework.zip"
-          simulator_zip="dist/Cardfolio-$GITHUB_REF_NAME-ios-simulator-unsigned.app.zip"
-          ditto -c -k --sequesterRsrc --keepParent "$framework" "$framework_zip"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "$simulator_zip"
-          cd dist
-          for archive in "${framework_zip##*/}" "${simulator_zip##*/}"; do
-            shasum -a 256 "$archive" > "$archive.sha256"
-          done
 
       - name: Package IPA for re-signing
         shell: bash
@@ -290,6 +232,7 @@ jobs:
               -exec codesign --force --sign - --preserve-metadata=identifier,entitlements {} +
           fi
 
+          mkdir -p dist
           ipa="Cardfolio-$GITHUB_REF_NAME-ios-sideload.ipa"
           ditto -c -k --keepParent "$staging/Payload" "dist/$ipa"
           cd dist
@@ -301,10 +244,8 @@ jobs:
         with:
           name: ios-${{ github.ref_name }}
           path: |
-            dist/*.xcframework.zip
-            dist/*.app.zip
             dist/*.ipa
-            dist/*.sha256
+            dist/*.ipa.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -335,9 +276,7 @@ jobs:
           for variant in arm64-v8a armeabi-v7a x86 x86_64 universal; do
             sha256sum --check "Cardfolio-$GITHUB_REF_NAME-$variant.apk.sha256"
           done
-          for artifact in ios-sideload.ipa ios-simulator-unsigned.app.zip unsigned.xcframework.zip; do
-            sha256sum --check "Cardfolio-$GITHUB_REF_NAME-$artifact.sha256"
-          done
+          sha256sum --check "Cardfolio-$GITHUB_REF_NAME-ios-sideload.ipa.sha256"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -348,4 +287,7 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/*
+            dist/*.apk
+            dist/*.apk.sha256
+            dist/*.ipa
+            dist/*.ipa.sha256

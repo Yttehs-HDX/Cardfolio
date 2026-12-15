@@ -102,7 +102,9 @@ Releases include APKs split by device architecture plus a universal APK:
 | `x86_64` / `x86` | Android emulators |
 | `universal` | Use when unsure; larger, but compatible with every device |
 
-Download `Cardfolio-<tag>-ios-sideload.ipa` from GitHub Releases and use AltStore or another sideloading tool to re-sign and install it on your iPhone or iPad. The IPA has no Apple distribution signature and cannot be installed directly. Each release still includes an unsigned device `XCFramework` and an app for Apple silicon simulators.
+Download `Cardfolio-<tag>-ios-sideload.ipa` from GitHub Releases and use AltStore or another sideloading tool to re-sign and install it on your iPhone or iPad. The IPA has no Apple distribution signature and cannot be installed directly.
+
+Each APK and IPA comes with a matching `.sha256` file. Use it to verify the download before installing or re-signing the app.
 
 > [!WARNING]
 > Uninstalling the app deletes all data in its private storage. Export and keep backups regularly; a lost backup password cannot be recovered.

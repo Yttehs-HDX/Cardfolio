@@ -58,7 +58,7 @@ if "xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)" not in project:
     raise SystemExit("Xcode project does not use the Kotlin/Native framework directory")
 # Compose Multiplatform's own Gradle task copies resources into BUILT_PRODUCTS_DIR; the
 # packaging step asserts they reached the bundle.
-if not re.search(r"Compose Multiplatform syncs resources", pathlib.Path(".github/workflows/release.yml").read_text()):
+if 'test -d "$app/compose-resources"' not in pathlib.Path(".github/workflows/release.yml").read_text():
     raise SystemExit("release workflow does not verify bundled Compose resources")
 if not re.search(r"^fun MainViewController\(\): UIViewController", pathlib.Path("app/src/iosMain/kotlin/com/shettydev/cardfolio/MainViewController.kt").read_text(), re.MULTILINE):
     raise SystemExit("iOS MainViewController export is missing")

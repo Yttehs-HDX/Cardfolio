@@ -116,7 +116,7 @@ class WalletPersistenceTest {
         original.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
         val repository = WalletRepository(Platform, db.walletDao())
-        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(original), "Crop", 1.586f, 20)
+        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(original).toString(), "Crop", 1.586f, 20)
         val stored = db.walletDao().cards("default").first().single().face.imagePath
         org.junit.Assert.assertTrue("Imported faces are stored as WebP", stored.endsWith(".webp"))
         val bytes = java.io.File(stored).readBytes()
@@ -142,10 +142,10 @@ class WalletPersistenceTest {
         }
         db.walletDao().insertProfile(Profile("default", "Personal").toEntity())
         val repository = WalletRepository(Platform, db.walletDao())
-        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(png("face-first.png")), "Crop", 1.586f, 20)
+        repository.save(null, "Card", "", "", "", android.net.Uri.fromFile(png("face-first.png")).toString(), "Crop", 1.586f, 20)
         val card = db.walletDao().cards("default").first().single().toDisplayCard()
         val firstPath = card.face.imagePath
-        repository.save(card, "Card", "", "", "", android.net.Uri.fromFile(png("face-second.png")), "Crop", 1.586f, 20)
+        repository.save(card, "Card", "", "", "", android.net.Uri.fromFile(png("face-second.png")).toString(), "Crop", 1.586f, 20)
         val replacedCard = db.walletDao().cards("default").first().single().toDisplayCard()
         val replaced = replacedCard.face.imagePath
         assertNotEquals(firstPath, replaced)

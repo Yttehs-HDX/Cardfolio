@@ -148,12 +148,12 @@ private fun PositionedCardLabel(
     val latestInset by rememberUpdatedState(insetPx)
     val latestOnMove by rememberUpdatedState(onMove)
     val drag = if (editable) {
-        Modifier.cardLabelDrag { dx, dy ->
+        Modifier.cardLabelDrag(origin = { Offset(latestX, latestY) }) { start, delta ->
             val width = size.width.toFloat()
             val height = size.height.toFloat()
             latestOnMove(
-                overlayAxisAfterDrag(latestX, dx, latestContainerWidth, width, latestInset),
-                overlayAxisAfterDrag(latestY, dy, latestContainerHeight, height, latestInset)
+                overlayAxisAfterDrag(start.x, delta.x, latestContainerWidth, width, latestInset),
+                overlayAxisAfterDrag(start.y, delta.y, latestContainerHeight, height, latestInset)
             )
         }
     } else Modifier
@@ -173,10 +173,11 @@ private fun PositionedCardLabel(
     }
 }
 
-private fun Modifier.cardLabelDrag(onDrag: (Float, Float) -> Unit): Modifier = pointerInput(Unit) {
+private fun Modifier.cardLabelDrag(origin: () -> Offset, onDrag: (Offset, Offset) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
+        val start = origin()
         var dragging = false
         var total = Offset.Zero
         while (true) {
@@ -190,7 +191,7 @@ private fun Modifier.cardLabelDrag(onDrag: (Float, Float) -> Unit): Modifier = p
             total += delta
             if (!dragging && total.getDistance() > viewConfiguration.touchSlop) dragging = true
             if (dragging) {
-                if (delta != Offset.Zero) onDrag(delta.x, delta.y)
+                if (delta != Offset.Zero) onDrag(start, total)
                 change.consume()
             }
         }

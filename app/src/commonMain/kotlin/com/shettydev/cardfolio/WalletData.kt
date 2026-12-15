@@ -480,7 +480,7 @@ class WalletRepository(
             profileId,
             entry.id,
             encodeCurrencyCodes(resolvedSupported),
-            spendCurrencyAuto,
+            spendCurrencyAuto || resolvedSupported.isEmpty(),
         )
         dao.setDisplayCurrency(profileId, entry.id, resolvedDisplay)
         if (!previous.isNullOrBlank() && dao.imageReferences(previous) == 0) withContext(Dispatchers.Default) {

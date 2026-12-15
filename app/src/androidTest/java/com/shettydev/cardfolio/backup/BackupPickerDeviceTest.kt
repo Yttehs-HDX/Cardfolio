@@ -14,7 +14,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shettydev.cardfolio.WalletDatabase
 import com.shettydev.cardfolio.testAppScope
-import okio.Buffer
 import okio.Path.Companion.toPath
 import java.io.File
 import java.util.UUID
@@ -64,16 +63,17 @@ class BackupPickerDeviceTest {
         val opened = CompletableDeferred<Uri>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            PortableContainer.write(appScope.platform, archive.toPath(), "picker-test", 1234, 10, counts, sources)
-            PortableRestorePrototype.preview(appScope, archive.toPath())
+            PortableContainer.write(appScope.platform, archive.absolutePath.toPath(), "picker-test", 1234, 10, counts, sources)
+            PortableRestorePrototype.preview(appScope, archive.absolutePath.toPath())
             compose.setContent {
                 MaterialTheme {
                     BackupScreen(BackupScreenState(readyToExport = true, suggestedFileName = name), {}, { uri ->
+                        val document = Uri.parse(uri)
                         scope.launch {
-                            try { PortableArchiveTransfer.publish(appScope, uri, archive.toPath()); completed.complete(uri) }
+                            try { PortableArchiveTransfer.publish(appScope, uri, archive.absolutePath.toPath()); completed.complete(document) }
                             catch (failure: Throwable) { completed.completeExceptionally(failure) }
                         }
-                    }, { uri -> opened.complete(uri) }, restore = {}, close = {})
+                    }, { uri -> opened.complete(Uri.parse(uri)) }, restore = {}, close = {})
                 }
             }
             compose.onNodeWithText("选择保存位置").performClick()
@@ -83,7 +83,7 @@ class BackupPickerDeviceTest {
                 assertTrue(cursor!!.moveToFirst())
                 assertTrue("Document must keep the .cardfolio extension", cursor.getString(0).endsWith(".cardfolio"))
             }
-            val staged = PortableArchiveTransfer.stageImport(appScope, uri)
+            val staged = PortableArchiveTransfer.stageImport(appScope, uri.toString())
             assertEquals(1, staged.preview.counts["profiles"])
             assertEquals(0, staged.preview.counts["entries"])
             compose.onNodeWithText("选择备份并预览").performClick()
@@ -95,7 +95,7 @@ class BackupPickerDeviceTest {
                 assertTrue(cursor!!.moveToFirst())
                 assertEquals(name, cursor.getString(0))
             }
-            val reopened = PortableArchiveTransfer.stageImport(appScope, openedUri)
+            val reopened = PortableArchiveTransfer.stageImport(appScope, openedUri.toString())
             assertEquals(staged.preview, reopened.preview)
             println("Synthetic SAF document name: $name")
         } finally {

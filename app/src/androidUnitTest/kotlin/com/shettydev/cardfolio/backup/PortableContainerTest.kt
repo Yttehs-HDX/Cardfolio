@@ -15,6 +15,12 @@ import okio.Path.Companion.toOkioPath
 import java.util.zip.ZipOutputStream
 
 class PortableContainerTest {
+    @Test fun streamedCrcMatchesStandardZipChecksum() {
+        val crc = PortableCrc32()
+        crc.update("1234".encodeToByteArray())
+        crc.update("_56789_".encodeToByteArray(), 1, 5)
+        assertEquals(0xcbf43926L, crc.digest())
+    }
     @get:Rule val tmp = TemporaryFolder()
     private val sections = listOf("cards", "profiles", "accounts", "ledger", "bindings", "remote", "preferences")
     private fun sources() = sections.map { name ->

@@ -1,5 +1,6 @@
 package com.shettydev.cardfolio.backup
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -9,9 +10,13 @@ import android.provider.MediaStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.shettydev.cardfolio.CURRENT_PROFILE
+import com.shettydev.cardfolio.HIDE_BALANCES
 import com.shettydev.cardfolio.WalletDatabase
 import com.shettydev.cardfolio.testAppScope
 import com.shettydev.cardfolio.wealthfolio.SecretStore
@@ -71,15 +76,14 @@ class BackupTransferDeviceTest {
         val isolatedScope = testAppScope(isolated, db, settings, SecretStore(isolated))
         try {
             settings.edit { it[CURRENT_PROFILE] = "p"; it[HIDE_BALANCES] = true }
-            val sql = db.openHelper.writableDatabase
-            sql.execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('p','Test profile','Grid','MANUAL')")
-            sql.execSQL("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES(?,?,?,?,?,?,?,?)", arrayOf("f", image.absolutePath, "Crop", 1.5, 8, 1.0, 0.0, 0.0))
-            sql.execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('c','f','Test card','','')")
-            sql.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p','c',0,1,1)")
-            sql.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('a','p','Test account','BANK','ASSET','USD','MANUAL',0,1,1,'')")
-            sql.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p','c','a',1)")
-            sql.execSQL("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('s','a',1,1,10000,'USD','','',1,1,NULL)")
-            sql.execSQL("INSERT INTO transactions(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,kind,category,description,externalId,transferGroupId,createdAt,updatedAt,deletedAt) VALUES('t','a',2,2,-250,'USD','EXPENSE','','',NULL,NULL,2,2,NULL)")
+            db.execute("INSERT INTO profiles(id,name,layout,sourceType) VALUES('p','Test profile','Grid','MANUAL')")
+            db.execute("INSERT INTO faces(id,imagePath,fit,ratio,corner,zoom,offsetX,offsetY) VALUES(?,?,?,?,?,?,?,?)", "f", image.absolutePath, "Crop", 1.5, 8, 1.0, 0.0, 0.0)
+            db.execute("INSERT INTO entries(id,faceId,name,description,category) VALUES('c','f','Test card','','')")
+            db.execute("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance) VALUES('p','c',0,1,1)")
+            db.execute("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('a','p','Test account','BANK','ASSET','USD','MANUAL',0,1,1,'')")
+            db.execute("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p','c','a',1)")
+            db.execute("INSERT INTO balance_snapshots(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,description,note,createdAt,updatedAt,deletedAt) VALUES('s','a',1,1,10000,'USD','','',1,1,NULL)")
+            db.execute("INSERT INTO transactions(id,accountId,occurredAt,recordedAt,signedAmountMinor,currencyCode,kind,category,description,externalId,transferGroupId,createdAt,updatedAt,deletedAt) VALUES('t','a',2,2,-250,'USD','EXPENSE','','',NULL,NULL,2,2,NULL)")
             val backupVm = BackupViewModel(appScope)
             InstrumentationRegistry.getInstrumentation().runOnMainSync { backupVm.prepareExport() }
             val prepared = withTimeout(30_000) { backupVm.state.first { it.readyToExport || (!it.busy && it.message != null) } }
@@ -88,7 +92,7 @@ class BackupTransferDeviceTest {
             assertFalse(backupVm.state.value.readyToExport)
             assertNull(backupVm.state.value.exportCreatedAt)
             val archive = File(root, "test.cardfolio")
-            PortableSnapshotExporter.export(appScope, archive.toPath(), 1234)
+            PortableSnapshotExporter.export(appScope, archive.absolutePath.toPath(), 1234)
             val name = "Cardfolio-test-$tag.cardfolio"
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -98,13 +102,13 @@ class BackupTransferDeviceTest {
             }
             val document = requireNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
             requireNotNull(context.contentResolver.openOutputStream(document, "w")).use { }
-            PortableArchiveTransfer.publish(appScope, document, archive.toPath())
+            PortableArchiveTransfer.publish(appScope, document.toString(), archive.absolutePath.toPath())
             val publishedBytes = requireNotNull(context.contentResolver.openInputStream(document)).use { it.readBytes() }
-            try { PortableArchiveTransfer.publish(appScope, document, archive.toPath()); fail("Existing document accepted") }
+            try { PortableArchiveTransfer.publish(appScope, document.toString(), archive.absolutePath.toPath()); fail("Existing document accepted") }
             catch (_: IllegalArgumentException) { }
             assertArrayEquals(publishedBytes, requireNotNull(context.contentResolver.openInputStream(document)).use { it.readBytes() })
             check(context.contentResolver.update(document, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1)
-            val staged = PortableArchiveTransfer.stageImport(isolatedScope, document)
+            val staged = PortableArchiveTransfer.stageImport(isolatedScope, document.toString())
             assertEquals(1, staged.preview.counts["entries"])
             assertEquals(1, staged.preview.counts["transactions"])
             val beforeDatabases = context.databaseList().toSet()
@@ -118,22 +122,53 @@ class BackupTransferDeviceTest {
             assertEquals(requireNotNull(database.parentFile).canonicalFile, resultFile.canonicalFile.parentFile)
             val resultDb = Room.databaseBuilder(context, WalletDatabase::class.java, restored.databaseName).build()
             try {
-                val result = resultDb.openHelper.readableDatabase
-                result.query("SELECT name FROM entries WHERE id='c'").use { assertTrue(it.moveToFirst()); assertEquals("Test card", it.getString(0)) }
-                result.query("SELECT imagePath FROM faces WHERE id='f'").use {
-                    assertTrue(it.moveToFirst())
-                    val restoredImage = File(it.getString(0))
-                    assertFalse(Files.isSymbolicLink(restoredImage.toPath()))
-                    assertEquals(imageDir.canonicalFile, restoredImage.canonicalFile.parentFile)
-                    assertTrue(restoredImage.name.startsWith("restore-") && restoredImage.name.endsWith(".image"))
-                    assertFalse(restoredImage.canonicalPath in beforeImages)
-                    assertArrayEquals(image.readBytes(), restoredImage.readBytes())
-                }
-                result.query("SELECT signedAmountMinor FROM transactions WHERE id='t'").use { assertTrue(it.moveToFirst()); assertEquals(-250L, it.getLong(0)) }
-                result.query("SELECT signedAmountMinor FROM balance_snapshots WHERE id='s'").use { assertTrue(it.moveToFirst()); assertEquals(10000L, it.getLong(0)) }
-                result.query("SELECT accountId FROM account_bindings WHERE profileId='p' AND entryId='c'").use { assertTrue(it.moveToFirst()); assertEquals("a", it.getString(0)) }
+                assertEquals("Test card", resultDb.queryString("SELECT name FROM entries WHERE id='c'"))
+                val restoredImage = File(resultDb.queryString("SELECT imagePath FROM faces WHERE id='f'"))
+                assertFalse(Files.isSymbolicLink(restoredImage.toPath()))
+                assertEquals(imageDir.canonicalFile, restoredImage.canonicalFile.parentFile)
+                assertTrue(restoredImage.name.startsWith("restore-") && restoredImage.name.endsWith(".image"))
+                assertFalse(restoredImage.canonicalPath in beforeImages)
+                assertArrayEquals(image.readBytes(), restoredImage.readBytes())
+                assertEquals(-250L, resultDb.queryLong("SELECT signedAmountMinor FROM transactions WHERE id='t'"))
+                assertEquals(10000L, resultDb.queryLong("SELECT signedAmountMinor FROM balance_snapshots WHERE id='s'"))
+                assertEquals("a", resultDb.queryString("SELECT accountId FROM account_bindings WHERE profileId='p' AND entryId='c'"))
             } finally { resultDb.close() }
             println("Synthetic backup retained in Downloads: $name")
         } finally { db.close(); storeScope.cancel() }
     }
 }
+
+private suspend fun WalletDatabase.execute(sql: String, vararg args: Any?) {
+    useWriterConnection { connection ->
+        connection.usePrepared(sql) { statement ->
+            args.forEachIndexed { index, value ->
+                when (value) {
+                    null -> statement.bindNull(index + 1)
+                    is String -> statement.bindText(index + 1, value)
+                    is Int -> statement.bindLong(index + 1, value.toLong())
+                    is Long -> statement.bindLong(index + 1, value)
+                    is Double -> statement.bindDouble(index + 1, value)
+                    is Boolean -> statement.bindBoolean(index + 1, value)
+                    else -> error("Unsupported SQL argument: ${value::class}")
+                }
+            }
+            statement.step()
+        }
+    }
+}
+
+private suspend fun WalletDatabase.queryString(sql: String): String =
+    useReaderConnection { connection ->
+        connection.usePrepared(sql) { statement ->
+            check(statement.step()) { "No row for $sql" }
+            statement.getText(0)
+        }
+    }
+
+private suspend fun WalletDatabase.queryLong(sql: String): Long =
+    useReaderConnection { connection ->
+        connection.usePrepared(sql) { statement ->
+            check(statement.step()) { "No row for $sql" }
+            statement.getLong(0)
+        }
+    }

@@ -184,7 +184,11 @@ internal class PortableJsonReader(
         source.readByte()
         val result = StringBuilder()
         while (true) {
+            // Okio also returns U+FFFD for malformed bytes. Only accept its literal encoding.
+            val literalReplacement = source.request(1) && source.buffer[0] == 0xef.toByte() &&
+                source.request(3) && source.buffer[1] == 0xbf.toByte() && source.buffer[2] == 0xbd.toByte()
             val codePoint = source.readUtf8CodePoint()
+            require(codePoint != 0xfffd || literalReplacement) { "Invalid UTF-8 in JSON string" }
             when (codePoint) {
                 '"'.code -> return requireValidUnicode(result.toString())
                 '\\'.code -> when (val escape = source.readUtf8CodePoint()) {

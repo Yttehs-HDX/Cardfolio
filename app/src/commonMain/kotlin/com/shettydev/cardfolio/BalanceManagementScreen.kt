@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -219,7 +218,7 @@ fun BalanceManagementScreen(
         }
     }
 
-    state.accountDraft?.let { draft ->
+    DialogItem(state.accountDraft) { draft ->
         AccountCreateDialog(
             draft = draft,
             localInRemoteProfile = !state.manualProfile,
@@ -230,19 +229,19 @@ fun BalanceManagementScreen(
             onSave = vm::saveAccount,
         )
     }
-    if (state.error != null && state.accountDraft == null) {
-        AlertDialog(
+    DialogItem(state.error.takeIf { state.accountDraft == null }) { message ->
+        AppAlertDialog(
             onDismissRequest = vm::clearError,
             title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) },
-            text = { Text(state.error!!) },
+            text = { Text(message) },
             confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } },
             dismissButton = {
                 if (state.accounts.isEmpty()) TextButton(onClick = vm::retry) { Text(stringResource(CardfolioResources.string.action_retry)) }
             },
         )
     }
-    if (confirmDiscard && state.draft != null) {
-        AlertDialog(
+    DialogWhen(confirmDiscard && state.draft != null) {
+        AppAlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text(stringResource(CardfolioResources.string.bm_discard_title)) },
             text = { Text(stringResource(CardfolioResources.string.bm_discard_body)) },
@@ -252,8 +251,8 @@ fun BalanceManagementScreen(
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(CardfolioResources.string.action_continue_editing)) } },
         )
     }
-    if (confirmDeleteAccount && state.accounts.any { it.key == state.selectedKey && it.source == ProfileSource.MANUAL }) {
-        AlertDialog(
+    DialogWhen(confirmDeleteAccount && state.accounts.any { it.key == state.selectedKey && it.source == ProfileSource.MANUAL }) {
+        AppAlertDialog(
             onDismissRequest = { confirmDeleteAccount = false },
             title = { Text(stringResource(CardfolioResources.string.bm_delete_account_title)) },
             text = { Text(stringResource(CardfolioResources.string.bm_delete_account_body)) },
@@ -267,8 +266,8 @@ fun BalanceManagementScreen(
             dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
         )
     }
-    revoke?.let { event ->
-        AlertDialog(
+    DialogItem(revoke) { event ->
+        AppAlertDialog(
             onDismissRequest = { revoke = null },
             title = { Text(stringResource(CardfolioResources.string.bm_revoke_title)) },
             text = { Text(stringResource(CardfolioResources.string.bm_revoke_body)) },
@@ -1205,7 +1204,7 @@ private fun AccountCreateDialog(
     onSave: () -> Unit,
 ) {
     var picker by remember { mutableStateOf(false) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(
@@ -1269,7 +1268,7 @@ private fun AccountCreateDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
     )
-    if (picker) {
+    DialogWhen(picker) {
         CurrencyPickerDialog(current = draft.currency, onDismiss = { picker = false }) { code ->
             onChange(draft.copy(currency = code))
             picker = false

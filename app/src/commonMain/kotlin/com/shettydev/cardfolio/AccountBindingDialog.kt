@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,28 +29,29 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
 @Composable
 fun BindingConflictDialog(vm: WalletViewModel) {
     val pending by vm.bindingConflict.collectAsStateWithLifecycle()
-    val value = pending ?: return
-    AlertDialog(
-        onDismissRequest = vm::cancelBindingConflict,
-        title = { Text(stringResource(CardfolioResources.string.account_conflict_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(CardfolioResources.string.binding_conflict_body))
-                value.conflicts.forEach { conflict ->
-                    Text(
-                        stringResource(
-                            CardfolioResources.string.binding_conflict_card,
-                            conflict.accountName.ifBlank { conflict.identity.accountId },
-                            conflict.cardNames.joinToString(stringResource(CardfolioResources.string.list_separator)).ifBlank { stringResource(CardfolioResources.string.account_conflict_other_cards) },
-                        ),
-                        Modifier.padding(top = 8.dp),
-                    )
+    DialogItem(pending) { value ->
+        AppAlertDialog(
+            onDismissRequest = vm::cancelBindingConflict,
+            title = { Text(stringResource(CardfolioResources.string.account_conflict_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(CardfolioResources.string.binding_conflict_body))
+                    value.conflicts.forEach { conflict ->
+                        Text(
+                            stringResource(
+                                CardfolioResources.string.binding_conflict_card,
+                                conflict.accountName.ifBlank { conflict.identity.accountId },
+                                conflict.cardNames.joinToString(stringResource(CardfolioResources.string.list_separator)).ifBlank { stringResource(CardfolioResources.string.account_conflict_other_cards) },
+                            ),
+                            Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = vm::confirmBindingConflict) { Text(stringResource(CardfolioResources.string.binding_still_bind)) } },
-        dismissButton = { TextButton(onClick = vm::cancelBindingConflict) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
-    )
+            },
+            confirmButton = { TextButton(onClick = vm::confirmBindingConflict) { Text(stringResource(CardfolioResources.string.binding_still_bind)) } },
+            dismissButton = { TextButton(onClick = vm::cancelBindingConflict) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
+        )
+    }
 }
 
 @Composable
@@ -72,7 +72,7 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: B
         .distinct()
         .sorted()
 
-    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.binding_title)) }, text = {
+    AppAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             BindingTotalToggle(entryId, vm, includeInTotal)
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.binding_search)) }, singleLine = true)
@@ -109,8 +109,8 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: B
             }
         }
     }, confirmButton = { TextButton(enabled = initial != null, onClick = { vm.setBindings(entryId, checked, currency); dismiss() }) { Text(stringResource(CardfolioResources.string.action_done)) } }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
-    if (choosingCurrency) {
-        AlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(CardfolioResources.string.binding_choose_currency)) }, text = {
+    DialogWhen(choosingCurrency) {
+        AppAlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(CardfolioResources.string.binding_choose_currency)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 currencies.forEach { code ->
                     TextButton(onClick = { currency = code; explicitCurrency = true; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }

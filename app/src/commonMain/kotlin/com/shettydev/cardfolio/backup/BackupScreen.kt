@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import com.shettydev.cardfolio.PasswordField
 import com.shettydev.cardfolio.dismissKeyboardOnTap
 import androidx.compose.ui.unit.dp
+import com.shettydev.cardfolio.AppAlertDialog
+import com.shettydev.cardfolio.DialogWhen
 import com.shettydev.cardfolio.AppLocale
 import com.shettydev.cardfolio.CardfolioResources
 import com.shettydev.cardfolio.Platform
@@ -264,41 +266,47 @@ internal fun BackupScreen(
     } else {
         screen()
     }
-    if (confirmExport) AlertDialog(
-        onDismissRequest = { confirmExport = false },
-        title = { Text(stringResource(if (encrypt) CardfolioResources.string.backup_export_encrypted_title else CardfolioResources.string.backup_export_plain_title)) },
-        text = {
-            Text(
-                if (encrypt) stringResource(CardfolioResources.string.backup_export_encrypted_body)
-                else stringResource(CardfolioResources.string.backup_export_plain_body),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                confirmExport = false
-                val secret = if (encrypt) password else null
-                password = ""
-                confirmation = ""
-                prepareExport(secret)
-            }) { Text(stringResource(CardfolioResources.string.backup_confirm_export)) }
-        },
-        dismissButton = { TextButton(onClick = { confirmExport = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
-    )
-    if (confirmRestore) AlertDialog(
-        onDismissRequest = { confirmRestore = false },
-        title = { Text(stringResource(CardfolioResources.string.backup_replace_title)) },
-        text = { Text(stringResource(CardfolioResources.string.backup_replace_body)) },
-        confirmButton = {
-            TextButton(enabled = !state.busy, onClick = { confirmRestore = false; restore() }) {
-                Text(stringResource(CardfolioResources.string.backup_restore_replace))
-            }
-        },
-        dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
-    )
-    if (state.restored) AlertDialog(
-        onDismissRequest = close,
-        title = { Text(stringResource(CardfolioResources.string.backup_restored_title)) },
-        text = { Text(state.message ?: stringResource(CardfolioResources.string.backup_default_message)) },
-        confirmButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_done)) } },
-    )
+    DialogWhen(confirmExport) {
+        AppAlertDialog(
+            onDismissRequest = { confirmExport = false },
+            title = { Text(stringResource(if (encrypt) CardfolioResources.string.backup_export_encrypted_title else CardfolioResources.string.backup_export_plain_title)) },
+            text = {
+                Text(
+                    if (encrypt) stringResource(CardfolioResources.string.backup_export_encrypted_body)
+                    else stringResource(CardfolioResources.string.backup_export_plain_body),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExport = false
+                    val secret = if (encrypt) password else null
+                    password = ""
+                    confirmation = ""
+                    prepareExport(secret)
+                }) { Text(stringResource(CardfolioResources.string.backup_confirm_export)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmExport = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
+        )
+    }
+    DialogWhen(confirmRestore) {
+        AppAlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text(stringResource(CardfolioResources.string.backup_replace_title)) },
+            text = { Text(stringResource(CardfolioResources.string.backup_replace_body)) },
+            confirmButton = {
+                TextButton(enabled = !state.busy, onClick = { confirmRestore = false; restore() }) {
+                    Text(stringResource(CardfolioResources.string.backup_restore_replace))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
+        )
+    }
+    DialogWhen(state.restored) {
+        AppAlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(CardfolioResources.string.backup_restored_title)) },
+            text = { Text(state.message ?: stringResource(CardfolioResources.string.backup_default_message)) },
+            confirmButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_done)) } },
+        )
+    }
 }

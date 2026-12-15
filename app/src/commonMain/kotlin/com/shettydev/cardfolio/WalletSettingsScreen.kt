@@ -104,28 +104,36 @@ fun WalletSettingsScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
-    if (themeDialog) ThemeDialog(display.mode, onDismiss = { themeDialog = false }) { mode ->
-        appearance.setMode(mode)
-        themeDialog = false
+    DialogWhen(themeDialog) {
+        ThemeDialog(display.mode, onDismiss = { themeDialog = false }) { mode ->
+            appearance.setMode(mode)
+            themeDialog = false
+        }
     }
-    if (colorDialog) ColorSchemeDialog(
-        current = display,
-        dynamicSupported = LocalAppScope.current.platform.dynamicColorSupported,
-        onDismiss = { colorDialog = false },
-        onUseDynamic = { appearance.setDynamicColor(true) },
-        onSelectPreset = { appearance.setColorPreset(it) },
-    )
-    if (languageDialog) LanguageDialog(
-        current = language,
-        onDismiss = { languageDialog = false },
-        onSelect = { selected ->
-            languageDialog = false
-            if (selected != language) setAppLanguage(selected)
-        },
-    )
-    if (currencyDialog) CurrencyPickerDialog(primaryCurrency, titleRes = CardfolioResources.string.settings_primary_currency, onDismiss = { currencyDialog = false }) { code ->
-        onPrimaryCurrency(code)
-        currencyDialog = false
+    DialogWhen(colorDialog) {
+        ColorSchemeDialog(
+            current = display,
+            dynamicSupported = LocalAppScope.current.platform.dynamicColorSupported,
+            onDismiss = { colorDialog = false },
+            onUseDynamic = { appearance.setDynamicColor(true) },
+            onSelectPreset = { appearance.setColorPreset(it) },
+        )
+    }
+    DialogWhen(languageDialog) {
+        LanguageDialog(
+            current = language,
+            onDismiss = { languageDialog = false },
+            onSelect = { selected ->
+                languageDialog = false
+                if (selected != language) setAppLanguage(selected)
+            },
+        )
+    }
+    DialogWhen(currencyDialog) {
+        CurrencyPickerDialog(primaryCurrency, titleRes = CardfolioResources.string.settings_primary_currency, onDismiss = { currencyDialog = false }) { code ->
+            onPrimaryCurrency(code)
+            currencyDialog = false
+        }
     }
 }
 
@@ -157,7 +165,7 @@ private fun SettingRow(
 
 @Composable
 private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (ThemeMode) -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.settings_theme)) },
         text = {
@@ -182,7 +190,7 @@ private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (Th
 
 @Composable
 private fun LanguageDialog(current: AppLanguage, onDismiss: () -> Unit, onSelect: (AppLanguage) -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.settings_language)) },
         text = {
@@ -213,7 +221,7 @@ private fun ColorSchemeDialog(
     onUseDynamic: () -> Unit,
     onSelectPreset: (ColorPreset) -> Unit,
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.settings_color_scheme)) },
         text = {

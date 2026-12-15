@@ -63,14 +63,18 @@ fun CardfolioRoot(controller: ProfileController) {
                         WalletViewModel(scope, current.id, current.sourceType == "WEALTHFOLIO")
                     }
                     WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
-                    if (profilesOpen) ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                    DialogWhen(profilesOpen) {
+                        ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                    }
                 } else {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.name, style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(CardfolioResources.string.profile_unsupported_connection, profileSourceLabel(current.sourceType)))
                         Button(onClick = { profilesOpen = true }) { Text(stringResource(CardfolioResources.string.profile_switch)) }
                     }
-                    if (profilesOpen) ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                    DialogWhen(profilesOpen) {
+                        ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                    }
                 }
             }
         }
@@ -83,7 +87,7 @@ fun CardfolioRoot(controller: ProfileController) {
             com.shettydev.cardfolio.wealthfolio.RemoteSetupScreen(back = { remoteSetup = false }, complete = { id -> remoteSetup = false; controller.select(id) }, active = remoteSetup)
         }
     }
-    error?.let { AlertDialog(onDismissRequest = controller::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
+    DialogItem(error) { AppAlertDialog(onDismissRequest = controller::clearError, title = { Text(stringResource(CardfolioResources.string.error_operation_failed)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = controller::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
 }
 
 @Composable
@@ -158,7 +162,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
     var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text(stringResource(CardfolioResources.string.profile_dialog_title)) }, text = {
+    AppAlertDialog(onDismissRequest = close, title = { Text(stringResource(CardfolioResources.string.profile_dialog_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
                 stringResource(CardfolioResources.string.settings_uninstall_warning),
@@ -220,14 +224,16 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
             }
         }
     }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(CardfolioResources.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { name = ""; creating = true }) { Text(stringResource(CardfolioResources.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) } })
-    if (creating || nameFor != null) AlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(stringResource(if (creating) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true) }, confirmButton = {
-        TextButton(enabled = !busy && name.isNotBlank(), onClick = {
-            if (canChange()) {
-                if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
-                close()
-                creating = false; nameFor = null
-            }
-        }) { Text(stringResource(CardfolioResources.string.action_save)) }
-    }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
-    deleting?.let { profile -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(CardfolioResources.string.profile_delete_title)) }, text = { Text(stringResource(if (profile.sourceType == "WEALTHFOLIO") CardfolioResources.string.profile_delete_wealthfolio_body else CardfolioResources.string.profile_delete_manual_body, profile.name)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text(stringResource(CardfolioResources.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
+    DialogWhen(creating || nameFor != null) {
+        AppAlertDialog(onDismissRequest = { creating = false; nameFor = null }, title = { Text(stringResource(if (creating) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title)) }, text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true) }, confirmButton = {
+            TextButton(enabled = !busy && name.isNotBlank(), onClick = {
+                if (canChange()) {
+                    if (creating) controller.create(name) else nameFor?.let { controller.rename(it.id, name) }
+                    close()
+                    creating = false; nameFor = null
+                }
+            }) { Text(stringResource(CardfolioResources.string.action_save)) }
+        }, dismissButton = { TextButton(onClick = { creating = false; nameFor = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
+    }
+    DialogItem(deleting) { profile -> AppAlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(CardfolioResources.string.profile_delete_title)) }, text = { Text(stringResource(if (profile.sourceType == "WEALTHFOLIO") CardfolioResources.string.profile_delete_wealthfolio_body else CardfolioResources.string.profile_delete_manual_body, profile.name)) }, confirmButton = { TextButton(enabled = !busy, onClick = { if (canChange()) { controller.delete(profile.id); deleting = null; close() } }) { Text(stringResource(CardfolioResources.string.action_delete)) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(CardfolioResources.string.action_cancel)) } }) }
 }

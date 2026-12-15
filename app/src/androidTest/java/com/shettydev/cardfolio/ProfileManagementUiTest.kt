@@ -5,7 +5,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -29,9 +28,7 @@ class ProfileManagementUiTest {
     }
     @Test fun createRenameAndDeleteManualProfile() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val db = Room.databaseBuilder(app, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(app)
         val key = stringPreferencesKey("current_profile")
         val original = runBlocking { app.settings.data.first()[key] }
         val name = "UI Profile ${System.nanoTime()}"

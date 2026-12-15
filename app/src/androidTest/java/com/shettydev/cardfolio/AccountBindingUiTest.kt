@@ -3,7 +3,6 @@ package com.shettydev.cardfolio
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.shettydev.cardfolio.finance.AccountCategory
 import com.shettydev.cardfolio.finance.AccountKind
@@ -16,7 +15,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 class AccountBindingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -34,9 +33,7 @@ class AccountBindingUiTest {
         compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
-        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(context)
         val id = "binding-test-${System.nanoTime()}"
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())
         val events = RoomBalanceEventRepository(db, db.financeDao())
@@ -90,9 +87,7 @@ class AccountBindingUiTest {
         compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
-        val db = Room.databaseBuilder(context, WalletDatabase::class.java, "wallet.db")
-            .addMigrations(*WalletDatabase.MIGRATIONS)
-            .enableMultiInstanceInvalidation().build()
+        val db = AppStorage.openDatabase(context)
         val id = "multi-binding-${System.nanoTime()}"
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())
         val events = RoomBalanceEventRepository(db, db.financeDao())

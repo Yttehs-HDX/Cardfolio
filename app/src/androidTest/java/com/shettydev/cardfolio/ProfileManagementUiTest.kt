@@ -16,6 +16,7 @@ class ProfileManagementUiTest {
     @Test fun wealthfolioSetupOffersRestAndMcpWithoutSavingCredentials() {
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }
         compose.openWalletMenu("切换卡包")
+        compose.onNodeWithText("备份与恢复").assertDoesNotExist()
         compose.onNodeWithText("添加 Wealthfolio").performClick()
         compose.onNodeWithText("服务器密码").assertIsDisplayed()
         compose.onNodeWithText("REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。").assertIsDisplayed()

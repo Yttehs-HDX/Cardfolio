@@ -434,7 +434,7 @@ internal fun editFingerprint(card: DisplayCard): String {
             DialogItem(error) { AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_save_unavailable)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
         }
     }
-    DialogItem(bindingEntry) { id ->
+    DialogItem(bindingEntry, usePlatformDefaultWidth = false) { id ->
         val card = cards.firstOrNull { it.entry.id == id }
         val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
         if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.displayCurrency, suggested) { bindingEntry = null }

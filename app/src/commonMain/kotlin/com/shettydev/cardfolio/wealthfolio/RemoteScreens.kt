@@ -29,6 +29,11 @@ import com.ionspin.kotlin.bignum.decimal.BigDecimal
 import com.ionspin.kotlin.bignum.decimal.RoundingMode
 import kotlinx.datetime.Instant
 import com.shettydev.cardfolio.AppAlertDialog
+import com.shettydev.cardfolio.AccountFormDialog
+import com.shettydev.cardfolio.BindingAccountRow
+import com.shettydev.cardfolio.BindingCurrencyCard
+import com.shettydev.cardfolio.BindingCurrencyDialog
+import com.shettydev.cardfolio.BindingGroup
 import com.shettydev.cardfolio.DialogItem
 import com.shettydev.cardfolio.DialogWhen
 import com.shettydev.cardfolio.AccountTotalSwitch
@@ -400,61 +405,146 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
     val currencies = (checked.mapNotNull { byId[it]?.currency } + COMMON_CURRENCIES + listOf(currency))
         .distinct()
         .sorted()
-    AppAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.remote_binding_title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(connection?.url.orEmpty())
-            val connectionId = connection?.remoteProfileId
-            val identity = when {
-                connection?.authMode == "REST" && connection?.skipTls != true -> stringResource(CardfolioResources.string.remote_identity_verified)
-                connection?.authMode == "REST" -> stringResource(CardfolioResources.string.remote_identity_id_matched_unverified)
-                else -> stringResource(CardfolioResources.string.remote_identity_unverified_short)
-            }
-            Text(connectionId?.let { stringResource(CardfolioResources.string.remote_binding_profile, it, identity) } ?: stringResource(CardfolioResources.string.remote_binding_loading))
-            if (connection?.truncated == true) Text(stringResource(CardfolioResources.string.remote_binding_truncated), color = MaterialTheme.colorScheme.error)
-            else Text(stringResource(CardfolioResources.string.remote_binding_local_only))
-            OutlinedTextField(query, { query = it }, label = { Text(stringResource(CardfolioResources.string.remote_binding_search)) }, singleLine = true)
-            connection?.let { selectedConnection ->
-                TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) { Text(stringResource(CardfolioResources.string.remote_binding_unbind)) }
-                filtered.forEach { account ->
-                    val isChecked = account.accountId in checked
-                    Row(Modifier.fillMaxWidth().clickable {
-                        if (!explicitCurrency && checked.isEmpty() && account.accountId !in checked) currency = account.currency
-                        selected = if (isChecked) checked - account.accountId else checked + account.accountId
-                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = isChecked, onCheckedChange = null)
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(account.name + " · " + account.currency)
-                            Text(account.type, style = MaterialTheme.typography.labelSmall)
+    AccountFormDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(CardfolioResources.string.remote_binding_title)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BindingGroup {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val url = connection?.url.orEmpty()
+                        if (url.isNotBlank()) {
+                            Text(
+                                url,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        val connectionId = connection?.remoteProfileId
+                        val identity = when {
+                            connection?.authMode == "REST" && connection?.skipTls != true -> stringResource(CardfolioResources.string.remote_identity_verified)
+                            connection?.authMode == "REST" -> stringResource(CardfolioResources.string.remote_identity_id_matched_unverified)
+                            else -> stringResource(CardfolioResources.string.remote_identity_unverified_short)
+                        }
+                        Text(
+                            connectionId?.let { stringResource(CardfolioResources.string.remote_binding_profile, it, identity) } ?: stringResource(CardfolioResources.string.remote_binding_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (connectionId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (connection?.truncated == true) {
+                            Text(
+                                stringResource(CardfolioResources.string.remote_binding_truncated),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            Text(
+                                stringResource(CardfolioResources.string.remote_binding_local_only),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
-                missing.forEach { accountId ->
-                    Row(Modifier.fillMaxWidth().clickable { selected = checked - accountId }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = true, onCheckedChange = null)
-                        Text(stringResource(CardfolioResources.string.remote_binding_account_unavailable, accountId), Modifier.padding(start = 8.dp))
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(CardfolioResources.string.remote_binding_search)) },
+                    singleLine = true,
+                )
+                connection?.let { selectedConnection ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { vm.setRemoteBindings(entryId, emptySet(), currency, selectedConnection.id); dismiss() }) {
+                            Text(stringResource(CardfolioResources.string.remote_binding_unbind))
+                        }
+                    }
+                    if (filtered.isNotEmpty()) {
+                        BindingGroup {
+                            filtered.forEachIndexed { index, account ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    )
+                                }
+                                val isChecked = account.accountId in checked
+                                BindingAccountRow(
+                                    title = account.name + " · " + account.currency,
+                                    supporting = account.type,
+                                    checked = isChecked,
+                                    onToggle = {
+                                        if (!explicitCurrency && checked.isEmpty() && !isChecked) currency = account.currency
+                                        selected = if (isChecked) checked - account.accountId else checked + account.accountId
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (missing.isNotEmpty()) {
+                        BindingGroup {
+                            missing.forEachIndexed { index, accountId ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    )
+                                }
+                                BindingAccountRow(
+                                    title = stringResource(CardfolioResources.string.remote_binding_account_unavailable, accountId),
+                                    checked = true,
+                                    onToggle = { selected = checked - accountId },
+                                )
+                            }
+                        }
+                    }
+                    if (available.isEmpty()) {
+                        Text(
+                            stringResource(CardfolioResources.string.remote_binding_no_cache),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (filtered.isEmpty()) {
+                        Text(
+                            stringResource(CardfolioResources.string.remote_binding_no_match),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (checked.isNotEmpty()) {
+                        BindingCurrencyCard(
+                            label = stringResource(CardfolioResources.string.remote_binding_currency, currency),
+                            hint = stringResource(CardfolioResources.string.remote_binding_fx),
+                            onClick = { choosingCurrency = true },
+                        )
                     }
                 }
-                if (available.isEmpty()) Text(stringResource(CardfolioResources.string.remote_binding_no_cache)) else if (filtered.isEmpty()) Text(stringResource(CardfolioResources.string.remote_binding_no_match))
-                if (checked.isNotEmpty()) {
-                    TextButton(onClick = { choosingCurrency = true }) { Text(stringResource(CardfolioResources.string.remote_binding_currency, currency)) }
-                    Text(stringResource(CardfolioResources.string.remote_binding_fx), style = MaterialTheme.typography.labelSmall)
-                }
             }
-        }
-    }, confirmButton = {
-        TextButton(enabled = initial != null, onClick = {
-            connection?.let { vm.setRemoteBindings(entryId, checked, currency, it.id) }
-            dismiss()
-        }) { Text(stringResource(CardfolioResources.string.action_done)) }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(CardfolioResources.string.action_cancel)) } })
+        },
+        confirmButton = {
+            FilledTonalButton(enabled = initial != null, onClick = {
+                connection?.let { vm.setRemoteBindings(entryId, checked, currency, it.id) }
+                dismiss()
+            }) { Text(stringResource(CardfolioResources.string.action_done)) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(CardfolioResources.string.action_cancel)) } },
+    )
     DialogWhen(choosingCurrency) {
-        AppAlertDialog(onDismissRequest = { choosingCurrency = false }, title = { Text(stringResource(CardfolioResources.string.remote_binding_choose_currency)) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                currencies.forEach { code ->
-                    TextButton(onClick = { currency = code; explicitCurrency = true; choosingCurrency = false }) { Text(code + if (code == currency) " ✓" else "") }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { choosingCurrency = false }) { Text(stringResource(CardfolioResources.string.action_close)) } })
+        BindingCurrencyDialog(
+            title = stringResource(CardfolioResources.string.remote_binding_choose_currency),
+            currencies = currencies,
+            selected = currency,
+            onSelect = { code ->
+                currency = code
+                explicitCurrency = true
+                choosingCurrency = false
+            },
+            onClose = { choosingCurrency = false },
+        )
     }
 }
 

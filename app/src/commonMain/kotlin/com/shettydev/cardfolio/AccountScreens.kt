@@ -36,7 +36,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shettydev.cardfolio.finance.AccountCategory
@@ -218,67 +220,86 @@ private fun AccountList(
     val shown = state.items.filter { state.showArchived || !it.account.archived }
     Column(Modifier.fillMaxSize()) {
         if (state.items.isNotEmpty()) {
-            ListItem(
-                headlineContent = { Text(stringResource(CardfolioResources.string.account_show_archived)) },
-                supportingContent = { Text(stringResource(CardfolioResources.string.account_show_archived_subtitle)) },
-                trailingContent = { Switch(checked = state.showArchived, onCheckedChange = toggleArchived) },
-                modifier = Modifier.toggleable(value = state.showArchived, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggleArchived),
-            )
-            HorizontalDivider()
-        }
-        when {
-            state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(CardfolioResources.string.account_empty_title), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(CardfolioResources.string.account_empty_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FilledTonalButton(onClick = create) { Text(stringResource(CardfolioResources.string.account_new)) }
-                }
-            }
-            else -> LazyColumn(
-                contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 12.dp + LocalHomeIndicatorInset.current),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                    .clip(MaterialTheme.shapes.extraLarge),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
-                items(shown, key = { it.account.id }) { item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
-                        ListItem(
-                            modifier = Modifier.clickable { open(item.account.id) },
-                            headlineContent = { Text(item.account.name, style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Text(stringResource(CardfolioResources.string.account_row_meta, categoryName(item.account.category), kindName(item.account.kind), item.account.currencyCode)) },
-                            leadingContent = {
-                                Icon(
-                                    categoryIcon(item.account.category),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            trailingContent = {
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        if (hideBalances) stringResource(CardfolioResources.string.state_balance_hidden) else item.balance?.format() ?: item.balanceError ?: stringResource(CardfolioResources.string.state_balance_unavailable),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (item.account.archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                ListItem(
+                    headlineContent = { Text(stringResource(CardfolioResources.string.account_show_archived)) },
+                    supportingContent = { Text(stringResource(CardfolioResources.string.account_show_archived_subtitle)) },
+                    trailingContent = { Switch(checked = state.showArchived, onCheckedChange = toggleArchived) },
+                    modifier = Modifier.toggleable(value = state.showArchived, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggleArchived),
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(CardfolioResources.string.account_empty_title), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            stringResource(CardfolioResources.string.account_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        FilledTonalButton(onClick = create) { Text(stringResource(CardfolioResources.string.account_new)) }
+                    }
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 12.dp + LocalHomeIndicatorInset.current),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(shown, key = { it.account.id }) { item ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        ) {
+                            ListItem(
+                                modifier = Modifier.clickable { open(item.account.id) },
+                                headlineContent = { Text(item.account.name, style = MaterialTheme.typography.titleMedium) },
+                                supportingContent = { Text(stringResource(CardfolioResources.string.account_row_meta, categoryName(item.account.category), kindName(item.account.kind), item.account.currencyCode)) },
+                                leadingContent = {
+                                    Icon(
+                                        categoryIcon(item.account.category),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
-                                    if (item.account.archived) Text(stringResource(CardfolioResources.string.state_archived), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        )
-                        val identity = manualAccountIdentity(profileId, item.account.id)
-                        HorizontalDivider()
-                        AccountTotalSwitch(
-                            accountName = item.account.name,
-                            identity = identity,
-                            excluded = identity in excludedAccounts,
-                            onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
+                                },
+                                trailingContent = {
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            if (hideBalances) stringResource(CardfolioResources.string.state_balance_hidden) else item.balance?.format() ?: item.balanceError ?: stringResource(CardfolioResources.string.state_balance_unavailable),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (item.account.archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        if (item.account.archived) Text(stringResource(CardfolioResources.string.state_archived), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+                            val identity = manualAccountIdentity(profileId, item.account.id)
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            AccountTotalSwitch(
+                                accountName = item.account.name,
+                                identity = identity,
+                                excluded = identity in excludedAccounts,
+                                onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
+                                modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -291,18 +312,17 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
     val account = item.account
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(categoryIcon(account.category), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(account.name, style = MaterialTheme.typography.headlineSmall)
+                    Text(account.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 }
                 Text(
                     if (hideBalances) stringResource(CardfolioResources.string.state_balance_hidden) else item.balance?.format() ?: item.balanceError ?: stringResource(CardfolioResources.string.state_balance_unavailable),
@@ -330,43 +350,73 @@ private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolea
             }
         }
 
-        Text(stringResource(CardfolioResources.string.account_bound_cards), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(CardfolioResources.string.account_bound_cards),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         if (names.isEmpty()) {
-            Text(stringResource(CardfolioResources.string.account_no_bound_cards), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(CardfolioResources.string.account_no_bound_cards),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                names.forEach { name ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            Surface(
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column {
+                    names.forEachIndexed { index, name ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.CreditCard,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (index < names.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            AccountAction(stringResource(CardfolioResources.string.account_action_ledger), stringResource(CardfolioResources.string.account_action_ledger_subtitle), Icons.AutoMirrored.Filled.ReceiptLong, !saving, openLedger)
-            HorizontalDivider()
-            AccountAction(stringResource(CardfolioResources.string.account_action_add_card), stringResource(CardfolioResources.string.account_action_add_card_subtitle), Icons.Default.AddCard, !saving && !account.archived, createCard)
-            HorizontalDivider()
-            AccountAction(stringResource(CardfolioResources.string.action_edit), stringResource(CardfolioResources.string.account_action_edit_subtitle), Icons.Default.Edit, !saving, edit)
-            HorizontalDivider()
-            AccountAction(
-                stringResource(if (account.archived) CardfolioResources.string.account_action_restore else CardfolioResources.string.account_action_archive),
-                stringResource(if (account.archived) CardfolioResources.string.account_action_restore_subtitle else CardfolioResources.string.account_action_archive_subtitle),
-                if (account.archived) Icons.Default.Unarchive else Icons.Default.Archive,
-                !saving,
-                changeArchive,
-            )
-            HorizontalDivider()
-            AccountAction(stringResource(CardfolioResources.string.account_action_delete), stringResource(CardfolioResources.string.account_action_delete_subtitle), Icons.Default.Delete, !saving, delete, destructive = true)
+            Column {
+                AccountAction(stringResource(CardfolioResources.string.account_action_ledger), stringResource(CardfolioResources.string.account_action_ledger_subtitle), Icons.AutoMirrored.Filled.ReceiptLong, !saving, openLedger)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                AccountAction(stringResource(CardfolioResources.string.account_action_add_card), stringResource(CardfolioResources.string.account_action_add_card_subtitle), Icons.Default.AddCard, !saving && !account.archived, createCard)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                AccountAction(stringResource(CardfolioResources.string.action_edit), stringResource(CardfolioResources.string.account_action_edit_subtitle), Icons.Default.Edit, !saving, edit)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                AccountAction(
+                    stringResource(if (account.archived) CardfolioResources.string.account_action_restore else CardfolioResources.string.account_action_archive),
+                    stringResource(if (account.archived) CardfolioResources.string.account_action_restore_subtitle else CardfolioResources.string.account_action_archive_subtitle),
+                    if (account.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                    !saving,
+                    changeArchive,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                AccountAction(stringResource(CardfolioResources.string.account_action_delete), stringResource(CardfolioResources.string.account_action_delete_subtitle), Icons.Default.Delete, !saving, delete, destructive = true)
+            }
         }
     }
 }
@@ -411,44 +461,73 @@ private fun AccountEditor(draft: AccountDraft, saving: Boolean, creating: Boolea
     var categoryMenu by remember { mutableStateOf(false) }
     var kindMenu by remember { mutableStateOf(false) }
     var currencyPicker by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_name)) }, singleLine = true)
-        ExposedDropdownMenuBox(expanded = categoryMenu, onExpandedChange = { if (!saving) categoryMenu = it }) {
-            OutlinedTextField(categoryName(draft.category), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_category)) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryMenu) })
-            ExposedDropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                AccountCategory.entries.forEach { category -> DropdownMenuItem(text = { Text(categoryName(category)) }, onClick = { change(draft.copy(category = category)); categoryMenu = false }) }
-            }
-        }
-        ExposedDropdownMenuBox(expanded = kindMenu, onExpandedChange = { if (!saving) kindMenu = it }) {
-            OutlinedTextField(kindName(draft.kind), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_kind)) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindMenu) })
-            ExposedDropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
-                AccountKind.entries.forEach { kind -> DropdownMenuItem(text = { Text(kindName(kind)) }, onClick = { change(draft.copy(kind = kind)); kindMenu = false }) }
-            }
-        }
-        OutlinedTextField(
-            draft.currency,
-            { change(draft.copy(currency = it.uppercase().take(3))) },
-            Modifier.fillMaxWidth(),
-            enabled = !saving,
-            label = { Text(stringResource(CardfolioResources.string.account_editor_currency)) },
-            supportingText = { Text(stringResource(CardfolioResources.string.account_editor_currency_hint)) },
-            trailingIcon = {
-                IconButton(enabled = !saving, onClick = { currencyPicker = true }) {
-                    Icon(Icons.Default.ArrowDropDown, stringResource(CardfolioResources.string.account_choose_common_currency))
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_name)) }, singleLine = true)
+                ExposedDropdownMenuBox(expanded = categoryMenu, onExpandedChange = { if (!saving) categoryMenu = it }) {
+                    OutlinedTextField(categoryName(draft.category), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_category)) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryMenu) })
+                    ExposedDropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                        AccountCategory.entries.forEach { category -> DropdownMenuItem(text = { Text(categoryName(category)) }, onClick = { change(draft.copy(category = category)); categoryMenu = false }) }
+                    }
                 }
-            },
-            singleLine = true,
-        )
-        DialogWhen(currencyPicker) {
-            CurrencyPickerDialog(current = draft.currency, onDismiss = { currencyPicker = false }) { code ->
-                change(draft.copy(currency = code))
-                currencyPicker = false
+                ExposedDropdownMenuBox(expanded = kindMenu, onExpandedChange = { if (!saving) kindMenu = it }) {
+                    OutlinedTextField(kindName(draft.kind), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_kind)) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindMenu) })
+                    ExposedDropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
+                        AccountKind.entries.forEach { kind -> DropdownMenuItem(text = { Text(kindName(kind)) }, onClick = { change(draft.copy(kind = kind)); kindMenu = false }) }
+                    }
+                }
+                OutlinedTextField(
+                    draft.currency,
+                    { change(draft.copy(currency = it.uppercase().take(3))) },
+                    Modifier.fillMaxWidth(),
+                    enabled = !saving,
+                    label = { Text(stringResource(CardfolioResources.string.account_editor_currency)) },
+                    supportingText = { Text(stringResource(CardfolioResources.string.account_editor_currency_hint)) },
+                    trailingIcon = {
+                        IconButton(enabled = !saving, onClick = { currencyPicker = true }) {
+                            Icon(Icons.Default.ArrowDropDown, stringResource(CardfolioResources.string.account_choose_common_currency))
+                        }
+                    },
+                    singleLine = true,
+                )
+                DialogWhen(currencyPicker) {
+                    CurrencyPickerDialog(current = draft.currency, onDismiss = { currencyPicker = false }) { code ->
+                        change(draft.copy(currency = code))
+                        currencyPicker = false
+                    }
+                }
+                OutlinedTextField(draft.note, { change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_note)) })
             }
         }
-        OutlinedTextField(draft.note, { change(draft.copy(note = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_note)) })
-        if (creating) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = draft.addCard, onCheckedChange = { change(draft.copy(addCard = it)) }, enabled = !saving)
-            Text(stringResource(CardfolioResources.string.account_editor_add_card))
+        if (creating) Surface(
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = draft.addCard, enabled = !saving, role = androidx.compose.ui.semantics.Role.Checkbox) {
+                        change(draft.copy(addCard = it))
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = draft.addCard, onCheckedChange = null, enabled = !saving)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(CardfolioResources.string.account_editor_add_card),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
         if (saving) Text(stringResource(CardfolioResources.string.account_saving))
     }

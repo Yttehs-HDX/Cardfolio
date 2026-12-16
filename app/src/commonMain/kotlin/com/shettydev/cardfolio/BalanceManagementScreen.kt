@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,18 +34,21 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -223,7 +227,7 @@ fun BalanceManagementScreen(
         }
     }
 
-    DialogItem(state.accountDraft) { draft ->
+    DialogItem(state.accountDraft, usePlatformDefaultWidth = false) { draft ->
         AccountCreateDialog(
             draft = draft,
             localInRemoteProfile = !state.manualProfile,
@@ -327,16 +331,29 @@ private fun BalancePage(
         contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalHomeIndicatorInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { PageHeader(card, state) }
+        item { PageHeader(card, state, onSelectAccount) }
         state.success?.let { message ->
             item {
                 Surface(
-                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onDismissSuccess) { Text(stringResource(CardfolioResources.string.bm_dismiss_success)) }
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            message,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        TextButton(
+                            onClick = onDismissSuccess,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                        ) { Text(stringResource(CardfolioResources.string.bm_dismiss_success)) }
                     }
                 }
             }
@@ -350,13 +367,23 @@ private fun BalancePage(
                 )
             }
         } else {
-            item {
-                AccountSelector(
-                    accounts = state.accounts,
-                    selectedKey = state.selectedKey,
-                    enabled = !state.saving && state.draft == null,
-                    onSelect = onSelectAccount,
-                )
+            if (selected == null) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            stringResource(CardfolioResources.string.bm_account_unavailable),
+                            Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                item { AccountSummary(selected, hideBalances) }
             }
             item {
                 AccountTotalsSection(
@@ -365,19 +392,15 @@ private fun BalancePage(
                     onAccountIncludedChange = onAccountIncludedChange,
                 )
             }
-            if (selected == null) {
-                item { Text(stringResource(CardfolioResources.string.bm_account_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else {
-                item { AccountSummary(selected, hideBalances) }
+            if (selected != null) {
                 if (selected.source == ProfileSource.MANUAL) {
                     item {
-                        ModeSelector(
+                        ModeSection(
                             mode = state.mode,
                             enabled = !state.saving && state.draft == null,
                             onMode = onMode,
                         )
                     }
-                    item { ModeExplanation(state.mode) }
                     item { BaselineSummary(selected, state.snapshots, state.transactions, hideBalances) }
                     if (selected.archived) {
                         item {
@@ -418,7 +441,8 @@ private fun BalancePage(
                         Text(
                             if (state.mode == BalanceManagementMode.SNAPSHOT) stringResource(CardfolioResources.string.bm_snapshot_records) else stringResource(CardfolioResources.string.bm_transaction_records),
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 4.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                         )
                     }
                     if (records.isEmpty()) {
@@ -442,7 +466,7 @@ private fun BalancePage(
                         OutlinedButton(
                             onClick = onDeleteAccount,
                             enabled = !state.saving && state.draft == null,
-                            modifier = Modifier.fillMaxWidth().testTag("balance-delete-account"),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-delete-account"),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -451,66 +475,100 @@ private fun BalancePage(
                         }
                     }
                 } else {
-                    item {
-                        Notice(
-                            icon = Icons.Default.Lock,
-                            title = stringResource(CardfolioResources.string.bm_remote_title),
-                            text = stringResource(CardfolioResources.string.bm_remote_body),
-                        )
-                    }
-                    state.remoteSource?.let { source -> item { RemoteConnectionCard(source) } }
-                    item {
-                        Text(
-                            stringResource(CardfolioResources.string.bm_remote_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    item { RemoteSection(state.remoteSource) }
                 }
             }
         }
         item {
             Text(
                 stringResource(CardfolioResources.string.bm_footer),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
     }
 }
 
 @Composable
-private fun PageHeader(card: DisplayCard, state: BalanceManagementState) {
-    Card(
+private fun PageHeader(
+    card: DisplayCard,
+    state: BalanceManagementState,
+    onSelectAccount: (String) -> Unit,
+) {
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(card.entry.name.ifBlank { stringResource(CardfolioResources.string.state_unnamed_card) }, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    when {
-                        state.manualProfile -> stringResource(CardfolioResources.string.bm_manual_mode)
-                        state.remoteBound -> stringResource(CardfolioResources.string.bm_remote_mode)
-                        else -> stringResource(CardfolioResources.string.bm_local_remote_mode)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        card.entry.name.ifBlank { stringResource(CardfolioResources.string.state_unnamed_card) },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        when {
+                            state.manualProfile -> stringResource(CardfolioResources.string.bm_manual_mode)
+                            state.remoteBound -> stringResource(CardfolioResources.string.bm_remote_mode)
+                            else -> stringResource(CardfolioResources.string.bm_local_remote_mode)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        when {
+                            state.accounts.isEmpty() -> stringResource(CardfolioResources.string.bm_unbound)
+                            state.accounts.size == 1 -> pluralStringResource(CardfolioResources.plurals.accounts_count, 1, 1)
+                            else -> pluralStringResource(CardfolioResources.plurals.accounts_count, state.accounts.size, state.accounts.size)
+                        },
+                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Text(
-                when {
-                    state.accounts.isEmpty() -> stringResource(CardfolioResources.string.bm_unbound)
-                    state.accounts.size == 1 -> pluralStringResource(CardfolioResources.plurals.accounts_count, 1, 1)
-                    else -> pluralStringResource(CardfolioResources.plurals.accounts_count, state.accounts.size, state.accounts.size)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (state.accounts.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(CardfolioResources.string.account_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    AccountSelector(
+                        accounts = state.accounts,
+                        selectedKey = state.selectedKey,
+                        enabled = !state.saving && state.draft == null,
+                        onSelect = onSelectAccount,
+                    )
+                }
+            }
         }
     }
 }
@@ -527,26 +585,48 @@ private fun AccountSelector(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         accounts.forEach { account ->
-            FilterChip(
+            val archivedSuffix = if (account.archived) stringResource(CardfolioResources.string.bm_archived_suffix) else ""
+            val readonlySuffix = if (account.source == null) stringResource(CardfolioResources.string.bm_readonly_suffix) else ""
+            SelectChip(
                 selected = account.key == selectedKey,
-                onClick = { onSelect(account.key) },
                 enabled = enabled,
-                modifier = Modifier.testTag("balance-account-${account.key}"),
-                label = {
-                    val archivedSuffix = if (account.archived) stringResource(CardfolioResources.string.bm_archived_suffix) else ""
-                    val readonlySuffix = if (account.source == null) stringResource(CardfolioResources.string.bm_readonly_suffix) else ""
-                    Text(
-                        buildString {
-                            append(account.name)
-                            if (account.currencyCode.isNotBlank()) append(" · ${account.currencyCode}")
-                            append(archivedSuffix)
-                            append(readonlySuffix)
-                        }
-                    )
+                label = buildString {
+                    append(account.name)
+                    if (account.currencyCode.isNotBlank()) append(" · ${account.currencyCode}")
+                    append(archivedSuffix)
+                    append(readonlySuffix)
                 },
+                onClick = { onSelect(account.key) },
+                modifier = Modifier.testTag("balance-account-${account.key}"),
             )
         }
     }
+}
+
+@Composable
+private fun SelectChip(
+    selected: Boolean,
+    enabled: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        leadingIcon = if (selected) {
+            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else null,
+        label = { Text(label) },
+    )
 }
 
 @Composable
@@ -557,10 +637,10 @@ private fun AccountTotalsSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             accounts.forEach { account ->
                 val identity = account.identity
                 AccountTotalSwitch(
@@ -568,6 +648,7 @@ private fun AccountTotalsSection(
                     identity = identity,
                     excluded = identity in excludedAccounts,
                     onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
@@ -576,20 +657,21 @@ private fun AccountTotalsSection(
 
 @Composable
 private fun AccountSummary(account: BalanceManagedAccount, hideBalances: Boolean) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.width(8.dp))
                 SourceBadge(account)
             }
             Text(
                 if (hideBalances) stringResource(CardfolioResources.string.state_balance_hidden) else account.balance?.format() ?: account.balanceError?.text() ?: stringResource(CardfolioResources.string.state_balance_unavailable),
                 style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = if (!hideBalances && account.balance == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             val originalCurrency = stringResource(CardfolioResources.string.balance_original_currency, account.currencyCode.ifBlank { stringResource(CardfolioResources.string.state_unknown) })
@@ -641,49 +723,52 @@ private fun SourceBadge(account: BalanceManagedAccount) {
 
 @Composable
 private fun ModeSelector(mode: BalanceManagementMode, enabled: Boolean, onMode: (BalanceManagementMode) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SelectChip(
             selected = mode == BalanceManagementMode.SNAPSHOT,
+            enabled = enabled,
+            label = stringResource(CardfolioResources.string.bm_snapshot_mode),
             onClick = { onMode(BalanceManagementMode.SNAPSHOT) },
-            enabled = enabled,
             modifier = Modifier.testTag("balance-mode-snapshot"),
-            label = { Text(stringResource(CardfolioResources.string.bm_snapshot_mode)) },
         )
-        FilterChip(
+        SelectChip(
             selected = mode == BalanceManagementMode.TRANSACTION,
-            onClick = { onMode(BalanceManagementMode.TRANSACTION) },
             enabled = enabled,
+            label = stringResource(CardfolioResources.string.bm_transaction_mode),
+            onClick = { onMode(BalanceManagementMode.TRANSACTION) },
             modifier = Modifier.testTag("balance-mode-transaction"),
-            label = { Text(stringResource(CardfolioResources.string.bm_transaction_mode)) },
         )
     }
 }
 
 @Composable
-private fun ModeExplanation(mode: BalanceManagementMode) {
+private fun ModeSection(mode: BalanceManagementMode, enabled: Boolean, onMode: (BalanceManagementMode) -> Unit) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (mode == BalanceManagementMode.SNAPSHOT) stringResource(CardfolioResources.string.bm_snapshot_mode) else stringResource(CardfolioResources.string.bm_transaction_mode),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                if (mode == BalanceManagementMode.SNAPSHOT) {
-                    stringResource(CardfolioResources.string.bm_snapshot_help)
-                } else {
-                    stringResource(CardfolioResources.string.bm_transaction_help)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                stringResource(CardfolioResources.string.bm_mode_shared),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ModeSelector(mode, enabled, onMode)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (mode == BalanceManagementMode.SNAPSHOT) {
+                        stringResource(CardfolioResources.string.bm_snapshot_help)
+                    } else {
+                        stringResource(CardfolioResources.string.bm_transaction_help)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(CardfolioResources.string.bm_mode_shared),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -704,11 +789,16 @@ private fun BaselineSummary(
         }
     }
     Surface(
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(CardfolioResources.string.bm_baseline_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(CardfolioResources.string.bm_baseline_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
             if (baseline != null) {
                 Text(
                     if (hideBalances) stringResource(CardfolioResources.string.bm_baseline_hidden, ledgerDisplayTime(baseline.occurredAt))
@@ -747,20 +837,34 @@ private fun AddActions(
             Button(
                 onClick = onSnapshot,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().testTag("balance-add-snapshot"),
-            ) { Text(stringResource(CardfolioResources.string.bm_set_snapshot)) }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-add-snapshot"),
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(CardfolioResources.string.bm_set_snapshot), textAlign = TextAlign.Center)
+            }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onIncome,
                     enabled = enabled,
-                    modifier = Modifier.weight(1f).testTag("balance-add-income"),
-                ) { Text(stringResource(CardfolioResources.string.bm_record_income)) }
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("balance-add-income"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(CardfolioResources.string.bm_record_income), textAlign = TextAlign.Center)
+                }
                 OutlinedButton(
                     onClick = onExpense,
                     enabled = enabled,
-                    modifier = Modifier.weight(1f).testTag("balance-add-expense"),
-                ) { Text(stringResource(CardfolioResources.string.bm_record_expense)) }
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("balance-add-expense"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(CardfolioResources.string.bm_record_expense), textAlign = TextAlign.Center)
+                }
             }
         }
     }
@@ -792,15 +896,21 @@ private fun BalanceEntryRow(
         is BalanceSnapshot -> event.note
         is Transaction -> event.description
     }
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth().testTag("balance-entry-${event.id}"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(ledgerDisplayTime(event.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
                     if (hideBalances) "••••" else event.amount.format(),
                     style = MaterialTheme.typography.titleMedium,
@@ -808,24 +918,35 @@ private fun BalanceEntryRow(
                     textAlign = TextAlign.End,
                 )
             }
-            Text(ledgerDisplayTime(event.occurredAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
             if (mode == BalanceManagementMode.TRANSACTION && event is Transaction &&
                 event.kind !in setOf(TransactionKind.INCOME, TransactionKind.EXPENSE)
             ) {
                 Text(stringResource(CardfolioResources.string.bm_record_unsupported), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (editable) {
-                    TextButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                    FilledTonalButton(
+                        onClick = onEdit,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         Text(stringResource(CardfolioResources.string.action_edit))
                     }
                 }
-                TextButton(onClick = onRevoke, enabled = canRevoke) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
+                TextButton(
+                    onClick = onRevoke,
+                    enabled = canRevoke,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(CardfolioResources.string.ledger_revoke))
                 }
             }
@@ -839,93 +960,119 @@ private fun EmptyAccounts(
     onCreateAccount: () -> Unit,
     onRequestBind: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(stringResource(CardfolioResources.string.bm_empty_unbound_title), style = MaterialTheme.typography.titleLarge)
-        Text(
-            when {
-                state.manualProfile -> stringResource(CardfolioResources.string.bm_empty_unbound_manual)
-                state.localLedgerAllowed -> stringResource(CardfolioResources.string.bm_empty_unbound_local_remote)
-                else -> stringResource(CardfolioResources.string.bm_empty_unbound_remote)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (state.localLedgerAllowed) {
-            Button(onClick = onCreateAccount, modifier = Modifier.testTag("balance-empty-create-account")) {
-                Text(
-                    stringResource(
-                        if (state.manualProfile) CardfolioResources.string.bm_new_manual_account
-                        else CardfolioResources.string.bm_new_local_account
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(CardfolioResources.string.bm_empty_unbound_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                when {
+                    state.manualProfile -> stringResource(CardfolioResources.string.bm_empty_unbound_manual)
+                    state.localLedgerAllowed -> stringResource(CardfolioResources.string.bm_empty_unbound_local_remote)
+                    else -> stringResource(CardfolioResources.string.bm_empty_unbound_remote)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (state.localLedgerAllowed) {
+                Button(
+                    onClick = onCreateAccount,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-empty-create-account"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (state.manualProfile) CardfolioResources.string.bm_new_manual_account
+                            else CardfolioResources.string.bm_new_local_account
+                        ),
+                        textAlign = TextAlign.Center,
                     )
-                )
-            }
-            if (state.manualProfile) {
-                if (state.bindableAccounts.isNotEmpty()) {
-                    OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-account")) {
-                        Text(stringResource(CardfolioResources.string.bm_choose_existing))
+                }
+                if (state.manualProfile) {
+                    if (state.bindableAccounts.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = onRequestBind,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-empty-bind-account"),
+                        ) {
+                            Text(stringResource(CardfolioResources.string.bm_choose_existing), textAlign = TextAlign.Center)
+                        }
+                    } else {
+                        Text(
+                            stringResource(CardfolioResources.string.bm_no_bindable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 } else {
-                    Text(
-                        stringResource(CardfolioResources.string.bm_no_bindable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    OutlinedButton(
+                        onClick = onRequestBind,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-empty-bind-remote"),
+                    ) {
+                        Text(stringResource(CardfolioResources.string.bm_bind_remote), textAlign = TextAlign.Center)
+                    }
                 }
+                Text(
+                    stringResource(
+                        if (state.manualProfile) CardfolioResources.string.bm_create_hint
+                        else CardfolioResources.string.bm_create_local_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             } else {
-                OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-remote")) {
-                    Text(stringResource(CardfolioResources.string.bm_bind_remote))
+                OutlinedButton(
+                    onClick = onRequestBind,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("balance-empty-bind-remote"),
+                ) {
+                    Text(stringResource(CardfolioResources.string.bm_bind_remote), textAlign = TextAlign.Center)
                 }
+                Text(
+                    stringResource(CardfolioResources.string.bm_bind_remote_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
-            Text(
-                stringResource(
-                    if (state.manualProfile) CardfolioResources.string.bm_create_hint
-                    else CardfolioResources.string.bm_create_local_hint
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        } else {
-            OutlinedButton(onClick = onRequestBind, modifier = Modifier.testTag("balance-empty-bind-remote")) {
-                Text(stringResource(CardfolioResources.string.bm_bind_remote))
-            }
-            Text(
-                stringResource(CardfolioResources.string.bm_bind_remote_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }
 
 @Composable
 private fun EmptyLedger(mode: BalanceManagementMode, writable: Boolean) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Text(
-            if (mode == BalanceManagementMode.SNAPSHOT) stringResource(CardfolioResources.string.bm_empty_no_snapshot) else stringResource(CardfolioResources.string.bm_empty_no_transaction),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            when {
-                !writable -> stringResource(CardfolioResources.string.bm_empty_readonly)
-                mode == BalanceManagementMode.SNAPSHOT -> stringResource(CardfolioResources.string.bm_empty_snapshot_hint)
-                else -> stringResource(CardfolioResources.string.bm_empty_transaction_hint)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                if (mode == BalanceManagementMode.SNAPSHOT) stringResource(CardfolioResources.string.bm_empty_no_snapshot) else stringResource(CardfolioResources.string.bm_empty_no_transaction),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                when {
+                    !writable -> stringResource(CardfolioResources.string.bm_empty_readonly)
+                    mode == BalanceManagementMode.SNAPSHOT -> stringResource(CardfolioResources.string.bm_empty_snapshot_hint)
+                    else -> stringResource(CardfolioResources.string.bm_empty_transaction_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -936,13 +1083,14 @@ private fun Notice(
     text: String,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -951,42 +1099,73 @@ private fun Notice(
 }
 
 @Composable
-private fun RemoteConnectionCard(source: BalanceRemoteSource) {
+private fun RemoteSection(source: BalanceRemoteSource?) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(CardfolioResources.string.bm_remote_connection), style = MaterialTheme.typography.titleSmall)
-            }
-            Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val synced = source.syncedAt?.let(::formatTimestamp)
-            val syncLabel = if (synced != null) stringResource(CardfolioResources.string.bm_last_sync, synced) else stringResource(CardfolioResources.string.bm_not_synced)
-            Text(
-                syncLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (source.lastFailure != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (source.lastFailure == "AUTH") stringResource(CardfolioResources.string.bm_auth_failed_cache) else stringResource(CardfolioResources.string.bm_refresh_failed_cache),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        stringResource(CardfolioResources.string.bm_remote_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        stringResource(CardfolioResources.string.bm_remote_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            if (source.truncated) {
-                Text(stringResource(CardfolioResources.string.bm_remote_truncated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (source != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(CardfolioResources.string.bm_remote_connection),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val synced = source.syncedAt?.let(::formatTimestamp)
+                    val syncLabel = if (synced != null) stringResource(CardfolioResources.string.bm_last_sync, synced) else stringResource(CardfolioResources.string.bm_not_synced)
+                    Text(
+                        syncLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (source.lastFailure != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (source.lastFailure == "AUTH") stringResource(CardfolioResources.string.bm_auth_failed_cache) else stringResource(CardfolioResources.string.bm_refresh_failed_cache),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (source.truncated) {
+                        Text(stringResource(CardfolioResources.string.bm_remote_truncated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(
+                        stringResource(CardfolioResources.string.bm_remote_switch_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Text(
-                stringResource(CardfolioResources.string.bm_remote_switch_hint),
-                style = MaterialTheme.typography.labelSmall,
+                stringResource(CardfolioResources.string.bm_remote_hint),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1136,20 +1315,23 @@ private fun BalanceDraftScaffold(
                 Text(stringResource(CardfolioResources.string.bm_readonly_source_hint), color = MaterialTheme.colorScheme.error)
             }
             if (draft.mode == BalanceManagementMode.TRANSACTION) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SelectChip(
                         selected = draft.transactionKind == TransactionKind.INCOME,
+                        enabled = !state.saving,
+                        label = stringResource(CardfolioResources.string.bm_income),
                         onClick = { onChange(draft.copy(transactionKind = TransactionKind.INCOME)) },
-                        enabled = !state.saving,
                         modifier = Modifier.testTag("balance-draft-income"),
-                        label = { Text(stringResource(CardfolioResources.string.bm_income)) },
                     )
-                    FilterChip(
+                    SelectChip(
                         selected = draft.transactionKind == TransactionKind.EXPENSE,
-                        onClick = { onChange(draft.copy(transactionKind = TransactionKind.EXPENSE)) },
                         enabled = !state.saving,
+                        label = stringResource(CardfolioResources.string.bm_expense),
+                        onClick = { onChange(draft.copy(transactionKind = TransactionKind.EXPENSE)) },
                         modifier = Modifier.testTag("balance-draft-expense"),
-                        label = { Text(stringResource(CardfolioResources.string.bm_expense)) },
                     )
                 }
             }
@@ -1189,10 +1371,17 @@ private fun BalanceDraftScaffold(
             )
             if (!hideBalances) {
                 preview?.let { value ->
-                    Text(
-                        stringResource(CardfolioResources.string.bm_draft_preview, value.before.format(), value.after.format()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Text(
+                            stringResource(CardfolioResources.string.bm_draft_preview, value.before.format(), value.after.format()),
+                            Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
             if (draft.mode == BalanceManagementMode.TRANSACTION) {
@@ -1243,7 +1432,7 @@ private fun AccountCreateDialog(
     onSave: () -> Unit,
 ) {
     var picker by remember { mutableStateOf(false) }
-    AppAlertDialog(
+    AccountFormDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(
@@ -1276,13 +1465,16 @@ private fun AccountCreateDialog(
                     singleLine = true,
                 )
                 Text(stringResource(CardfolioResources.string.account_editor_category), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     AccountCategory.entries.forEach { category ->
-                        FilterChip(
+                        SelectChip(
                             selected = draft.category == category,
-                            onClick = { onChange(draft.copy(category = category)) },
                             enabled = !saving,
-                            label = { Text(balanceCategoryName(category)) },
+                            label = balanceCategoryName(category),
+                            onClick = { onChange(draft.copy(category = category)) },
                         )
                     }
                 }
@@ -1299,7 +1491,7 @@ private fun AccountCreateDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            FilledTonalButton(
                 onClick = onSave,
                 enabled = !saving && draft.name.isNotBlank() && draft.currency.length == 3,
                 modifier = Modifier.testTag("balance-account-save"),

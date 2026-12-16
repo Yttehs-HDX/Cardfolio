@@ -16,17 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,16 +63,19 @@ fun CardfolioRoot(controller: ProfileController) {
                     }
                     WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
                     DialogWhen(profilesOpen) {
-                        ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                        ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
                     }
                 } else {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.name, style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(CardfolioResources.string.profile_unsupported_connection, profileSourceLabel(current.sourceType)))
                         Button(onClick = { profilesOpen = true }) { Text(stringResource(CardfolioResources.string.profile_switch)) }
+                        TextButton(onClick = { backupRestoreOnly = false; backupOpen = true }) {
+                            Text(stringResource(CardfolioResources.string.profile_backup_restore))
+                        }
                     }
                     DialogWhen(profilesOpen) {
-                        ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }, { profilesOpen = false; backupRestoreOnly = false; backupOpen = true }) { profilesOpen = false }
+                        ProfileDialog(selection, busy, { true }, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
                     }
                 }
             }
@@ -160,72 +162,134 @@ private class ProfileNameEditor(val profile: ProfileEntity? = null) {
     var name by mutableStateOf(profile?.name.orEmpty())
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, openBackup: () -> Unit, close: () -> Unit) {
+private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, close: () -> Unit) {
     var editor by remember { mutableStateOf<ProfileNameEditor?>(null) }
     var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
-    AppAlertDialog(onDismissRequest = close, title = { Text(stringResource(CardfolioResources.string.profile_dialog_title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+    AppAlertDialog(
+        onDismissRequest = close,
+        title = {
             Text(
-                stringResource(CardfolioResources.string.settings_uninstall_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(CardfolioResources.string.profile_dialog_title),
+                color = MaterialTheme.colorScheme.primary,
             )
-            ListItem(
-                headlineContent = { Text(stringResource(CardfolioResources.string.profile_backup_restore)) },
-                leadingContent = { Icon(Icons.Default.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                modifier = Modifier.clickable(enabled = !busy) { if (canChange()) openBackup() },
-                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            )
-            HorizontalDivider()
-            selection.profiles.forEach { profile ->
-                val current = profile.id == selection.current?.id
-                ListItem(
-                    headlineContent = { Text(profile.name) },
-                    supportingContent = { Text(if (current) stringResource(CardfolioResources.string.profile_current_subtitle, profileSourceLabel(profile.sourceType)) else profileSourceLabel(profile.sourceType)) },
-                    leadingContent = {
-                        Icon(
-                            if (profile.sourceType == "WEALTHFOLIO") Icons.Default.Cloud else Icons.Default.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    trailingContent = if (current) ({ Icon(Icons.Default.Check, contentDescription = stringResource(CardfolioResources.string.state_current_profile), tint = MaterialTheme.colorScheme.primary) }) else null,
-                    modifier = Modifier.clickable(enabled = !busy && !current) {
-                        if (canChange()) {
-                            controller.select(profile.id)
-                            close()
+        },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column {
+                        selection.profiles.forEachIndexed { index, profile ->
+                            val current = profile.id == selection.current?.id
+                            val contentColor = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                            Row(
+                                Modifier.fillMaxWidth().background(
+                                    if (current) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 64.dp)
+                                        .clickable(enabled = !busy && !current) {
+                                            if (canChange()) {
+                                                controller.select(profile.id)
+                                                close()
+                                            }
+                                        }
+                                        .padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        if (profile.sourceType == "WEALTHFOLIO") Icons.Default.Cloud else Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(profile.name, style = MaterialTheme.typography.titleMedium, color = contentColor)
+                                        Text(
+                                            if (current) stringResource(CardfolioResources.string.profile_current_subtitle, profileSourceLabel(profile.sourceType)) else profileSourceLabel(profile.sourceType),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (current) Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = stringResource(CardfolioResources.string.state_current_profile),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                val renameDescription = stringResource(CardfolioResources.string.profile_rename_description, profile.name)
+                                IconButton(
+                                    enabled = !busy,
+                                    onClick = { editor = ProfileNameEditor(profile) },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = renameDescription,
+                                        tint = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (selection.profiles.size > 1) {
+                                    val deleteDescription = stringResource(CardfolioResources.string.profile_delete_description, profile.name)
+                                    IconButton(
+                                        enabled = !busy,
+                                        onClick = { deleting = profile },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = deleteDescription,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (index < selection.profiles.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
                         }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                )
-                Row(Modifier.padding(start = 56.dp)) {
-                    val renameDescription = stringResource(CardfolioResources.string.profile_rename_description, profile.name)
-                    val deleteDescription = stringResource(CardfolioResources.string.profile_delete_description, profile.name)
-                    TextButton(
-                        modifier = Modifier.semantics { contentDescription = renameDescription },
-                        enabled = !busy,
-                        onClick = { editor = ProfileNameEditor(profile) },
-                    ) { Text(stringResource(CardfolioResources.string.profile_rename_title)) }
-                    if (selection.profiles.size > 1) {
-                        TextButton(
-                            modifier = Modifier.semantics { contentDescription = deleteDescription },
-                            enabled = !busy,
-                            onClick = { deleting = profile },
-                        ) { Text(stringResource(CardfolioResources.string.action_delete)) }
                     }
                 }
+                if (selection.profiles.size <= 1) {
+                    Text(
+                        stringResource(CardfolioResources.string.profile_keep_one),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
             }
-            if (selection.profiles.size <= 1) {
-                Text(
-                    stringResource(CardfolioResources.string.profile_keep_one),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+        },
+        confirmButton = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(enabled = !busy, onClick = openRemote) {
+                    Text(stringResource(CardfolioResources.string.profile_add_wealthfolio))
+                }
+                FilledTonalButton(enabled = !busy, onClick = { editor = ProfileNameEditor() }) {
+                    Text(stringResource(CardfolioResources.string.profile_create_manual))
+                }
             }
-        }
-    }, confirmButton = { Row { TextButton(enabled = !busy, onClick = openRemote) { Text(stringResource(CardfolioResources.string.profile_add_wealthfolio)) }; TextButton(enabled = !busy, onClick = { editor = ProfileNameEditor() }) { Text(stringResource(CardfolioResources.string.profile_create_manual)) } } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) } })
+        },
+        dismissButton = {
+            TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) }
+        },
+    )
     DialogItem(editor) { draft ->
         val profile = draft.profile
         AppAlertDialog(
@@ -234,7 +298,13 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                 Text(stringResource(if (profile == null) CardfolioResources.string.profile_create_title else CardfolioResources.string.profile_rename_title))
             },
             text = {
-                OutlinedTextField(draft.name, { draft.name = it }, label = { Text(stringResource(CardfolioResources.string.label_name)) }, singleLine = true)
+                OutlinedTextField(
+                    draft.name,
+                    { draft.name = it.take(60) },
+                    label = { Text(stringResource(CardfolioResources.string.label_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
             confirmButton = {
                 TextButton(enabled = !busy && draft.name.isNotBlank(), onClick = {

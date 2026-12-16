@@ -151,8 +151,11 @@ class RemoteRepository(
     /** Lightweight probe used before an automatic refresh on app open. */
     suspend fun reachable(profileId: String): Boolean = withContext(Dispatchers.Default) {
         val selected = dao.selected(profileId) ?: return@withContext false
-        runCatching { WealthfolioClient.create(selected.connection.url, selected.connection.skipTls).reachable() }
-            .getOrDefault(false)
+        // Restored connections retain balances but require a new login before syncing.
+        runCatching {
+            secrets.load(selected.connection.id) != null &&
+                WealthfolioClient.create(selected.connection.url, selected.connection.skipTls).reachable()
+        }.getOrDefault(false)
     }
 
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.Default) {

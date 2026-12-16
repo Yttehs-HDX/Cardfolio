@@ -75,7 +75,7 @@ class ImageEditorConcurrencyTest {
         val vm = provider[WalletViewModel::class.java]
         val restored = StateRestorationTester(compose)
         try {
-            restored.setContent { MaterialTheme { WalletScreen(vm, {}) } }
+            restored.setContent { MaterialTheme { WalletScreen(vm, {}, {}) } }
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(originalName, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(originalName, substring = true).performClick()
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().isNotEmpty() }

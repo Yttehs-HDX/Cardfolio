@@ -104,7 +104,7 @@ internal class BackupViewModel(internal val scope: AppScope) : ViewModel() {
             return
         }
         if (mutableState.value.busy) return
-        mutableState.update { it.copy(busy = true, message = null, restored = false) }
+        mutableState.update { it.copy(busy = true, message = null, restoring = true, restored = false) }
         viewModelScope.launch {
             try {
                 val result = PortableRestorePrototype.restoreIntoCurrentWorkspace(scope, staged.file)
@@ -114,6 +114,7 @@ internal class BackupViewModel(internal val scope: AppScope) : ViewModel() {
                     it.copy(
                         busy = false,
                         preview = null,
+                        restoring = false,
                         restored = true,
                         message = result.warning ?: AppLocale.text(CardfolioResources.string.backup_default_message),
                     )
@@ -121,7 +122,7 @@ internal class BackupViewModel(internal val scope: AppScope) : ViewModel() {
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                mutableState.update { it.copy(busy = false, message = AppLocale.text(CardfolioResources.string.backup_restore_failed)) }
+                mutableState.update { it.copy(busy = false, restoring = false, message = AppLocale.text(CardfolioResources.string.backup_restore_failed)) }
             }
         }
     }

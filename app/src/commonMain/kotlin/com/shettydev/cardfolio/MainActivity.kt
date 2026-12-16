@@ -91,7 +91,7 @@ internal fun editFingerprint(card: DisplayCard): String {
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class, ExperimentalTransitionApi::class)
-@Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit) {
+@Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit, openBackup: () -> Unit) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val hideBalances by vm.hideBalances.collectAsStateWithLifecycle()
@@ -131,7 +131,6 @@ internal fun editFingerprint(card: DisplayCard): String {
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var orderPage by rememberSaveable { mutableStateOf(false) }
-    var backupPage by rememberSaveable { mutableStateOf(false) }
     var aboutPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
     var balanceEntry by rememberSaveable { mutableStateOf<String?>(null) }
@@ -152,11 +151,10 @@ internal fun editFingerprint(card: DisplayCard): String {
     val shownBalanceEntry = balanceEntry ?: retainedBalanceEntry
     val walletState = rememberSaveableStateHolder()
     val editorActive = editorMode != 0
-    val overlayOpen = editorActive || backupPage || accountPage || settingsPage || orderPage || aboutPage || balanceEntry != null
-    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage && !aboutPage
-    val accountActive = accountPage && !backupPage && !editorActive
+    val overlayOpen = editorActive || accountPage || settingsPage || orderPage || aboutPage || balanceEntry != null
+    val settingsActive = settingsPage && !accountPage && !editorActive && !orderPage && !aboutPage
+    val accountActive = accountPage && !editorActive
     val balanceActive = balanceEntry != null && !editorActive
-    val backupActive = backupPage && !editorActive
     val detailTransition = remember { SeekableTransitionState<String?>(selected) }
     val detailPageTransition = rememberTransition(detailTransition, label = "card page")
     LaunchedEffect(selected) {
@@ -319,7 +317,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     onBack = { settingsPage = false },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
-                    openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
+                    openBackup = { if (vm.canSwitchProfile()) openBackup() }, retry = vm::retryBalances,
                     openAbout = { aboutPage = true },
                     primaryCurrency = primaryCurrency,
                     onPrimaryCurrency = vm::setPrimaryCurrency,
@@ -372,23 +370,6 @@ internal fun editFingerprint(card: DisplayCard): String {
         ) {
             PredictiveBackLayer(onBack = { orderPage = false; true }, active = orderPage) {
                 CardOrderScreen(cards, onBack = { orderPage = false }, onReorder = vm::reorder)
-            }
-        }
-        AnimatedVisibility(
-            visible = backupPage,
-            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
-            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
-        ) {
-            val backup = rememberCardfolioViewModel("backup") { scope, _ -> com.shettydev.cardfolio.backup.BackupViewModel(scope) }
-            val state by backup.state.collectAsStateWithLifecycle()
-            PredictiveBackLayer(
-                onBack = { backup.closeScreen(); backupPage = false; true },
-                active = backupActive,
-                predictive = !state.busy
-            ) {
-                com.shettydev.cardfolio.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, handleBack = false) {
-                    backup.closeScreen(); backupPage = false
-                }
             }
         }
         if (editorMode != 0) {

@@ -39,6 +39,7 @@ internal data class BackupScreenState(
     val suggestedFileName: String? = null,
     val preview: PortableRestorePrototype.Preview? = null,
     val message: String? = null,
+    val restoring: Boolean = false,
     val restored: Boolean = false,
     val needsPassword: Boolean = false,
 )

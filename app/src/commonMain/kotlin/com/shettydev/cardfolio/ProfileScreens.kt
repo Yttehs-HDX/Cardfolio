@@ -44,13 +44,17 @@ fun CardfolioRoot(controller: ProfileController) {
     var remoteSetup by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var backupRestoreOnly by rememberSaveable { mutableStateOf(false) }
+    val backup = rememberCardfolioViewModel("backup") { scope, _ -> BackupViewModel(scope) }
+    val backupState by backup.state.collectAsStateWithLifecycle()
+    // Preferences and database rows change separately. Avoid opening a transient profile during replacement.
+    val replacing = backupState.restoring || backupState.restored
     val current = selection.current
     val overlayOpen = backupOpen || remoteSetup
     val layerEnter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 }
     val layerExit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (overlayOpen) Modifier.inactiveLayer() else Modifier)) {
-            if (!selection.ready) {
+            if (!selection.ready || replacing) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (selection.profiles.isEmpty()) {
                 FirstWalletScreen(controller, busy, openRemote = { remoteSetup = true }, openBackup = { backupRestoreOnly = true; backupOpen = true })
@@ -61,7 +65,11 @@ fun CardfolioRoot(controller: ProfileController) {
                     val wallet = rememberCardfolioViewModel("wallet:${current.id}") { scope, _ ->
                         WalletViewModel(scope, current.id, current.sourceType == "WEALTHFOLIO")
                     }
-                    WalletScreen(wallet, openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true })
+                    WalletScreen(
+                        wallet,
+                        openProfiles = { if (wallet.canSwitchProfile()) profilesOpen = true },
+                        openBackup = { backupRestoreOnly = false; backupOpen = true },
+                    )
                     DialogWhen(profilesOpen) {
                         ProfileDialog(selection, busy, wallet::canSwitchProfile, controller, { profilesOpen = false; remoteSetup = true }) { profilesOpen = false }
                     }
@@ -81,8 +89,6 @@ fun CardfolioRoot(controller: ProfileController) {
             }
         }
         AnimatedVisibility(visible = backupOpen, enter = layerEnter, exit = layerExit) {
-            val backup = rememberCardfolioViewModel("backup") { scope, _ -> BackupViewModel(scope) }
-            val backupState by backup.state.collectAsStateWithLifecycle()
             BackupScreen(backupState, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, restoreOnly = backupRestoreOnly, handleBack = backupOpen) { backup.closeScreen(); backupOpen = false }
         }
         AnimatedVisibility(visible = remoteSetup, enter = layerEnter, exit = layerExit) {

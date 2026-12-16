@@ -104,6 +104,7 @@ class BalanceManagementUiTest {
         }
 
         val vm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
+        val wallet = walletVm(profileId)
         var page by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
@@ -114,7 +115,7 @@ class BalanceManagementUiTest {
                         hideBalances = false,
                         onBack = { page = false },
                         onRequestBind = {},
-                        walletVm = walletVm(profileId),
+                        walletVm = wallet,
                         vm = vm,
                     )
                 } else {
@@ -165,6 +166,7 @@ class BalanceManagementUiTest {
 
     @Test fun emptyCardCreatesAccountThenSavesSnapshot() {
         val vm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
+        val wallet = walletVm(profileId)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(
@@ -173,7 +175,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
-                    walletVm = walletVm(profileId),
+                    walletVm = wallet,
                     vm = vm,
                 )
             }
@@ -226,6 +228,7 @@ class BalanceManagementUiTest {
             CardFace(remoteFace, ""),
         )
         val vm = BalanceManagementViewModel(appScope, remoteProfile, SavedStateHandle(), db)
+        val wallet = walletVm(remoteProfile, isRemote = true)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(
@@ -234,7 +237,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
-                    walletVm = walletVm(remoteProfile),
+                    walletVm = wallet,
                     vm = vm,
                 )
             }
@@ -300,6 +303,7 @@ class BalanceManagementUiTest {
             }
         }
         val vm = BalanceManagementViewModel(appScope, remoteProfile, SavedStateHandle(), db)
+        val wallet = walletVm(remoteProfile, isRemote = true)
         compose.setContent {
             MaterialTheme {
                 BalanceManagementScreen(
@@ -308,7 +312,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
-                    walletVm = walletVm(remoteProfile),
+                    walletVm = wallet,
                     vm = vm,
                 )
             }

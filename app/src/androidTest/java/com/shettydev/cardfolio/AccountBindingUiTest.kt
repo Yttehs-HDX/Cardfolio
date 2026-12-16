@@ -3,6 +3,7 @@ package com.shettydev.cardfolio
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.shettydev.cardfolio.finance.AccountCategory
 import com.shettydev.cardfolio.finance.AccountKind
@@ -99,6 +100,8 @@ class AccountBindingUiTest {
         val wasHidden = runBlocking { (context as android.app.Application).settings.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("hide_balances")] ?: false }
         val db = AppStorage.openDatabase(context)
         val id = "multi-binding-${System.nanoTime()}"
+        val settings = (context as android.app.Application).settings
+        val previousCurrency = runBlocking { settings.data.first()[PRIMARY_CURRENCY] }
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())
         val events = RoomBalanceEventRepository(db, db.financeDao())
         val bindings = RoomAccountBindingRepository(db, db.financeDao(), events)
@@ -115,6 +118,7 @@ class AccountBindingUiTest {
             first to second
         }
         try {
+            runBlocking { settings.edit { it[PRIMARY_CURRENCY] = "TWD" } }
             compose.setWalletBalancesHidden(false)
             compose.waitUntil(30000) { compose.onAllNodesWithContentDescription(id, substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(id, substring = true).performClick()
@@ -156,6 +160,9 @@ class AccountBindingUiTest {
         } finally {
             runCatching { compose.setWalletBalancesHidden(wasHidden) }
             runBlocking {
+                settings.edit { values ->
+                    if (previousCurrency == null) values.remove(PRIMARY_CURRENCY) else values[PRIMARY_CURRENCY] = previousCurrency
+                }
                 db.walletDao().deleteEntry(id)
                 db.walletDao().deleteUnusedFace(id)
                 accounts.deleteAccountAndLedger("default", created.first.id)

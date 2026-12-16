@@ -324,7 +324,7 @@ private fun BalancePage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("balance-management-page"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalHomeIndicatorInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { PageHeader(card, state) }
@@ -1124,7 +1124,7 @@ private fun BalanceDraftScaffold(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val accountName = account?.name ?: stringResource(CardfolioResources.string.wallet_account_fallback)

@@ -1,5 +1,7 @@
 package com.shettydev.cardfolio.backup
 
+import com.shettydev.cardfolio.LocalHomeIndicatorInset
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 
@@ -94,7 +96,7 @@ internal fun BackupScreen(
             )
         }) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Card(

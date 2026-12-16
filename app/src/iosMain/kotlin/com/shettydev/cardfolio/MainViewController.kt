@@ -3,6 +3,16 @@ import kotlinx.cinterop.*
 import platform.Foundation.*
 import platform.UIKit.*
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import androidx.lifecycle.ViewModelStore
@@ -19,7 +29,13 @@ fun MainViewController(): UIViewController {
                 appScope.close()
             }
         }
-        CardfolioApp(appScope, viewModelStoreOwner = owner)
+        val bottomBar = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+        val bottom = bottomBar.asPaddingValues().calculateBottomPadding()
+        CompositionLocalProvider(LocalHomeIndicatorInset provides bottom) {
+            Box(Modifier.fillMaxSize().consumeWindowInsets(bottomBar)) {
+                CardfolioApp(appScope, viewModelStoreOwner = owner)
+            }
+        }
     }
 }
 

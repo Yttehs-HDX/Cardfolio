@@ -237,7 +237,7 @@ private fun AccountList(
                 }
             }
             else -> LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 12.dp + LocalHomeIndicatorInset.current),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(shown, key = { it.account.id }) { item ->
@@ -290,7 +290,7 @@ private fun AccountList(
 private fun AccountDetail(item: AccountItem, names: List<String>, saving: Boolean, hideBalances: Boolean, edit: () -> Unit, openLedger: () -> Unit, createCard: () -> Unit, changeArchive: () -> Unit, delete: () -> Unit) {
     val account = item.account
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Card(
@@ -411,7 +411,7 @@ private fun AccountEditor(draft: AccountDraft, saving: Boolean, creating: Boolea
     var categoryMenu by remember { mutableStateOf(false) }
     var kindMenu by remember { mutableStateOf(false) }
     var currencyPicker by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_name)) }, singleLine = true)
         ExposedDropdownMenuBox(expanded = categoryMenu, onExpandedChange = { if (!saving) categoryMenu = it }) {
             OutlinedTextField(categoryName(draft.category), {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !saving).fillMaxWidth(), readOnly = true, enabled = !saving, label = { Text(stringResource(CardfolioResources.string.account_editor_category)) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryMenu) })

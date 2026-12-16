@@ -1,8 +1,10 @@
 package com.shettydev.cardfolio.wealthfolio
 
 import com.shettydev.cardfolio.LocalHomeIndicatorInset
+import com.shettydev.cardfolio.HelpCard
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +50,38 @@ import com.shettydev.cardfolio.text
 import com.shettydev.cardfolio.WalletViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConnectionMode(rest: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        repeat(2) { index ->
+            val isRest = index == 0
+            SegmentedButton(
+                selected = rest == isRest,
+                enabled = enabled,
+                onClick = { if (rest != isRest) onChange(isRest) },
+                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (isRest) "REST" else "MCP") }
+        }
+    }
+}
+
+@Composable
+private fun CertificateOption(skip: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = skip, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(skip, onCheckedChange = null, enabled = enabled)
+        Text(stringResource(CardfolioResources.string.remote_skip_tls), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (skip) HelpCard(stringResource(CardfolioResources.string.remote_skip_tls_warning), warning = true)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun RemoteSetupScreen(back: () -> Unit, complete: (String) -> Unit, active: Boolean = true, vm: RemoteViewModel = rememberCardfolioViewModel("remote-setup") { scope, _ -> RemoteViewModel(scope) }) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
@@ -72,16 +106,23 @@ import com.shettydev.cardfolio.WalletViewModel
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(restMode, onClick = { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" })
-                RadioButton(!restMode, onClick = { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" })
+            ConnectionMode(restMode, !busy) { rest ->
+                restMode = rest
+                if (rest) {
+                    token = ""
+                } else {
+                    password = ""
+                    proof = ""
+                }
+                vm.clearRestProfiles()
+                selectedProfileId = ""
             }
-            Text(stringResource(if (restMode) CardfolioResources.string.remote_rest_help else CardfolioResources.string.remote_mcp_help))
+            HelpCard(stringResource(if (restMode) CardfolioResources.string.remote_rest_help else CardfolioResources.string.remote_mcp_help))
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.profile_name_label)) }, enabled = !busy, singleLine = true)
             OutlinedTextField(url, { url = it; vm.clearRestProfiles(); selectedProfileId = "" }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.remote_server_url)) }, enabled = !busy, singleLine = true)
             if (restMode) {
                 PasswordField(password, { password = it; vm.clearRestProfiles(); selectedProfileId = "" }, label = { Text(stringResource(CardfolioResources.string.remote_server_password)) }, enabled = !busy)
-                Button(enabled = !busy && url.isNotBlank() && password.isNotEmpty(), onClick = { vm.discoverRestProfiles(url, password, skipTls) }) { Text(stringResource(CardfolioResources.string.remote_fetch_profiles)) }
+                OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && url.isNotBlank() && password.isNotEmpty(), onClick = { vm.discoverRestProfiles(url, password, skipTls) }) { Text(stringResource(CardfolioResources.string.remote_fetch_profiles)) }
                 if (restProfilesLoaded && restProfiles.isEmpty()) Text(stringResource(CardfolioResources.string.remote_no_profiles))
                 restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { selectedProfileId = item.id; proof = "" }) { Text(item.name + (if (item.locked) stringResource(CardfolioResources.string.remote_locked_suffix) else "") + (if (item.id == selectedProfileId) " ✓" else "")) } }
                 if (selectedRestProfile?.locked == true) PasswordField(proof, { proof = it }, label = { Text(stringResource(CardfolioResources.string.remote_profile_proof)) }, enabled = !busy)
@@ -89,9 +130,8 @@ import com.shettydev.cardfolio.WalletViewModel
                 OutlinedTextField(remoteProfileId, { remoteProfileId = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.remote_profile_id)) }, enabled = !busy, singleLine = true)
                 PasswordField(token, { token = it }, label = { Text(stringResource(CardfolioResources.string.remote_readonly_token)) }, enabled = !busy)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(skipTls, { skipTls = it; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text(stringResource(CardfolioResources.string.remote_skip_tls)) }
-            if (skipTls) Text(stringResource(CardfolioResources.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
-            Button(enabled = !busy && name.isNotBlank() && url.isNotBlank() && if (restMode) selectedRestProfile != null && password.isNotEmpty() && (selectedRestProfile.locked.not() || proof.isNotEmpty()) else remoteProfileId.isNotBlank() && token.isNotBlank(), onClick = {
+            CertificateOption(skipTls, !busy) { skipTls = it; vm.clearRestProfiles(); selectedProfileId = "" }
+            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && name.isNotBlank() && url.isNotBlank() && if (restMode) selectedRestProfile != null && password.isNotEmpty() && (selectedRestProfile.locked.not() || proof.isNotEmpty()) else remoteProfileId.isNotBlank() && token.isNotBlank(), onClick = {
                 if (restMode) selectedRestProfile?.let { vm.createRest(name, url, it, password, proof.ifEmpty { null }, skipTls) } else vm.create(name, url, remoteProfileId, token, skipTls)
             }) { Text(stringResource(if (busy) CardfolioResources.string.remote_connecting else CardfolioResources.string.remote_test_save)) }
         }
@@ -317,7 +357,7 @@ import com.shettydev.cardfolio.WalletViewModel
     DialogWhen(chooseProfile) {
         AppAlertDialog(onDismissRequest = { chooseProfile = false }, title = { Text(stringResource(CardfolioResources.string.remote_choose_profile)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(CardfolioResources.string.remote_choose_profile_help))
+                HelpCard(stringResource(CardfolioResources.string.remote_choose_profile_help))
                 connections.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(modifier = Modifier.weight(1f), enabled = !busy && item.id != connection?.id, onClick = { pendingSelection = item.id; vm.select(profileId, item.id); chooseProfile = false }) {
@@ -336,15 +376,22 @@ import com.shettydev.cardfolio.WalletViewModel
         var newProof by remember { mutableStateOf("") }
         AppAlertDialog(onDismissRequest = { if (!busy) addProfile = false }, title = { Text(stringResource(CardfolioResources.string.remote_add_profile)) }, text = {
             Column(Modifier.dismissKeyboardOnTap().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(newRestMode, onClick = { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { newRestMode = true; newToken = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
-                    RadioButton(!newRestMode, onClick = { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { newRestMode = false; newPassword = ""; newProof = ""; vm.clearRestProfiles(); newSelectedProfile = "" })
+                ConnectionMode(newRestMode, !busy) { rest ->
+                    newRestMode = rest
+                    if (rest) {
+                        newToken = ""
+                    } else {
+                        newPassword = ""
+                        newProof = ""
+                    }
+                    vm.clearRestProfiles()
+                    newSelectedProfile = ""
                 }
-                Text(stringResource(if (newRestMode) CardfolioResources.string.remote_rest_help_short else CardfolioResources.string.remote_mcp_help_short))
+                HelpCard(stringResource(if (newRestMode) CardfolioResources.string.remote_rest_help_short else CardfolioResources.string.remote_mcp_help_short))
                 OutlinedTextField(newUrl, { newUrl = it; vm.clearRestProfiles(); newSelectedProfile = "" }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.remote_server_url)) }, enabled = !busy, singleLine = true)
                 if (newRestMode) {
                     PasswordField(newPassword, { newPassword = it; vm.clearRestProfiles(); newSelectedProfile = "" }, label = { Text(stringResource(CardfolioResources.string.remote_server_password)) }, enabled = !busy)
-                    TextButton(enabled = !busy && newUrl.isNotBlank() && newPassword.isNotEmpty(), onClick = { vm.discoverRestProfiles(newUrl, newPassword, newSkipTls) }) { Text(stringResource(CardfolioResources.string.remote_fetch_profiles)) }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && newUrl.isNotBlank() && newPassword.isNotEmpty(), onClick = { vm.discoverRestProfiles(newUrl, newPassword, newSkipTls) }) { Text(stringResource(CardfolioResources.string.remote_fetch_profiles)) }
                     if (restProfilesLoaded && restProfiles.isEmpty()) Text(stringResource(CardfolioResources.string.remote_no_profiles))
                     restProfiles.forEach { item -> TextButton(enabled = !busy, onClick = { newSelectedProfile = item.id; newProof = "" }) { Text(item.name + (if (item.locked) stringResource(CardfolioResources.string.remote_locked_suffix) else "") + (if (item.id == newSelectedProfile) " ✓" else "")) } }
                     if (selectedRestProfile?.locked == true) PasswordField(newProof, { newProof = it }, label = { Text(stringResource(CardfolioResources.string.remote_profile_proof)) }, enabled = !busy)
@@ -352,8 +399,7 @@ import com.shettydev.cardfolio.WalletViewModel
                     OutlinedTextField(remoteId, { remoteId = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.remote_profile_id)) }, enabled = !busy, singleLine = true)
                     PasswordField(newToken, { newToken = it }, label = { Text(stringResource(CardfolioResources.string.remote_readonly_token)) }, enabled = !busy)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(newSkipTls, { newSkipTls = it; vm.clearRestProfiles(); newSelectedProfile = "" }, enabled = !busy); Text(stringResource(CardfolioResources.string.remote_skip_tls)) }
-                if (newSkipTls) Text(stringResource(CardfolioResources.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
+                CertificateOption(newSkipTls, !busy) { newSkipTls = it; vm.clearRestProfiles(); newSelectedProfile = "" }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }, confirmButton = { TextButton(enabled = !busy && newUrl.isNotBlank() && if (newRestMode) selectedRestProfile != null && newPassword.isNotEmpty() && (!selectedRestProfile.locked || newProof.isNotEmpty()) else remoteId.isNotBlank() && newToken.isNotBlank(), onClick = {
@@ -364,12 +410,11 @@ import com.shettydev.cardfolio.WalletViewModel
     DialogWhen(editingConnection) {
         AppAlertDialog(onDismissRequest = { if (!busy) { editingConnection = false; editCredential = ""; editProof = "" } }, title = { Text(stringResource(CardfolioResources.string.remote_edit_connection)) }, text = {
             Column(Modifier.dismissKeyboardOnTap().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(CardfolioResources.string.remote_edit_connection_help))
+                HelpCard(stringResource(CardfolioResources.string.remote_edit_connection_help))
                 OutlinedTextField(editUrl, { editUrl = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.remote_server_url)) }, enabled = !busy, singleLine = true)
                 PasswordField(editCredential, { editCredential = it }, label = { Text(stringResource(if (connection?.authMode == "REST") CardfolioResources.string.remote_edit_password_keep else CardfolioResources.string.remote_edit_token_keep)) }, enabled = !busy, next = connection?.authMode == "REST")
                 if (connection?.authMode == "REST") PasswordField(editProof, { editProof = it }, label = { Text(stringResource(CardfolioResources.string.remote_edit_proof_keep)) }, enabled = !busy)
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(editSkipTls, { editSkipTls = it }, enabled = !busy); Text(stringResource(CardfolioResources.string.remote_skip_tls)) }
-                if (editSkipTls) Text(stringResource(CardfolioResources.string.remote_skip_tls_warning), color = MaterialTheme.colorScheme.error)
+                CertificateOption(editSkipTls, !busy) { editSkipTls = it }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }, confirmButton = { TextButton(enabled = !busy && editUrl.isNotBlank(), onClick = {

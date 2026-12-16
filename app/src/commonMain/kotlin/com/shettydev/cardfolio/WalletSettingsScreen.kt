@@ -86,11 +86,9 @@ fun WalletSettingsScreen(
             SettingsGroup(stringResource(CardfolioResources.string.settings_section_data)) {
                 SettingRow(stringResource(CardfolioResources.string.settings_backup), stringResource(CardfolioResources.string.settings_backup_subtitle), Icons.Default.Backup, openBackup)
             }
-            Text(
+            HelpCard(
                 stringResource(CardfolioResources.string.settings_uninstall_warning),
-                Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             SettingsGroup(stringResource(CardfolioResources.string.settings_section_about)) {
                 SettingRow(stringResource(CardfolioResources.string.settings_about), version, Icons.Default.Info, openAbout)

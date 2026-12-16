@@ -480,12 +480,7 @@ private fun BalancePage(
             }
         }
         item {
-            Text(
-                stringResource(CardfolioResources.string.bm_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            HelpCard(stringResource(CardfolioResources.string.bm_footer))
         }
     }
 }
@@ -1406,11 +1401,7 @@ private fun BalanceDraftScaffold(
                         )
                     }
                 }
-                Text(
-                    stringResource(CardfolioResources.string.bm_snapshot_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HelpCard(stringResource(CardfolioResources.string.bm_snapshot_note))
             }
             state.error?.let { error ->
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -1478,14 +1469,10 @@ private fun AccountCreateDialog(
                         )
                     }
                 }
-                Text(
-                    stringResource(
-                        if (localInRemoteProfile) CardfolioResources.string.bm_create_local_bind_hint
-                        else CardfolioResources.string.bm_create_bind_hint
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HelpCard(stringResource(
+                    if (localInRemoteProfile) CardfolioResources.string.bm_create_local_bind_hint
+                    else CardfolioResources.string.bm_create_bind_hint
+                ))
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

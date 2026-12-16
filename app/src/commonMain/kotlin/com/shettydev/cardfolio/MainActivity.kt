@@ -876,15 +876,9 @@ private val NetworkTiersSaver = mapSaver(
                         )
                     }
                 }
-                Text(
+                HelpCard(
                     stringResource(CardfolioResources.string.editor_card_currency_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(CardfolioResources.string.editor_spend_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    detail = stringResource(CardfolioResources.string.editor_spend_hint),
                 )
                 }
                 if (model != null) {

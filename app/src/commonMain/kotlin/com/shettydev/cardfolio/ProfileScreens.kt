@@ -162,7 +162,6 @@ private class ProfileNameEditor(val profile: ProfileEntity? = null) {
     var name by mutableStateOf(profile?.name.orEmpty())
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange: () -> Boolean, controller: ProfileController, openRemote: () -> Unit, close: () -> Unit) {
     var editor by remember { mutableStateOf<ProfileNameEditor?>(null) }
@@ -264,29 +263,25 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                     }
                 }
                 if (selection.profiles.size <= 1) {
-                    Text(
-                        stringResource(CardfolioResources.string.profile_keep_one),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
+                    HelpCard(stringResource(CardfolioResources.string.profile_keep_one))
+                }
+                FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !busy,
+                    onClick = { editor = ProfileNameEditor() },
+                ) {
+                    Text(stringResource(CardfolioResources.string.profile_create_manual))
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !busy,
+                    onClick = openRemote,
+                ) {
+                    Text(stringResource(CardfolioResources.string.profile_add_wealthfolio))
                 }
             }
         },
         confirmButton = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TextButton(enabled = !busy, onClick = openRemote) {
-                    Text(stringResource(CardfolioResources.string.profile_add_wealthfolio))
-                }
-                FilledTonalButton(enabled = !busy, onClick = { editor = ProfileNameEditor() }) {
-                    Text(stringResource(CardfolioResources.string.profile_create_manual))
-                }
-            }
-        },
-        dismissButton = {
             TextButton(onClick = close) { Text(stringResource(CardfolioResources.string.action_close)) }
         },
     )

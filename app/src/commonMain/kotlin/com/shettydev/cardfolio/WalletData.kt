@@ -7,6 +7,8 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.shettydev.cardfolio.finance.AccountIdentity
+import com.shettydev.cardfolio.finance.AccountSource
 import com.shettydev.cardfolio.finance.ProfileSource
 import com.shettydev.cardfolio.finance.data.AccountBindingEntity
 import com.shettydev.cardfolio.finance.data.BalanceSnapshotEntity
@@ -20,6 +22,7 @@ import com.shettydev.cardfolio.wealthfolio.RemoteDao
 import com.shettydev.cardfolio.wealthfolio.RemoteSelectionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okio.FileSystem
@@ -46,7 +49,29 @@ data class EntryEntity(
 data class ProfileEntity(@PrimaryKey val id: String, val name: String, val layout: String, @ColumnInfo(defaultValue = "'MANUAL'") val sourceType: String = ProfileSource.MANUAL.name)
 @Entity(tableName = "profile_entries", primaryKeys = ["profileId", "entryId"], foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profileId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
 data class ProfileEntry(val profileId: String, val entryId: String, val position: Int, val visible: Boolean = true, @ColumnInfo(defaultValue = "0") val showBalance: Boolean = false, @ColumnInfo(defaultValue = "1") val includeInTotal: Boolean = true, val displayCurrency: String? = null, val supportedCurrencies: String? = null, @ColumnInfo(defaultValue = "0") val spendCurrencyAuto: Boolean = true)
-data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val includeInTotal: Boolean = true, val displayCurrency: String? = null, val supportedCurrencies: String? = null, val spendCurrencyAuto: Boolean = true)
+data class DisplayCardRow(@Embedded val entry: EntryEntity, @Embedded(prefix = "face_") val face: FaceEntity, val showBalance: Boolean, val displayCurrency: String? = null, val supportedCurrencies: String? = null, val spendCurrencyAuto: Boolean = true)
+@Entity(
+    tableName = "account_total_exclusions",
+    primaryKeys = ["profileId", "accountId"],
+    foreignKeys = [ForeignKey(
+        entity = FinancialAccountEntity::class,
+        parentColumns = ["profileId", "id"],
+        childColumns = ["profileId", "accountId"],
+        onDelete = ForeignKey.CASCADE
+    )]
+)
+data class AccountTotalExclusionEntity(val profileId: String, val accountId: String)
+@Entity(
+    tableName = "remote_total_exclusions",
+    primaryKeys = ["profileId", "connectionId", "accountId"],
+    foreignKeys = [ForeignKey(
+        entity = RemoteConnectionEntity::class,
+        parentColumns = ["profileId", "id"],
+        childColumns = ["profileId", "connectionId"],
+        onDelete = ForeignKey.CASCADE
+    )]
+)
+data class RemoteTotalExclusionEntity(val profileId: String, val connectionId: String, val accountId: String)
 data class LibraryReference(val entryId: String, val count: Int)
 internal fun CardFace.toEntity() = FaceEntity(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
     overlay.showAccountName, overlay.showAmount, overlay.accountNameX, overlay.accountNameY, overlay.amountX, overlay.amountY, overlay.textScale, overlay.textColor, overlay.accountNameScale)
@@ -55,7 +80,7 @@ internal fun DisplayCardRow.toDisplayCard(): DisplayCard {
     val spend = decodeCurrencyCodes(supportedCurrencies)
     // Cards saved before the auto flag existed have no explicit spend list; they follow the
     // balance display currency until the user picks currencies themselves.
-    return DisplayCard(entry.toModel(), face.toModel(), includeInTotal, displayCurrency, spend, spendCurrencyAuto || spend.isEmpty())
+    return DisplayCard(entry.toModel(), face.toModel(), displayCurrency, spend, spendCurrencyAuto || spend.isEmpty())
 }
 internal fun Profile.toEntity() = ProfileEntity(id, name, layout, sourceType.name)
 private fun FaceEntity.toModel() = CardFace(id, imagePath, fit, ratio, corner, zoom, offsetX, offsetY,
@@ -71,8 +96,8 @@ abstract class WalletDao {
     @Query("SELECT * FROM profiles WHERE id = :id") abstract fun profile(id: String): Flow<ProfileEntity?>
     @Query("SELECT * FROM profiles ORDER BY name, id") abstract fun profiles(): Flow<List<ProfileEntity>>
     @Query("DELETE FROM profiles WHERE id = :id") abstract suspend fun deleteProfile(id: String): Int
-    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.includeInTotal AS includeInTotal, profile_entries.displayCurrency AS displayCurrency, profile_entries.supportedCurrencies AS supportedCurrencies, profile_entries.spendCurrencyAuto AS spendCurrencyAuto, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
-    @Query("SELECT entries.*, 0 AS showBalance, 1 AS includeInTotal, NULL AS displayCurrency, NULL AS supportedCurrencies, 0 AS spendCurrencyAuto, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
+    @Query("SELECT entries.*, profile_entries.showBalance AS showBalance, profile_entries.displayCurrency AS displayCurrency, profile_entries.supportedCurrencies AS supportedCurrencies, profile_entries.spendCurrencyAuto AS spendCurrencyAuto, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM profile_entries JOIN entries ON entries.id = profile_entries.entryId JOIN faces ON faces.id = entries.faceId WHERE profile_entries.profileId = :profileId AND profile_entries.visible = 1 ORDER BY profile_entries.position, entries.id") abstract fun cards(profileId: String): Flow<List<DisplayCardRow>>
+    @Query("SELECT entries.*, 0 AS showBalance, NULL AS displayCurrency, NULL AS supportedCurrencies, 0 AS spendCurrencyAuto, faces.id AS face_id, faces.imagePath AS face_imagePath, faces.fit AS face_fit, faces.ratio AS face_ratio, faces.corner AS face_corner, faces.zoom AS face_zoom, faces.offsetX AS face_offsetX, faces.offsetY AS face_offsetY, faces.showAccountName AS face_showAccountName, faces.showAmount AS face_showAmount, faces.accountNameX AS face_accountNameX, faces.accountNameY AS face_accountNameY, faces.amountX AS face_amountX, faces.amountY AS face_amountY, faces.overlayTextScale AS face_overlayTextScale, faces.overlayTextColor AS face_overlayTextColor, faces.accountNameScale AS face_accountNameScale FROM entries JOIN faces ON faces.id = entries.faceId ORDER BY entries.name, entries.id")
     abstract fun library(): Flow<List<DisplayCardRow>>
     @Query("SELECT entryId, COUNT(*) AS count FROM profile_entries GROUP BY entryId") abstract fun libraryReferences(): Flow<List<LibraryReference>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProfile(profile: ProfileEntity)
@@ -83,7 +108,42 @@ abstract class WalletDao {
     @Transaction open suspend fun addToProfile(profileId: String, entryId: String) {
         insertMembership(ProfileEntry(profileId, entryId, nextPosition(profileId)))
     }
-    @Query("UPDATE profile_entries SET includeInTotal = :included WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setIncludeInTotal(profileId: String, entryId: String, included: Boolean)
+    @Query("SELECT * FROM account_total_exclusions WHERE profileId = :profileId")
+    abstract fun observeLocalTotalExclusions(profileId: String): Flow<List<AccountTotalExclusionEntity>>
+    @Query("SELECT * FROM remote_total_exclusions WHERE profileId = :profileId")
+    abstract fun observeRemoteTotalExclusions(profileId: String): Flow<List<RemoteTotalExclusionEntity>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertLocalTotalExclusion(exclusion: AccountTotalExclusionEntity)
+    @Query("DELETE FROM account_total_exclusions WHERE profileId = :profileId AND accountId = :accountId")
+    abstract suspend fun deleteLocalTotalExclusion(profileId: String, accountId: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertRemoteTotalExclusion(exclusion: RemoteTotalExclusionEntity)
+    @Query("DELETE FROM remote_total_exclusions WHERE profileId = :profileId AND connectionId = :connectionId AND accountId = :accountId")
+    abstract suspend fun deleteRemoteTotalExclusion(profileId: String, connectionId: String, accountId: String)
+    fun observeExcludedAccounts(profileId: String): Flow<Set<AccountIdentity>> =
+        combine(observeLocalTotalExclusions(profileId), observeRemoteTotalExclusions(profileId)) { local, remote ->
+            val excluded = mutableSetOf<AccountIdentity>()
+            local.forEach { excluded += AccountIdentity(AccountSource.MANUAL, it.profileId, null, it.accountId) }
+            remote.forEach { excluded += AccountIdentity(AccountSource.REMOTE, it.profileId, it.connectionId, it.accountId) }
+            excluded
+        }
+    suspend fun setAccountIncluded(identity: AccountIdentity, included: Boolean) {
+        when (identity.source) {
+            AccountSource.MANUAL -> if (included) {
+                deleteLocalTotalExclusion(identity.profileId, identity.accountId)
+            } else {
+                insertLocalTotalExclusion(AccountTotalExclusionEntity(identity.profileId, identity.accountId))
+            }
+            AccountSource.REMOTE -> {
+                val connectionId = requireNotNull(identity.connectionId) { "Remote account identity requires connectionId" }
+                if (included) {
+                    deleteRemoteTotalExclusion(identity.profileId, connectionId, identity.accountId)
+                } else {
+                    insertRemoteTotalExclusion(RemoteTotalExclusionEntity(identity.profileId, connectionId, identity.accountId))
+                }
+            }
+        }
+    }
     @Query("UPDATE profile_entries SET displayCurrency = :currency WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setDisplayCurrency(profileId: String, entryId: String, currency: String?)
     @Query("SELECT displayCurrency FROM profile_entries WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun displayCurrency(profileId: String, entryId: String): String?
     @Query("UPDATE profile_entries SET supportedCurrencies = :currencies, spendCurrencyAuto = :auto WHERE profileId = :profileId AND entryId = :entryId") abstract suspend fun setSupportedCurrencies(profileId: String, entryId: String, currencies: String?, auto: Boolean)
@@ -134,7 +194,7 @@ abstract class WalletDao {
     }
     @Query("UPDATE profile_entries SET position = :position WHERE profileId = :profileId AND entryId = :id") abstract suspend fun updatePosition(profileId: String, id: String, position: Int)
 }
-internal const val WALLET_SCHEMA_VERSION = 22
+internal const val WALLET_SCHEMA_VERSION = 23
 @ConstructedBy(WalletDatabaseConstructor::class)
 @Database(
     entities = [
@@ -149,7 +209,9 @@ internal const val WALLET_SCHEMA_VERSION = 22
         RemoteConnectionEntity::class,
         RemoteAccountEntity::class,
         RemoteBindingEntity::class,
-        RemoteSelectionEntity::class
+        RemoteSelectionEntity::class,
+        AccountTotalExclusionEntity::class,
+        RemoteTotalExclusionEntity::class
     ],
     version = WALLET_SCHEMA_VERSION,
     exportSchema = true
@@ -374,12 +436,36 @@ abstract class WalletDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE profile_entries ADD COLUMN spendCurrencyAuto INTEGER NOT NULL DEFAULT 0")
             }
         }
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SQLiteConnection) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `account_total_exclusions` (`profileId` TEXT NOT NULL, `accountId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`profileId`, `accountId`), FOREIGN KEY(`profileId`, `accountId`) REFERENCES `financial_accounts`(`profileId`, `id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_total_exclusions` (`profileId` TEXT NOT NULL, `connectionId` TEXT NOT NULL, `accountId` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`profileId`, `connectionId`, `accountId`), FOREIGN KEY(`profileId`, `connectionId`) REFERENCES `remote_connections`(`profileId`, `id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `account_total_exclusions`(`profileId`, `accountId`) " +
+                        "SELECT b.profileId, b.accountId FROM account_bindings b " +
+                        "JOIN profile_entries pe ON pe.profileId = b.profileId AND pe.entryId = b.entryId " +
+                        "GROUP BY b.profileId, b.accountId HAVING MAX(pe.includeInTotal) = 0"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `remote_total_exclusions`(`profileId`, `connectionId`, `accountId`) " +
+                        "SELECT b.profileId, b.connectionId, b.accountId FROM remote_bindings b " +
+                        "JOIN profile_entries pe ON pe.profileId = b.profileId AND pe.entryId = b.entryId " +
+                        "GROUP BY b.profileId, b.connectionId, b.accountId HAVING MAX(pe.includeInTotal) = 0"
+                )
+            }
+        }
         val MIGRATIONS = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
-            MIGRATION_21_22
+            MIGRATION_21_22, MIGRATION_22_23
         )
     }
 }

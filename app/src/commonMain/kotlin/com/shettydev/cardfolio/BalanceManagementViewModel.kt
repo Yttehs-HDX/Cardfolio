@@ -212,7 +212,7 @@ class BalanceManagementViewModel(
                             }
                             BalanceManagedAccount(
                                 key = manualAccountKey(account.id),
-                                accountId = account.id,
+                                identity = manualAccountIdentity(profileId, account.id),
                                 name = account.name,
                                 currencyCode = account.currencyCode,
                                 archived = account.archived,
@@ -226,7 +226,7 @@ class BalanceManagementViewModel(
                             emit(
                                 BalanceManagedAccount(
                                     key = manualAccountKey(account.id),
-                                    accountId = account.id,
+                                    identity = manualAccountIdentity(profileId, account.id),
                                     name = account.name,
                                     currencyCode = account.currencyCode,
                                     archived = account.archived,
@@ -257,8 +257,8 @@ class BalanceManagementViewModel(
                         val account = byId[binding.accountId]
                         val parsed = account?.toAccountBalance(connection)
                         BalanceManagedAccount(
-                            key = remoteAccountKey(connection.id, binding.accountId),
-                            accountId = binding.accountId,
+                            key = remoteAccountKey(binding.connectionId, binding.accountId),
+                            identity = remoteAccountIdentity(profileId, binding.connectionId, binding.accountId),
                             name = account?.name ?: parsed?.accountName ?: AppLocale.text(CardfolioResources.string.wallet_remote_account_missing),
                             currencyCode = parsed?.amount?.currencyCode ?: account?.currency.orEmpty(),
                             archived = false,

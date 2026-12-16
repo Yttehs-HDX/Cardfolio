@@ -110,7 +110,7 @@ fun CardDetailScreen(
                 Text(stringResource(CardfolioResources.string.detail_unavailable))
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current)) {
                 Column(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

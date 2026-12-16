@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shettydev.cardfolio.finance.AccountCategory
+import com.shettydev.cardfolio.finance.AccountIdentity
 import com.shettydev.cardfolio.finance.AccountKind
 import com.shettydev.cardfolio.finance.BalanceCalculator
 import com.shettydev.cardfolio.finance.BalanceEvent
@@ -108,12 +109,14 @@ fun BalanceManagementScreen(
     hideBalances: Boolean,
     onBack: () -> Unit,
     onRequestBind: (String) -> Unit,
+    walletVm: WalletViewModel,
     active: Boolean = true,
     vm: BalanceManagementViewModel = rememberCardfolioViewModel("balance:$profileId") { scope, savedState ->
         BalanceManagementViewModel(scope, profileId, savedState)
     },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val excludedAccounts by walletVm.excludedAccounts.collectAsStateWithLifecycle()
     val entryId = card?.entry?.id
     LaunchedEffect(entryId) { entryId?.let(vm::open) }
     var revoke by remember { mutableStateOf<BalanceEvent?>(null) }
@@ -190,6 +193,8 @@ fun BalanceManagementScreen(
                             onDeleteAccount = { confirmDeleteAccount = true },
                             onRequestBind = { onRequestBind(card.entry.id) },
                             onDismissSuccess = vm::clearSuccess,
+                            excludedAccounts = excludedAccounts,
+                            onAccountIncludedChange = walletVm::setAccountIncluded,
                         )
                     }
                     if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -310,6 +315,8 @@ private fun BalancePage(
     onDeleteAccount: () -> Unit,
     onRequestBind: () -> Unit,
     onDismissSuccess: () -> Unit,
+    excludedAccounts: Set<AccountIdentity>,
+    onAccountIncludedChange: (AccountIdentity, Boolean) -> Unit,
 ) {
     val selected = state.accounts.firstOrNull { it.key == state.selectedKey }
     val records = remember(state.snapshots, state.transactions, state.mode) {
@@ -317,7 +324,7 @@ private fun BalancePage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("balance-management-page"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalHomeIndicatorInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { PageHeader(card, state) }
@@ -349,6 +356,13 @@ private fun BalancePage(
                     selectedKey = state.selectedKey,
                     enabled = !state.saving && state.draft == null,
                     onSelect = onSelectAccount,
+                )
+            }
+            item {
+                AccountTotalsSection(
+                    accounts = state.accounts,
+                    excludedAccounts = excludedAccounts,
+                    onAccountIncludedChange = onAccountIncludedChange,
                 )
             }
             if (selected == null) {
@@ -531,6 +545,31 @@ private fun AccountSelector(
                     )
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun AccountTotalsSection(
+    accounts: List<BalanceManagedAccount>,
+    excludedAccounts: Set<AccountIdentity>,
+    onAccountIncludedChange: (AccountIdentity, Boolean) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            accounts.forEach { account ->
+                val identity = account.identity
+                AccountTotalSwitch(
+                    accountName = account.name,
+                    identity = identity,
+                    excluded = identity in excludedAccounts,
+                    onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
+                )
+            }
         }
     }
 }
@@ -1085,7 +1124,7 @@ private fun BalanceDraftScaffold(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val accountName = account?.name ?: stringResource(CardfolioResources.string.wallet_account_fallback)

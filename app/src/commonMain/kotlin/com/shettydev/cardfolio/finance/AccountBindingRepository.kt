@@ -36,6 +36,6 @@ interface AccountBindingRepository {
     suspend fun bindings(profileId: String, accountId: String): List<AccountBinding>
     suspend fun boundAccounts(profileId: String): List<FinancialAccount>
 
-    /** Totals per currency for the distinct, non-archived bound accounts at [at]. */
+    /** Totals at [at] by currency, counting each active, included bound account once. */
     suspend fun summary(profileId: String, at: Instant): Map<String, Money>
 }

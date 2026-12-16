@@ -44,10 +44,13 @@ internal object PortableRestorePrototype {
     private const val MAX_TOTAL_ROWS = 50000
     private const val MAX_STRING = 1024 * 1024
     private const val MAX_TEXT_TOTAL = 8 * 1024 * 1024
+    private const val EXCLUSIONS_SCHEMA_VERSION = 23
     private val IMAGE_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val EXCLUSION_TABLES = setOf("account_total_exclusions", "remote_total_exclusions")
     private val FINGERPRINT_TABLES = listOf(
         "profiles", "faces", "entries", "profile_entries",
-        "financial_accounts", "account_bindings", "balance_snapshots", "transactions"
+        "financial_accounts", "account_total_exclusions", "account_bindings", "balance_snapshots", "transactions",
+        "remote_total_exclusions"
     )
     private val V10_FACE_OVERLAY_DEFAULTS: Map<String, Any?> = mapOf(
         "showAccountName" to true, "showAmount" to true,
@@ -71,13 +74,15 @@ internal object PortableRestorePrototype {
         Table("cards", "entries", "entries", listOf("id"), listOf(s("id"), s("faceId"), s("name"), s("description"), s("category"), s("provider"), s("cardKind"), s("network", true), s("tier", true), s("tiers", true))),
         Table("profiles", "memberships", "profile_entries", listOf("profileId", "entryId"), listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), b("includeInTotal"), s("displayCurrency", true), s("supportedCurrencies", true), b("spendCurrencyAuto"))),
         Table("accounts", "accounts", "financial_accounts", listOf("id"), listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
+        Table("accounts", "exclusions", "account_total_exclusions", listOf("profileId", "accountId"), listOf(s("profileId"), s("accountId"))),
         Table("bindings", "bindings", "account_bindings", listOf("profileId", "entryId", "accountId"), listOf(s("profileId"), s("entryId"), s("accountId"), n("createdAt"))),
         Table("ledger", "snapshots", "balance_snapshots", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
         Table("ledger", "transactions", "transactions", listOf("id"), listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("kind"), s("category"), s("description"), s("externalId", true), s("transferGroupId", true), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
         Table("remote", "connections", "remote_connections", listOf("id"), listOf(s("id"), s("profileId"), Field("url", Type.URL), s("remoteProfileId"), b("skipTls"), n("syncedAt", true), b("truncated"), s("lastFailure", true), n("originalCount", true), s("authMode"), s("displayName", true))),
         Table("remote", "accounts", "remote_accounts", listOf("connectionId", "accountId"), listOf(s("connectionId"), s("accountId"), s("name"), s("currency"), s("type"), s("value", true), s("valueType", true), s("updatedAt", true), n("cachedAt", true), b("stale"))),
         Table("remote", "selection", "remote_selection", listOf("profileId"), listOf(s("profileId"), s("connectionId"), n("generation"))),
-        Table("remote", "bindings", "remote_bindings", listOf("profileId", "entryId", "connectionId", "accountId"), listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId")))
+        Table("remote", "bindings", "remote_bindings", listOf("profileId", "entryId", "connectionId", "accountId"), listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId"))),
+        Table("remote", "exclusions", "remote_total_exclusions", listOf("profileId", "connectionId", "accountId"), listOf(s("profileId"), s("connectionId"), s("accountId")))
     )
 
     private data class Snapshot(val rows: Map<String, List<Map<String, Any?>>>, val preferences: PortablePreferences)
@@ -139,7 +144,7 @@ internal object PortableRestorePrototype {
                         oldConnections = oldConnections,
                         preferences = snapshot.preferences,
                         previousPreferences = previousPreferences,
-                        fingerprints = snapshotFingerprints(scope, snapshot, targets)
+                        fingerprints = snapshotFingerprints(scope, snapshot, targets, connectionIds)
                     )
                     try {
                         RestoreJournal.write(scope.platform, pending)
@@ -186,7 +191,8 @@ internal object PortableRestorePrototype {
     internal suspend fun recoverPendingRestore(scope: com.shettydev.cardfolio.AppScope): Boolean = DataSafetyCoordinator.locked {
         withContext(Dispatchers.Default) {
             val pending = RestoreJournal.read(scope.platform) ?: return@withContext true
-            val committed = databaseFingerprints(scope) == pending.fingerprints
+            val current = databaseFingerprints(scope)
+            val committed = current == pending.fingerprints || current - EXCLUSION_TABLES == pending.fingerprints
             var clean = cleanupImages(scope, pending.oldImages + pending.newImages)
             if (!cleanupCredentials(scope, pending.oldConnections)) clean = false
             val preferences = if (committed) pending.preferences else pending.previousPreferences
@@ -251,13 +257,19 @@ internal object PortableRestorePrototype {
     private fun canonicalPath(scope: com.shettydev.cardfolio.AppScope, path: String): String? =
         runCatching { scope.platform.canonicalPath(path) }.getOrNull()
 
-    private fun snapshotFingerprints(scope: com.shettydev.cardfolio.AppScope, snapshot: Snapshot, images: Map<String, Path>): Map<String, String> =
+    private fun snapshotFingerprints(
+        scope: com.shettydev.cardfolio.AppScope,
+        snapshot: Snapshot,
+        images: Map<String, Path>,
+        connectionIds: Map<String, String>,
+    ): Map<String, String> =
         FINGERPRINT_TABLES.associate { sqlName ->
             val table = tables.first { it.sqlName == sqlName }
             val rows = snapshot.rows.getValue(sqlName).map { row ->
                 table.fields.joinToString("\u0001") { field ->
                     val value = row[field.name]
                     when {
+                        sqlName == "remote_total_exclusions" && field.name == "connectionId" -> connectionIds.getValue(value as String)
                         field.type == Type.IMAGE -> (value as String).let { id -> if (id.isEmpty()) "" else images.getValue(id).toString() }
                         value == null -> "\u0000"
                         field.type == Type.BOOLEAN -> if (value as Boolean) "1" else "0"
@@ -324,7 +336,7 @@ internal object PortableRestorePrototype {
                         val value = row[field.name]
                         val bound = when {
                             table.sqlName == "remote_connections" && field.name == "id" -> connectionIds.getValue(value as String)
-                            table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection") && field.name == "connectionId" -> connectionIds.getValue(value as String)
+                            table.sqlName in setOf("remote_accounts", "remote_bindings", "remote_selection", "remote_total_exclusions") && field.name == "connectionId" -> connectionIds.getValue(value as String)
                             field.type == Type.IMAGE -> (value as String).let { id -> if (id.isEmpty()) "" else images.getValue(id).toString() }
                             field.type == Type.BOOLEAN -> if (value as Boolean) 1L else 0L
                             else -> value
@@ -389,10 +401,13 @@ internal object PortableRestorePrototype {
         }
     }
 
+    private fun tablesFor(schemaVersion: Int): List<Table> =
+        if (schemaVersion >= EXCLUSIONS_SCHEMA_VERSION) tables else tables.filterNot { it.sqlName in EXCLUSION_TABLES }
+
     private fun parse(zip: PortableZipReader, schemaVersion: Int): Snapshot {
         val budget = Budget()
         val rows = linkedMapOf<String, List<Map<String, Any?>>>()
-        val parseTables = tables.map { table ->
+        val parseTables = tablesFor(schemaVersion).map { table ->
             when {
                 schemaVersion == 10 && table.sqlName == "faces" -> table.copy(fields = table.fields.take(8))
                 schemaVersion <= 13 && table.sqlName == "faces" -> table.copy(fields = table.fields.dropLast(3))
@@ -446,6 +461,15 @@ internal object PortableRestorePrototype {
         rows["profile_entries"] = rows.getValue("profile_entries").map { row ->
             if ((row["supportedCurrencies"] as? String).isNullOrBlank()) row + ("spendCurrencyAuto" to true) else row
         }
+        if (schemaVersion < EXCLUSIONS_SCHEMA_VERSION) {
+            val legacy = legacyExclusions(
+                rows.getValue("profile_entries"),
+                rows.getValue("account_bindings"),
+                rows.getValue("remote_bindings"),
+            )
+            rows["account_total_exclusions"] = legacy.first
+            rows["remote_total_exclusions"] = legacy.second
+        }
         if (schemaVersion <= 12) {
             rows["entries"] = rows.getValue("entries").map { row ->
                 row + ("cardKind" to if (row["category"] == "Account") "ACCOUNT" else "PAYMENT") + ("network" to null)
@@ -497,6 +521,32 @@ internal object PortableRestorePrototype {
         return Snapshot(rows, preferences)
     }
 
+    /** Schema 21 and 22 stored inclusion per bound card; an account is excluded only when every bound card was excluded. */
+    private fun legacyExclusions(
+        memberships: List<Map<String, Any?>>,
+        localBindings: List<Map<String, Any?>>,
+        remoteBindings: List<Map<String, Any?>>,
+    ): Pair<List<Map<String, Any?>>, List<Map<String, Any?>>> {
+        val included = memberships.associate { row ->
+            (row.string("profileId") to row.string("entryId")) to (row.getValue("includeInTotal") as Boolean)
+        }
+        fun allBoundCardsExcluded(bindings: List<Map<String, Any?>>): Boolean =
+            bindings.all { row ->
+                included[row.string("profileId") to row.string("entryId")] == false
+            }
+        val local = localBindings.groupBy { it.string("profileId") to it.string("accountId") }
+            .filterValues { allBoundCardsExcluded(it) }
+            .map { (key, _) -> mapOf<String, Any?>("profileId" to key.first, "accountId" to key.second) }
+            .sortedWith(compareBy({ it.string("profileId") }, { it.string("accountId") }))
+        val remote = remoteBindings.groupBy { Triple(it.string("profileId"), it.string("connectionId"), it.string("accountId")) }
+            .filterValues { allBoundCardsExcluded(it) }
+            .map { (key, _) ->
+                mapOf<String, Any?>("profileId" to key.first, "connectionId" to key.second, "accountId" to key.third)
+            }
+            .sortedWith(compareBy({ it.string("profileId") }, { it.string("connectionId") }, { it.string("accountId") }))
+        return local to remote
+    }
+
     private fun readRow(reader: PortableJsonReader, table: Table, budget: Budget): Map<String, Any?> {
         val values = linkedMapOf<String, Any?>()
         reader.beginObject()
@@ -531,7 +581,7 @@ internal object PortableRestorePrototype {
 
     private fun validateGraph(snapshot: Snapshot, manifest: PortableContainer.Manifest) {
         val rows = snapshot.rows
-        val expectedCounts = tables.associate { it.sqlName to rows.getValue(it.sqlName).size }.toMutableMap()
+        val expectedCounts = tablesFor(manifest.schemaVersion).associate { it.sqlName to rows.getValue(it.sqlName).size }.toMutableMap()
         val imageIds = rows.getValue("faces").map { it.string("image") }.filter { it.isNotEmpty() }.toSet()
         expectedCounts["images"] = imageIds.size
         require(manifest.counts == expectedCounts) { "Record counts differ from manifest" }
@@ -612,6 +662,10 @@ internal object PortableRestorePrototype {
             require((profile to row.string("entryId")) in memberships)
             require(accounts[row.string("accountId")]?.string("profileId") == profile)
         }
+        rows.getValue("account_total_exclusions").forEach { row ->
+            val profile = row.string("profileId")
+            require(profile in profiles && accounts[row.string("accountId")]?.string("profileId") == profile) { "Excluded account is missing" }
+        }
         for (table in listOf("balance_snapshots", "transactions")) {
             rows.getValue(table).forEach { row ->
                 val account = requireNotNull(accounts[row.string("accountId")])
@@ -640,6 +694,10 @@ internal object PortableRestorePrototype {
             val connection = row.string("connectionId")
             require((profile to row.string("entryId")) in memberships)
             require(connections[connection]?.string("profileId") == profile)
+        }
+        rows.getValue("remote_total_exclusions").forEach { row ->
+            val profile = row.string("profileId")
+            require(connections[row.string("connectionId")]?.string("profileId") == profile) { "Excluded remote connection is missing" }
         }
     }
 

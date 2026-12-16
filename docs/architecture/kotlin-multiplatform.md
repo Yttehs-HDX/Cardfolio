@@ -17,7 +17,7 @@ Cardfolio uses one `:app` Kotlin Multiplatform module. The module keeps the Andr
 
 ## Shared data
 
-Room schema version 22 and migrations 1 through 22 stay unchanged. Wallet, finance, and Wealthfolio records keep their existing tables and keys. Amounts remain exact minor units. Domain timestamps use epoch milliseconds or `kotlinx.datetime.Instant`. Backup archives keep the `.cardfolio` ZIP container and `CFE1` AES-256-GCM header.
+Room schema 23 adds separate tables for manual and remote accounts excluded from the wallet total. The migration retains all existing tables and keys. Amounts remain exact minor units. Domain timestamps use epoch milliseconds or `kotlinx.datetime.Instant`. Backup archives keep the `.cardfolio` ZIP container and `CFE1` AES-256-GCM header.
 
 Android XML files under `app/src/androidMain/res` are the source for localized strings and plurals. Run `tools/generate-kmp-resources.py` after changing them. The script copies string resources to `iosMain/composeResources` and generates `ResourceId`, `CardfolioResources`, and platform resource functions. Android keeps its original resource IDs and does not package a second resource copy. iOS uses Compose resource accessors.
 

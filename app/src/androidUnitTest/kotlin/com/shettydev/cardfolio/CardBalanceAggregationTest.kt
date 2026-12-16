@@ -265,11 +265,10 @@ class CardBalanceAggregationTest {
         assertTrue(all.archived)
     }
 
-    private fun card(id: String, includeInTotal: Boolean = true, displayCurrency: String? = null) =
+    private fun card(id: String, displayCurrency: String? = null) =
         DisplayCard(
             WalletEntry(id, id, id, "", ""),
             CardFace(id, ""),
-            includeInTotal = includeInTotal,
             displayCurrency = displayCurrency,
         )
 
@@ -279,8 +278,8 @@ class CardBalanceAggregationTest {
     private fun remote(accountId: String, connectionId: String, profileId: String = "p") =
         AccountIdentity(AccountSource.REMOTE, profileId, connectionId, accountId)
 
-    @Test fun totalSumsOnlyIncludedSameCurrencyCards() {
-        val cards = listOf(card("a"), card("b"), card("hidden", includeInTotal = false))
+    @Test fun totalIgnoresBindingsOfInvisibleCards() {
+        val cards = listOf(card("a"), card("b"))
         val parts = mapOf(
             "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
             "b" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("2.50", "CNY"))),
@@ -394,34 +393,26 @@ class CardBalanceAggregationTest {
         )
     }
 
-    @Test fun totalSkipsCardsOptedOutOfTheTotal() {
-        val cards = listOf(card("included"), card("excluded", includeInTotal = false))
-        val parts = mapOf(
-            "included" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
-            "excluded" to listOf(part(id = "b", identity = manual("b"), amount = Money.parse("99.00", "CNY"))),
-        )
-        assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
+    @Test fun excludingASharedAccountLeavesItsCardAndOtherAccountsIntact() {
+        val shared = part(id = "shared", identity = manual("shared"))
+        val first = listOf(shared, part(id = "cash", identity = manual("cash")))
+        val cards = listOf(card("a"), card("b"))
+        val parts = mapOf("a" to first, "b" to listOf(shared))
+        assertEquals(Money.parse("20.00", "USD"), aggregateCardBalance(first, null, null)?.amount)
+        assertEquals(TextRef.Amount(Money.parse("10.00", "USD")),
+            totalAccountBalance(cards, parts, false, excluded = setOf(manual("shared"))))
+        assertEquals(TextRef.Amount(Money.parse("20.00", "USD")), totalAccountBalance(cards, parts, false))
     }
 
-    @Test fun excludedCardDoesNotRemoveAnAccountCountedByAnIncludedCard() {
-        val cards = listOf(card("included"), card("excluded", includeInTotal = false))
-        val parts = mapOf(
-            "included" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"))),
-            "excluded" to listOf(
-                part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY")),
-                part(id = "other", identity = manual("other"), amount = Money.parse("99.00", "CNY")),
-            ),
-        )
-        assertEquals(TextRef.Amount(Money.parse("10.00", "CNY")), totalAccountBalance(cards, parts, false))
-    }
-
-    @Test fun totalIsEmptyWhenEveryCardOptsOut() {
-        val cards = listOf(card("a", includeInTotal = false), card("b"))
-        val parts = mapOf(
-            "a" to listOf(part(id = "a", identity = manual("a"), amount = Money.parse("10.00", "CNY"))),
-            "b" to listOf(part(id = "b", identity = manual("b"), amount = null, archived = true)),
-        )
-        assertEquals(TextRef.Resource(CardfolioResources.string.balance_no_balance), totalAccountBalance(cards, parts, false))
+    @Test fun excludedMissingAccountDoesNotBlockSameIdOnAnotherConnectionOrSource() {
+        val missing = remote("cash", "old")
+        val parts = mapOf("a" to listOf(
+            part(id = "cash", identity = missing, amount = null),
+            part(id = "cash", identity = remote("cash", "new")),
+            part(id = "cash", identity = manual("cash")),
+        ))
+        assertEquals(TextRef.Amount(Money.parse("20.00", "USD")),
+            totalAccountBalance(listOf(card("a")), parts, false, excluded = setOf(missing, manual("cash", "other"))))
     }
 
     @Test fun totalMarksUnavailableAccountsInsteadOfShowingAPartialSum() {
@@ -467,12 +458,13 @@ class CardBalanceAggregationTest {
     }
 
     @Test fun totalIsEmptyWhenEveryAccountIsArchivedOrExcluded() {
-        val cards = listOf(card("first"), card("hidden", includeInTotal = false))
+        val cards = listOf(card("first"), card("hidden"))
         val parts = mapOf(
             "first" to listOf(part(id = "cash", identity = manual("cash"), amount = Money.parse("10.00", "CNY"), archived = true)),
             "hidden" to listOf(part(id = "hidden", identity = manual("hidden"), amount = Money.parse("99.00", "CNY"))),
         )
-        assertEquals(TextRef.Resource(CardfolioResources.string.balance_no_balance), totalAccountBalance(cards, parts, false))
+        assertEquals(TextRef.Resource(CardfolioResources.string.balance_no_balance),
+            totalAccountBalance(cards, parts, false, excluded = setOf(manual("hidden"))))
     }
 
     @Test fun dominantCurrencyComparesMajorUnitsAcrossScales() {

@@ -134,7 +134,7 @@ private fun LedgerHistoryPage(
         }
     }
     val events = remember(state.snapshots, state.transactions) { (state.snapshots + state.transactions).sortedWith(compareByDescending<BalanceEvent> { it.occurredAt }.thenByDescending { it.recordedAt }.thenByDescending { it.id }) }
-    LazyColumn(modifier.testTag("ledger-list"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier.testTag("ledger-list"), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 16.dp + LocalHomeIndicatorInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -250,7 +250,7 @@ private fun LedgerDraftPage(
     onChange: (LedgerDraft) -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val locale = AppLocale.currentLocale()
         Text(stringResource(ledgerRecordLabelRes(draft.kind)), style = MaterialTheme.typography.titleLarge)
         if (draft.kind == LedgerKind.SNAPSHOT) Text(stringResource(CardfolioResources.string.ledger_snapshot_help))

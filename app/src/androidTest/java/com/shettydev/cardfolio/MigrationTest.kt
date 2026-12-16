@@ -50,7 +50,7 @@ class MigrationTest {
             val cards = db.walletDao().cards("default").first()
             assertEquals(listOf("e2", "e1"), cards.map { it.entry.id })
             assertEquals(listOf("Card Two", "Card One"), cards.map { it.entry.name })
-            assertTrue(cards.all { it.includeInTotal })
+            assertTrue(db.walletDao().observeExcludedAccounts("default").first().isEmpty())
             cards.forEach {
                 assertEquals(1f, it.face.zoom, 0f)
                 assertEquals(0f, it.face.offsetX, 0f)

@@ -57,11 +57,7 @@ class CardDetailNavigationTest {
             compose.onNodeWithTag("detail-menu-bind").assertIsDisplayed()
             compose.onNodeWithTag("detail-menu-remove").assertIsDisplayed()
             compose.onNodeWithTag("detail-menu-bind").performClick()
-            compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
-            compose.waitUntil(10000) {
-                vm.cards.value.first { it.entry.id == "card-$tag" }.includeInTotal.not()
-            }
-            compose.onNodeWithText("计入余额统计").assertIsOff()
+            compose.onNodeWithText("计入余额统计").assertDoesNotExist()
             compose.onNodeWithText("取消").performClick()
             compose.onNodeWithContentDescription("更多操作").performClick()
             compose.onNodeWithTag("detail-menu-edit").performClick()

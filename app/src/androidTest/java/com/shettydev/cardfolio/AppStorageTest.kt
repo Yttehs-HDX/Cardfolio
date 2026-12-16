@@ -8,6 +8,9 @@ import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.shettydev.cardfolio.finance.AccountIdentity
+import com.shettydev.cardfolio.finance.AccountSource
+import com.shettydev.cardfolio.finance.data.FinancialAccountEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -39,10 +42,10 @@ class AppStorageTest {
             it.version = 1
         }
         val isolated = DatabaseTestContext(context, file)
+        val identity = AccountIdentity(AccountSource.MANUAL, "default", null, "account")
         val first = AppStorage.openDatabase(isolated)
         try {
-            assertEquals("wallet.db", first.openHelper.databaseName)
-            assertEquals(file.canonicalFile, isolated.getDatabasePath("wallet.db").canonicalFile)
+            assertEquals(file.canonicalFile, File(requireNotNull(first.openHelper.databaseName)).canonicalFile)
             val row = first.walletDao().cards("default").first().single()
             assertEquals("Original card", row.entry.name)
             assertEquals(1f, row.face.zoom, 0f)
@@ -54,13 +57,27 @@ class AppStorageTest {
             assertEquals(0f, row.face.amountX, 0f)
             assertEquals(1f, row.face.amountY, 0f)
             first.walletDao().setLayout("default", "Grid")
-            first.walletDao().setIncludeInTotal("default", "card", false)
+            first.financeDao().insertAccount(
+                FinancialAccountEntity(
+                    id = "account",
+                    profileId = "default",
+                    name = "Checking",
+                    category = "CASH",
+                    kind = "ASSET",
+                    currencyCode = "USD",
+                    sourceType = "MANUAL",
+                    archived = false,
+                    createdAt = 0,
+                    updatedAt = 0,
+                )
+            )
+            first.walletDao().setAccountIncluded(identity, false)
         } finally { first.close() }
         val second = AppStorage.openDatabase(isolated)
         try {
             assertNotSame(first, second)
             assertEquals("Grid", second.walletDao().profile("default").first()!!.layout)
-            assertEquals(false, second.walletDao().cards("default").first().single().includeInTotal)
+            assertEquals(setOf(identity), second.walletDao().observeExcludedAccounts("default").first())
             assertEquals(WALLET_SCHEMA_VERSION, second.openHelper.readableDatabase.version)
         } finally { second.close() }
     }
@@ -98,15 +115,15 @@ class AppStorageTest {
     private class DatabaseTestContext(base: Context, private val file: File) : ContextWrapper(base) {
         override fun getApplicationContext(): Context = this
         override fun getDatabasePath(name: String): File {
-            require(name == "wallet.db")
+            require(name == "wallet.db" || name == file.absolutePath)
             return file
         }
         override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?): SQLiteDatabase {
-            require(name == "wallet.db")
+            require(name == "wallet.db" || name == file.absolutePath)
             return baseContext.openOrCreateDatabase(file.name, mode, factory)
         }
         override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?, errorHandler: DatabaseErrorHandler?): SQLiteDatabase {
-            require(name == "wallet.db")
+            require(name == "wallet.db" || name == file.absolutePath)
             return baseContext.openOrCreateDatabase(file.name, mode, factory, errorHandler)
         }
     }

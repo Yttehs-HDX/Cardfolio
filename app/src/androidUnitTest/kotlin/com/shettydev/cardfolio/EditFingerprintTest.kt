@@ -8,7 +8,7 @@ class EditFingerprintTest {
     private val card = DisplayCard(WalletEntry("entry", "face", "a", "bc", ""), CardFace("face", "/image"))
 
     @Test fun framesTextFieldsAndTracksCardChanges() {
-        assertEquals(editFingerprint(card), editFingerprint(card.copy(includeInTotal = false)))
+        assertEquals(editFingerprint(card), editFingerprint(card.copy(displayCurrency = "USD", supportedCurrencies = setOf("USD"), spendCurrencyAuto = false)))
         assertNotEquals(editFingerprint(card), editFingerprint(card.copy(entry = card.entry.copy(name = "ab", description = "c"))))
         assertNotEquals(editFingerprint(card), editFingerprint(card.copy(face = card.face.copy(zoom = 2f))))
         assertNotEquals(editFingerprint(card), editFingerprint(card.copy(face = card.face.copy(imagePath = "/other"))))

@@ -307,6 +307,12 @@ class PortableRestorePrototypeTest {
                 assertEquals(2, it.getInt(0))
                 assertEquals(0, it.getInt(1))
             }
+            for (table in listOf("account_total_exclusions", "remote_total_exclusions")) {
+                restored.openHelper.readableDatabase.query("SELECT COUNT(*) FROM $table").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(0, it.getInt(0))
+                }
+            }
         } finally { restored.close() }
     }
 
@@ -719,6 +725,140 @@ class PortableRestorePrototypeTest {
         } finally { restored.close() }
     }
 
+    @Test fun schema23ExclusionsRoundTripThroughBackup() = runBlocking {
+        val sql = source.openHelper.writableDatabase
+        sql.execSQL("INSERT INTO account_total_exclusions(profileId,accountId) VALUES('p1','a')")
+        sql.execSQL("INSERT INTO remote_total_exclusions(profileId,connectionId,accountId) VALUES('p2',?,'ra')", arrayOf(remoteId))
+        val input = archive()
+        val manifest = PortableContainer.validate(Platform, input.toOkioPath())
+        assertEquals(WALLET_SCHEMA_VERSION, manifest.schemaVersion)
+        assertEquals(1, manifest.counts["account_total_exclusions"])
+        assertEquals(1, manifest.counts["remote_total_exclusions"])
+        ZipFile(input).use { zip ->
+            val local = zip.jsonObject("accounts").childObjects("exclusions").single()
+            assertEquals("p1", local.text("profileId"))
+            assertEquals("a", local.text("accountId"))
+            val remote = zip.jsonObject("remote").childObjects("exclusions").single()
+            assertEquals("p2", remote.text("profileId"))
+            assertEquals(remoteId, remote.text("connectionId"))
+            assertEquals("ra", remote.text("accountId"))
+        }
+        val preview = PortableRestorePrototype.preview(isolatedScope, input.toOkioPath())
+        assertEquals(1, preview.counts["account_total_exclusions"])
+        assertEquals(1, preview.counts["remote_total_exclusions"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, input.toOkioPath())
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            val restoredSql = restored.openHelper.readableDatabase
+            restoredSql.query("SELECT profileId,accountId FROM account_total_exclusions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("p1", it.getString(0))
+                assertEquals("a", it.getString(1))
+                assertFalse(it.moveToNext())
+            }
+            restoredSql.query(
+                "SELECT e.profileId,e.accountId,c.id FROM remote_total_exclusions e " +
+                    "JOIN remote_connections c ON c.profileId=e.profileId AND c.id=e.connectionId"
+            ).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("p2", it.getString(0))
+                assertEquals("ra", it.getString(1))
+                assertNotEquals(remoteId, it.getString(2))
+                assertFalse(it.moveToNext())
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun schema22BackupMigratesCardFlagsToAccountExclusions() = runBlocking {
+        val sql = source.openHelper.writableDatabase
+        // Local account a is bound to an included and an excluded card, so it stays included.
+        // Local account c is bound only to the excluded card, so it becomes excluded.
+        sql.execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('c','p1','Excluded','BANK','ASSET','USD','MANUAL',0,1,2,''),('u','p1','Unbound','BANK','ASSET','USD','MANUAL',0,1,2,'')")
+        sql.execSQL("INSERT INTO account_bindings(profileId,entryId,accountId,createdAt) VALUES('p1','card2','c',1)")
+        // Remote account ra is bound to an excluded and an included card; ra2 and an unbound account test the other cases.
+        sql.execSQL("INSERT INTO entries(id,faceId,name,description,category) VALUES('card3','face','Card Three','','')")
+        sql.execSQL("INSERT INTO profile_entries(profileId,entryId,position,visible,showBalance,includeInTotal) VALUES('p2','card3',1,1,0,1)")
+        sql.execSQL("UPDATE profile_entries SET includeInTotal=0 WHERE profileId='p2' AND entryId='card1'")
+        sql.execSQL("INSERT INTO remote_accounts(connectionId,accountId,name,currency,type,value,valueType,updatedAt,cachedAt,stale) VALUES(?,'ra2','Remote Two','USD','CASH','5',NULL,NULL,1,0),(?,'ru','Unbound Remote','USD','CASH','5',NULL,NULL,1,0)", arrayOf(remoteId, remoteId))
+        sql.execSQL("INSERT INTO remote_bindings(profileId,entryId,connectionId,accountId) VALUES('p2','card3',?,'ra'),('p2','card1',?,'ra2')", arrayOf(remoteId, remoteId))
+        val legacy = rewrite(archive(), "version-twenty-two.cardfolio", schemaVersion = 22) { _, bytes -> bytes }
+        assertEquals(3, PortableRestorePrototype.preview(isolatedScope, legacy.toOkioPath()).counts["entries"])
+        val result = PortableRestorePrototype.restoreToNewTestSpace(isolatedScope, legacy.toOkioPath())
+        val restored = Room.databaseBuilder(context, WalletDatabase::class.java, result.databaseName).build()
+        try {
+            val restoredSql = restored.openHelper.readableDatabase
+            restoredSql.query("SELECT profileId,accountId FROM account_total_exclusions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("p1", it.getString(0))
+                assertEquals("c", it.getString(1))
+                assertFalse(it.moveToNext())
+            }
+            restoredSql.query(
+                "SELECT e.profileId,e.accountId,c.id FROM remote_total_exclusions e " +
+                    "JOIN remote_connections c ON c.profileId=e.profileId AND c.id=e.connectionId"
+            ).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("p2", it.getString(0))
+                assertEquals("ra2", it.getString(1))
+                assertNotEquals(remoteId, it.getString(2))
+                assertFalse(it.moveToNext())
+            }
+        } finally { restored.close() }
+    }
+
+    @Test fun restoreClearsExistingExclusions() = runBlocking {
+        source.openHelper.writableDatabase.execSQL("INSERT INTO account_total_exclusions(profileId,accountId) VALUES('p1','a')")
+        val targetName = "restore-exclusions-${UUID.randomUUID()}.db"
+        val targetFile = context.getDatabasePath(targetName)
+        check(targetFile.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        check(!targetFile.exists())
+        check(targetFile.createNewFile())
+        val target = Room.databaseBuilder(context, WalletDatabase::class.java, targetName).build()
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "exclusions-settings.preferences_pb") }
+        try {
+            target.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO profiles(id,name,layout,sourceType) VALUES('old','Old','Stack','WEALTHFOLIO')")
+                execSQL("INSERT INTO financial_accounts(id,profileId,name,category,kind,currencyCode,sourceType,archived,createdAt,updatedAt,note) VALUES('old-account','old','Old Account','BANK','ASSET','USD','MANUAL',0,1,2,'')")
+                execSQL("INSERT INTO remote_connections(id,profileId,url,remoteProfileId,skipTls,syncedAt,truncated,lastFailure,originalCount,authMode,displayName) VALUES('old-connection','old','https://example.test/mcp','remote',0,1,0,NULL,NULL,'MCP','Old')")
+                execSQL("INSERT INTO account_total_exclusions(profileId,accountId) VALUES('old','old-account')")
+                execSQL("INSERT INTO remote_total_exclusions(profileId,connectionId,accountId) VALUES('old','old-connection','old-remote')")
+            }
+            settings.edit { it[CURRENT_PROFILE] = "p1"; it[HIDE_BALANCES] = false }
+            PortableRestorePrototype.restoreIntoCurrentWorkspace(testAppScope(context, target, settings), archive().toOkioPath())
+            val sql = target.openHelper.readableDatabase
+            sql.query("SELECT profileId,accountId FROM account_total_exclusions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("p1", it.getString(0))
+                assertEquals("a", it.getString(1))
+                assertFalse(it.moveToNext())
+            }
+            sql.query("SELECT COUNT(*) FROM remote_total_exclusions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            sql.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
+        } finally {
+            storeScope.cancel()
+            target.close()
+            context.deleteDatabase(targetName)
+        }
+    }
+
+    @Test fun schema23ExclusionWithMissingAccountIsRejectedDuringPreview() = runBlocking {
+        source.openHelper.writableDatabase.execSQL("INSERT INTO account_total_exclusions(profileId,accountId) VALUES('p1','a')")
+        val bad = rewrite(archive(), "bad-exclusion.cardfolio") { name, bytes ->
+            if (name.endsWith("accounts.json")) {
+                val accounts = Json.parseToJsonElement(String(bytes)).jsonObject
+                accounts.withArray("exclusions", listOf(Json.parseToJsonElement("""{"profileId":"p1","accountId":"missing"}"""))).toString().toByteArray()
+            } else bytes
+        }
+        try {
+            PortableRestorePrototype.preview(isolatedScope, bad.toOkioPath())
+            fail("Exclusion for a missing account was accepted")
+        } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun missingFaceReferenceIsRejectedBeforeDatabaseCreation() = runBlocking {
         val bad = rewrite(archive(), "bad-reference.cardfolio") { name, bytes ->
             if (name.endsWith("cards.json")) String(bytes).replace("\"faceId\":\"face\"", "\"faceId\":\"missing\"").toByteArray() else bytes
@@ -989,6 +1129,19 @@ class PortableRestorePrototypeTest {
         } finally { storeScope.cancel() }
     }
 
+    @Test fun committedJournalFromBeforeAccountExclusionsKeepsRestoredPreferences() = runBlocking {
+        val fingerprints = PortableRestorePrototype.databaseFingerprints(isolatedScope) -
+            setOf("account_total_exclusions", "remote_total_exclusions")
+        RestoreJournal.write(Platform, PendingRestore(
+            newImages = emptyList(), oldImages = emptyList(), oldConnections = emptyList(),
+            preferences = PortablePreferences("p1", true),
+            previousPreferences = PortablePreferences("p2", false),
+            fingerprints = fingerprints,
+        ))
+        assertTrue(PortableRestorePrototype.recoverPendingRestore(isolatedScope))
+        assertEquals("p1", isolatedScope.settings.data.first()[CURRENT_PROFILE])
+    }
+
     @Test fun committedJournalRemovesReplacedImagesAndCredentialsAndAppliesPreferences() = runBlocking {
         val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val settings = PreferenceDataStoreFactory.create(scope = storeScope) { File(root, "committed-settings.preferences_pb") }
@@ -1064,13 +1217,26 @@ class PortableRestorePrototypeTest {
                         transform: (String, ByteArray) -> ByteArray): File {
         val output = File(root, name)
         val metadata = PortableContainer.validate(Platform, sourceArchive.toOkioPath())
+        val targetSchema = schemaVersion ?: metadata.schemaVersion
+        val counts = if (targetSchema < 23) {
+            metadata.counts - setOf("account_total_exclusions", "remote_total_exclusions")
+        } else {
+            metadata.counts
+        }
         ZipFile(sourceArchive).use { zip ->
             val entries = zip.entries().toList().filter { it.name != PortableContainer.MANIFEST }.map { entry ->
-                val bytes = transform(entry.name, zip.getInputStream(entry).use { it.readBytes() })
+                val original = zip.getInputStream(entry).use { it.readBytes() }
+                val normalized = if (targetSchema < 23 && (entry.name.endsWith("accounts.json") || entry.name.endsWith("remote.json"))) {
+                    val document = Json.parseToJsonElement(String(original)).jsonObject
+                    JsonObject(document.filterKeys { it != "exclusions" }).toString().toByteArray()
+                } else {
+                    original
+                }
+                val bytes = transform(entry.name, normalized)
                 PortableContainer.EntrySource(entry.name) { output -> output.write(bytes) }
             }
             PortableContainer.write(Platform, output.toOkioPath(), metadata.appVersion, metadata.createdAt,
-                schemaVersion ?: metadata.schemaVersion, metadata.counts, entries)
+                targetSchema, counts, entries)
         }
         return output
     }

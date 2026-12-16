@@ -89,9 +89,24 @@ class RemoteWalletUiTest {
             val firstAmount = faceAmount(amount)
             compose.waitUntil(10000) { compose.onAllNodes(firstAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             openBindingDialog()
-            compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
-            compose.waitUntil(10000) { compose.onAllNodes(hasText("计入余额统计") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("计入余额统计").assertDoesNotExist()
             compose.onNodeWithText("取消").performClick()
+            val switchTag = accountTotalSwitchTag(remoteAccountIdentity(id, "$id-connection", "account"))
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithTag("detail-menu-balance").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(switchTag)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(switchTag))
+            compose.onNodeWithTag(switchTag).assertIsOn().performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(switchTag) and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-back").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithTag("balance-management-page").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("返回卡包").performClick()
+            waitForWallet()
+            compose.waitUntil(10000) {
+                compose.onAllNodes(hasTestTag("wallet-balance-subtitle") and hasText("暂无余额")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Remote test card", substring = true).performClick()
+            waitForDetail()
             compose.onNode(firstAmount, useUnmergedTree = true).assertIsDisplayed()
             runBlocking {
                 val connection = db.remoteDao().connection(id)!!

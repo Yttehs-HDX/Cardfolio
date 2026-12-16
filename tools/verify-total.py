@@ -30,7 +30,7 @@ A flat map {"CNY": "7.2905", ...} is also accepted. A bare rate map is per-EUR b
 definition; there is no other convention in this codebase.
 
 The app's own filter is reproduced exactly (WalletData.kt + CardBalanceAggregation.kt):
-  * cards: profile_entries.visible = 1 AND showBalance = 1 AND includeInTotal = 1
+  * visible cards, excluding opted-out accounts (legacy databases use card flags)
   * a remote binding only counts when its connection is the profile's selected connection
   * a card bound remotely ignores its local account_bindings row (remote wins)
   * accounts deduplicated by (source, connectionId, accountId) across all included cards
@@ -238,11 +238,19 @@ def load_accounts(conn: sqlite3.Connection, profile: str) -> tuple[list[Account]
     warnings: list[str] = []
     entry_cols = columns(conn, "profile_entries")
     visible_clause = "and pe.visible = 1" if "visible" in entry_cols else ""
+    excluded = set()
+    if columns(conn, "account_total_exclusions"):
+        excluded.update(("MANUAL", "", row[0]) for row in conn.execute(
+            "select accountId from account_total_exclusions where profileId = ?", (profile,)))
+        excluded.update(("REMOTE", row[0], row[1]) for row in conn.execute(
+            "select connectionId, accountId from remote_total_exclusions where profileId = ?", (profile,)))
+    else:
+        visible_clause += " and pe.showBalance = 1 and pe.includeInTotal = 1"
     cards = {
         row["entryId"]: (row["displayCurrency"], row["entryId"])
         for row in conn.execute(
             f"select pe.entryId, pe.displayCurrency from profile_entries pe "
-            f"where pe.profileId = ? and pe.showBalance = 1 and pe.includeInTotal = 1 {visible_clause}",
+            f"where pe.profileId = ? {visible_clause}",
             (profile,),
         )
     }
@@ -255,13 +263,8 @@ def load_accounts(conn: sqlite3.Connection, profile: str) -> tuple[list[Account]
     for row in conn.execute("select * from remote_accounts"):
         remote_accounts[(row["connectionId"], row["accountId"])] = row
 
-    remote_card_entries = {
-        row["entryId"]
-        for row in conn.execute("select entryId from remote_bindings where profileId = ?", (profile,))
-    }
-
+    remote_card_entries = set()
     accounts: dict[tuple, Account] = {}
-    seen_bindings = 0
     for row in conn.execute(
         "select entryId, connectionId, accountId from remote_bindings where profileId = ? "
         "order by entryId, accountId",
@@ -269,14 +272,13 @@ def load_accounts(conn: sqlite3.Connection, profile: str) -> tuple[list[Account]
     ):
         if row["entryId"] not in cards:
             continue
-        if selected_id and row["connectionId"] != selected_id:
-            # The app reads only the selected connection's cache.
+        if row["connectionId"] != selected_id:
             continue
-        seen_bindings += 1
-        stored = remote_accounts.get((row["connectionId"], row["accountId"]))
+        remote_card_entries.add(row["entryId"])
         key = ("REMOTE", row["connectionId"], row["accountId"])
-        if key in accounts:
+        if key in accounts or key in excluded:
             continue
+        stored = remote_accounts.get((row["connectionId"], row["accountId"]))
         if stored is None:
             accounts[key] = Account(key, "REMOTE", row["connectionId"], row["accountId"],
                                     "<missing>", "?", None, False, None, "?")
@@ -308,9 +310,11 @@ def load_accounts(conn: sqlite3.Connection, profile: str) -> tuple[list[Account]
         if row["entryId"] in remote_card_entries:
             # Remote bindings take precedence for the same card.
             continue
-        # Local balances come from the ledger, not a column.
-        accounts[("MANUAL", "", row["accountId"])] = Account(
-            ("MANUAL", "", row["accountId"]), "MANUAL", None, row["accountId"],
+        key = ("MANUAL", "", row["accountId"])
+        if key in excluded or key in accounts:
+            continue
+        accounts[key] = Account(
+            key, "MANUAL", None, row["accountId"],
             row["name"], row["currencyCode"], None, bool(row["archived"]), None, "MANUAL",
         )
 
@@ -388,14 +392,7 @@ def two_step_total(conn: sqlite3.Connection, profile: str, accounts: list[Accoun
     summed per card, then the card subtotal converted again to the primary currency.
     """
     active = {(a.source, a.connection, a.account_id): a for a in accounts if not a.archived}
-    entry_cols = columns(conn, "profile_entries")
-    visible_clause = "and visible = 1" if "visible" in entry_cols else ""
-    rows = conn.execute(
-        f"select entryId, displayCurrency from profile_entries "
-        f"where profileId = ? and showBalance = 1 and includeInTotal = 1 {visible_clause}",
-        (profile,),
-    ).fetchall()
-    display = {row["entryId"]: row["displayCurrency"] for row in rows}
+    display = {entry_id: data[0] for entry_id, data in cards.items()}
     selected = conn.execute(
         "select connectionId from remote_selection where profileId = ?", (profile,)
     ).fetchone()
@@ -511,8 +508,7 @@ def card_balance(conn: sqlite3.Connection, profile: str, entry_id: str, rates: R
     ).fetchone()
     selected_id = selected["connectionId"] if selected else None
 
-    # This card's own bindings, independent of the top-bar filters: a card with
-    # showBalance=0 or includeInTotal=0 still has a face worth verifying.
+    # Card faces still include accounts excluded from the top bar.
     bound: list[Account] = []
     remote_rows = conn.execute(
         "select connectionId, accountId from remote_bindings "
@@ -520,7 +516,7 @@ def card_balance(conn: sqlite3.Connection, profile: str, entry_id: str, rates: R
         (profile, entry_id),
     ).fetchall()
     for binding in remote_rows:
-        if selected_id and binding["connectionId"] != selected_id:
+        if binding["connectionId"] != selected_id:
             # The app reads only the selected connection; a binding on another connection
             # never reaches any card face.
             continue
@@ -746,7 +742,7 @@ def evaluate(args) -> int:
     out.append(f"rates:   {rates.source}")
     out.append(f"primary: {primary}")
     out.append("")
-    out.append(f"cards included (visible + showBalance + includeInTotal): {len(cards)}")
+    out.append(f"cards considered: {len(cards)}")
     out.append(f"accounts counted (deduplicated by source+connection+accountId): {len(active)}")
     if archived:
         out.append(f"archived accounts excluded: {len(archived)}")

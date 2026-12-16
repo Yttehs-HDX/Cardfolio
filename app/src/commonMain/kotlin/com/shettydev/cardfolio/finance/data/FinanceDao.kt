@@ -111,9 +111,11 @@ abstract class FinanceDao {
     @Query(
         "SELECT DISTINCT a.* FROM financial_accounts a " +
             "INNER JOIN account_bindings b ON b.profileId = a.profileId AND b.accountId = a.id " +
-            "WHERE b.profileId = :profileId ORDER BY a.createdAt, a.id"
+            "WHERE b.profileId = :profileId AND (:includedOnly = 0 OR NOT EXISTS (" +
+            "SELECT 1 FROM account_total_exclusions e WHERE e.profileId = a.profileId AND e.accountId = a.id)) " +
+            "ORDER BY a.createdAt, a.id"
     )
-    abstract suspend fun boundAccounts(profileId: String): List<FinancialAccountEntity>
+    abstract suspend fun boundAccounts(profileId: String, includedOnly: Boolean = false): List<FinancialAccountEntity>
 
     @Query("SELECT b.accountId AS accountId, e.name AS name FROM account_bindings b JOIN entries e ON e.id = b.entryId WHERE b.profileId = :profileId ORDER BY e.name, e.id")
     abstract fun observeBoundCardNames(profileId: String): Flow<List<BoundCardName>>

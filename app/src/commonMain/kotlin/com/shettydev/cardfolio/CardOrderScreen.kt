@@ -137,7 +137,7 @@ fun CardOrderScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 32.dp),
+                contentPadding = PaddingValues(bottom = maxOf(32.dp, LocalHomeIndicatorInset.current)),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 items(order, key = { it }) { id ->

@@ -55,7 +55,7 @@ fun BindingConflictDialog(vm: WalletViewModel) {
 }
 
 @Composable
-fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
+fun AccountBindingDialog(entryId: String, vm: WalletViewModel, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.allAccounts.collectAsState()
     val initial by remember(entryId) { vm.bindingIds(entryId) }.collectAsState(initial = null)
     var selected by remember(entryId) { mutableStateOf<Set<String>?>(null) }
@@ -74,7 +74,6 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: B
 
     AppAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            BindingTotalToggle(entryId, vm, includeInTotal)
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(CardfolioResources.string.binding_search)) }, singleLine = true)
             TextButton(onClick = { vm.setBindings(entryId, emptySet(), currency); dismiss() }) { Text(stringResource(CardfolioResources.string.binding_unbind)) }
             filtered.forEach { account ->
@@ -120,9 +119,3 @@ fun AccountBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: B
     }
 }
 
-@Composable
-internal fun BindingTotalToggle(entryId: String, vm: WalletViewModel, includeInTotal: Boolean) {
-    LabeledSwitch(stringResource(CardfolioResources.string.detail_include_in_total), includeInTotal) {
-        vm.setCardIncludedInTotal(entryId, it)
-    }
-}

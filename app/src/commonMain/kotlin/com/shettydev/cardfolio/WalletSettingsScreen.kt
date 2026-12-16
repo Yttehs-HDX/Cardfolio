@@ -58,7 +58,7 @@ fun WalletSettingsScreen(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(CardfolioResources.string.action_back)) }
         })
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current)) {
             SectionHeader(stringResource(CardfolioResources.string.settings_section_accounts))
             SettingRow(
                 stringResource(CardfolioResources.string.settings_primary_currency),

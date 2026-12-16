@@ -2,6 +2,7 @@ package com.shettydev.cardfolio
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 
 /** App-wide construction owner available to every common composable. */
@@ -10,6 +11,9 @@ val LocalAppScope = androidx.compose.runtime.compositionLocalOf<AppScope> {
 }
 
 val LocalWheelFrameRateCap = androidx.compose.runtime.compositionLocalOf { 90 }
+
+// iOS scroll views extend under the home indicator. Keep their last item reachable.
+internal val LocalHomeIndicatorInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 class ImagePicker internal constructor(private val launchPicker: () -> Unit) {
     fun launch() = launchPicker()

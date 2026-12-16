@@ -38,7 +38,7 @@ fun WalletGrid(
             columns,
             modifier = modifier,
             state = state,
-            contentPadding = PaddingValues(top = WalletTopFadeHeight, bottom = 32.dp),
+            contentPadding = PaddingValues(top = WalletTopFadeHeight, bottom = maxOf(32.dp, LocalHomeIndicatorInset.current)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

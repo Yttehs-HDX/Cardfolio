@@ -1,5 +1,7 @@
 package com.shettydev.cardfolio.wealthfolio
 
+import com.shettydev.cardfolio.LocalHomeIndicatorInset
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,12 +31,13 @@ import kotlinx.datetime.Instant
 import com.shettydev.cardfolio.AppAlertDialog
 import com.shettydev.cardfolio.DialogItem
 import com.shettydev.cardfolio.DialogWhen
+import com.shettydev.cardfolio.AccountTotalSwitch
 import com.shettydev.cardfolio.AppLocale
-import com.shettydev.cardfolio.BindingTotalToggle
 import com.shettydev.cardfolio.Platform
 import com.shettydev.cardfolio.PredictiveBackLayer
 import com.shettydev.cardfolio.CardfolioResources
 import com.shettydev.cardfolio.rememberCardfolioViewModel
+import com.shettydev.cardfolio.remoteAccountIdentity
 import com.shettydev.cardfolio.stringResource
 import com.shettydev.cardfolio.text
 import com.shettydev.cardfolio.WalletViewModel
@@ -63,7 +66,7 @@ import com.shettydev.cardfolio.WalletViewModel
             navigationIcon = { IconButton(onClick = back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(CardfolioResources.string.action_back)) } },
         )
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(restMode, onClick = { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("REST", Modifier.clickable(enabled = !busy) { restMode = true; token = ""; vm.clearRestProfiles(); selectedProfileId = "" })
                 RadioButton(!restMode, onClick = { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" }, enabled = !busy); Text("MCP", Modifier.clickable(enabled = !busy) { restMode = false; password = ""; proof = ""; vm.clearRestProfiles(); selectedProfileId = "" })
@@ -98,7 +101,8 @@ import com.shettydev.cardfolio.WalletViewModel
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun RemoteAccountsScreen(profileId: String, back: () -> Unit, hideBalances: Boolean, active: Boolean = true, vm: RemoteViewModel = rememberCardfolioViewModel("remote:$profileId") { scope, _ -> RemoteViewModel(scope) }) {
+@Composable fun RemoteAccountsScreen(profileId: String, back: () -> Unit, hideBalances: Boolean, walletVm: WalletViewModel, active: Boolean = true, vm: RemoteViewModel = rememberCardfolioViewModel("remote:$profileId") { scope, _ -> RemoteViewModel(scope) }) {
+    val excludedAccounts by walletVm.excludedAccounts.collectAsStateWithLifecycle()
     val connection by remember(profileId) { vm.connection(profileId) }.collectAsStateWithLifecycle(initialValue = null)
     val accounts by remember(profileId) { vm.accounts(profileId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val connections by remember(profileId) { vm.connections(profileId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -161,7 +165,7 @@ import com.shettydev.cardfolio.WalletViewModel
                 },
             )
         }) { padding ->
-            Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -290,6 +294,14 @@ import com.shettydev.cardfolio.WalletViewModel
                             if (updatedAt != null) {
                                 Text(stringResource(CardfolioResources.string.remote_valuation_time, formatRemoteTime(updatedAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            val identity = remoteAccountIdentity(profileId, account.connectionId, account.accountId)
+                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                            AccountTotalSwitch(
+                                accountName = account.name,
+                                identity = identity,
+                                excluded = identity in excludedAccounts,
+                                onIncludedChange = { included -> walletVm.setAccountIncluded(identity, included) },
+                            )
                         }
                     }
                 }
@@ -370,7 +382,7 @@ import com.shettydev.cardfolio.WalletViewModel
 
 private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY", "SGD")
 
-@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, includeInTotal: Boolean, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
+@Composable fun RemoteBindingDialog(entryId: String, vm: WalletViewModel, displayCurrency: String?, suggestedCurrency: String, dismiss: () -> Unit) {
     val accounts by vm.remoteAccounts.collectAsStateWithLifecycle()
     val connection by vm.remoteConnection.collectAsStateWithLifecycle()
     val initial by remember(entryId, connection?.id) { vm.remoteBindingIds(entryId) }.collectAsState(initial = null)
@@ -390,7 +402,6 @@ private val COMMON_CURRENCIES = listOf("CNY", "USD", "EUR", "HKD", "GBP", "JPY",
         .sorted()
     AppAlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(CardfolioResources.string.remote_binding_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            BindingTotalToggle(entryId, vm, includeInTotal)
             Text(connection?.url.orEmpty())
             val connectionId = connection?.remoteProfileId
             val identity = when {

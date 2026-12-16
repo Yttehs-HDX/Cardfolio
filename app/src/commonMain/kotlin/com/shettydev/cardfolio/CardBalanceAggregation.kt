@@ -226,8 +226,7 @@ private fun sumMoney(amounts: List<Money>): Money? =
     }
 
 /**
- * Top-bar total. Every account is counted at most once even when several included cards bind it.
- * Only cards included in the total contribute their bound accounts.
+ * A shared account contributes once, unless excluded across the profile.
  * Raw per-account amounts are summed per source currency and only then converted to
  * [primaryCurrency]; per-card display currencies never change the total.
  */
@@ -238,23 +237,19 @@ internal fun totalAccountBalance(
     primaryCurrency: String? = null,
     rates: FxRates? = null,
     ratesPending: Boolean = false,
+    excluded: Set<AccountIdentity> = emptySet(),
 ): TextRef {
     if (hidden) return TextRef.Resource(CardfolioResources.string.state_balance_hidden)
-    val visibleEntries = cards.asSequence()
-        .filter { it.includeInTotal }
-        .map { it.entry.id }
-        .toSet()
     val unique = LinkedHashMap<AccountIdentity, CardBalancePart>()
-    for ((entryId, parts) in partsByEntry) {
-        if (entryId !in visibleEntries) continue
-        for (part in parts) {
+    for (card in cards) {
+        for (part in partsByEntry[card.entry.id].orEmpty()) {
             val identity = part.identity ?: AccountIdentity(
                 source = AccountSource.MANUAL,
                 profileId = "",
                 connectionId = null,
                 accountId = part.accountId,
             )
-            if (identity !in unique) unique[identity] = part
+            if (identity !in excluded && identity !in unique) unique[identity] = part
         }
     }
     val active = unique.values.filterNot { it.archived }

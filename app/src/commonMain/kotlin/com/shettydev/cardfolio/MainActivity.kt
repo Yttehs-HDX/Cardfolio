@@ -338,8 +338,8 @@ internal fun editFingerprint(card: DisplayCard): String {
             exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
         ) {
             Box(Modifier.fillMaxSize().then(if (accountActive) Modifier else Modifier.inactiveLayer())) {
-                if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances, active = accountActive)
-                else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId, active = accountActive)
+                if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteAccountsScreen(vm.profileId, back = { accountPage = false }, hideBalances = hideBalances, walletVm = vm, active = accountActive)
+                else AccountScreen(onBack = { accountPage = false }, hideBalances = hideBalances, profileId = vm.profileId, walletVm = vm, active = accountActive)
             }
         }
         AnimatedVisibility(
@@ -356,6 +356,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                         hideBalances = hideBalances,
                         onBack = { balanceEntry = null },
                         onRequestBind = { bindingEntry = it },
+                        walletVm = vm,
                         active = balanceActive,
                     )
                 }
@@ -433,8 +434,8 @@ internal fun editFingerprint(card: DisplayCard): String {
     DialogItem(bindingEntry) { id ->
         val card = cards.firstOrNull { it.entry.id == id }
         val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
-        if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
-        else AccountBindingDialog(id, vm, card?.includeInTotal ?: true, card?.displayCurrency, suggested) { bindingEntry = null }
+        if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.displayCurrency, suggested) { bindingEntry = null }
+        else AccountBindingDialog(id, vm, card?.displayCurrency, suggested) { bindingEntry = null }
     }
     BindingConflictDialog(vm)
     DialogWhen(showLibrary) {
@@ -613,7 +614,7 @@ private val NetworkTiersSaver = mapSaver(
             val numberLocale = AppLocale.currentLocale()
             fun percent(value: Double) = Platform.formatNumber((value * 100).toString(), numberLocale, 0, 0, false) + "%"
             Column(
-                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll)
+                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).padding(bottom = LocalHomeIndicatorInset.current)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(30.dp),
             ) {
@@ -1117,9 +1118,9 @@ private fun EditorValueRow(
 }
 
 @Composable
-internal fun LabeledSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun LabeledSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

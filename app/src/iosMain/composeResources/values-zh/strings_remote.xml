@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="remote_add_wealthfolio_title">添加 Wealthfolio</string>
-    <string name="remote_rest_help">REST 密码会话具有服务器账户的普通权限；Cardfolio 仅读取数据。密码由设备 Keystore 加密保存。</string>
+    <string name="remote_rest_help">REST 会话拥有服务器账户的常规权限。Cardfolio 仅读取数据，密码由本机系统安全保存。</string>
     <string name="remote_mcp_help">使用官方 MCP 的只读令牌。MCP 不回显 Profile 身份，请核对所填 ID。</string>
     <string name="remote_server_url">HTTPS 服务器地址</string>
     <string name="remote_server_password">服务器密码</string>

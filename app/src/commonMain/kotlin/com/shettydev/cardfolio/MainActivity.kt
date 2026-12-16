@@ -33,6 +33,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -88,7 +91,7 @@ internal fun editFingerprint(card: DisplayCard): String {
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class, ExperimentalTransitionApi::class)
-@Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit) {
+@Composable fun WalletScreen(vm: WalletViewModel, openProfiles: () -> Unit, openBackup: () -> Unit) {
     val cards by vm.cards.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val hideBalances by vm.hideBalances.collectAsStateWithLifecycle()
@@ -128,7 +131,6 @@ internal fun editFingerprint(card: DisplayCard): String {
     var accountPage by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(false) }
     var orderPage by rememberSaveable { mutableStateOf(false) }
-    var backupPage by rememberSaveable { mutableStateOf(false) }
     var aboutPage by rememberSaveable { mutableStateOf(false) }
     var bindingEntry by rememberSaveable { mutableStateOf<String?>(null) }
     var balanceEntry by rememberSaveable { mutableStateOf<String?>(null) }
@@ -149,11 +151,10 @@ internal fun editFingerprint(card: DisplayCard): String {
     val shownBalanceEntry = balanceEntry ?: retainedBalanceEntry
     val walletState = rememberSaveableStateHolder()
     val editorActive = editorMode != 0
-    val overlayOpen = editorActive || backupPage || accountPage || settingsPage || orderPage || aboutPage || balanceEntry != null
-    val settingsActive = settingsPage && !accountPage && !backupPage && !editorActive && !orderPage && !aboutPage
-    val accountActive = accountPage && !backupPage && !editorActive
+    val overlayOpen = editorActive || accountPage || settingsPage || orderPage || aboutPage || balanceEntry != null
+    val settingsActive = settingsPage && !accountPage && !editorActive && !orderPage && !aboutPage
+    val accountActive = accountPage && !editorActive
     val balanceActive = balanceEntry != null && !editorActive
-    val backupActive = backupPage && !editorActive
     val detailTransition = remember { SeekableTransitionState<String?>(selected) }
     val detailPageTransition = rememberTransition(detailTransition, label = "card page")
     LaunchedEffect(selected) {
@@ -172,7 +173,7 @@ internal fun editFingerprint(card: DisplayCard): String {
             return@PlatformPredictiveBackHandler
         }
         try {
-            events.collect { detailTransition.seekTo(it, targetState = null) }
+            events.collect { detailTransition.seekTo(kotlin.math.abs(it), targetState = null) }
             selected = null
             detailTransition.snapTo(null)
         } catch (cancellation: CancellationException) {
@@ -316,7 +317,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                     onBack = { settingsPage = false },
                     openAccounts = { accountPage = true }, openLibrary = { showLibrary = true },
                     openOrder = { orderPage = true },
-                    openBackup = { if (vm.canSwitchProfile()) backupPage = true }, retry = vm::retryBalances,
+                    openBackup = { if (vm.canSwitchProfile()) openBackup() }, retry = vm::retryBalances,
                     openAbout = { aboutPage = true },
                     primaryCurrency = primaryCurrency,
                     onPrimaryCurrency = vm::setPrimaryCurrency,
@@ -371,23 +372,6 @@ internal fun editFingerprint(card: DisplayCard): String {
                 CardOrderScreen(cards, onBack = { orderPage = false }, onReorder = vm::reorder)
             }
         }
-        AnimatedVisibility(
-            visible = backupPage,
-            enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 6 },
-            exit = fadeOut(tween(150)) + slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 },
-        ) {
-            val backup = rememberCardfolioViewModel("backup") { scope, _ -> com.shettydev.cardfolio.backup.BackupViewModel(scope) }
-            val state by backup.state.collectAsStateWithLifecycle()
-            PredictiveBackLayer(
-                onBack = { backup.closeScreen(); backupPage = false; true },
-                active = backupActive,
-                predictive = !state.busy
-            ) {
-                com.shettydev.cardfolio.backup.BackupScreen(state, backup::prepareExport, backup::publish, backup::openImport, restore = backup::restore, unlockImport = backup::unlockImport, handleBack = false) {
-                    backup.closeScreen(); backupPage = false
-                }
-            }
-        }
         if (editorMode != 0) {
             val current = cards.firstOrNull { it.entry.id == editCardId }
             val currentDigest = remember(current) { current?.let(::editFingerprint) }
@@ -431,7 +415,7 @@ internal fun editFingerprint(card: DisplayCard): String {
             DialogItem(error) { AppAlertDialog(onDismissRequest = vm::clearError, title = { Text(stringResource(CardfolioResources.string.error_save_unavailable)) }, text = { Text(it) }, confirmButton = { TextButton(onClick = vm::clearError) { Text(stringResource(CardfolioResources.string.action_ok)) } }) }
         }
     }
-    DialogItem(bindingEntry) { id ->
+    DialogItem(bindingEntry, usePlatformDefaultWidth = false) { id ->
         val card = cards.firstOrNull { it.entry.id == id }
         val suggested = cardCurrencies[id] ?: defaultCurrencyCode()
         if (vm.isRemote) com.shettydev.cardfolio.wealthfolio.RemoteBindingDialog(id, vm, card?.displayCurrency, suggested) { bindingEntry = null }
@@ -582,6 +566,11 @@ private val NetworkTiersSaver = mapSaver(
     val picker = rememberImagePicker { picked ->
         if (picked != null) { image = picked; clearImage = false; updateCrop(CropTransform()) }
     }
+    val editorScroll = rememberScrollState()
+    val editorScope = rememberCoroutineScope()
+    val sectionOffsets = remember { mutableMapOf<ResourceId, Int>() }
+    val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }
+    var sectionsOpen by remember { mutableStateOf(false) }
     PredictiveBackLayer(onBack = { requestCancel() }, predictive = !isSaving) {
         Scaffold(topBar = {
             TopAppBar(
@@ -592,6 +581,32 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 },
                 actions = {
+                    Box {
+                        IconButton(onClick = { sectionsOpen = true }, enabled = !isSaving) {
+                            Icon(Icons.Default.List, stringResource(CardfolioResources.string.topbar_more))
+                        }
+                        DropdownMenu(expanded = sectionsOpen, onDismissRequest = { sectionsOpen = false }) {
+                            val sections = listOfNotNull(
+                                CardfolioResources.string.editor_card_preview,
+                                CardfolioResources.string.editor_identity_title,
+                                CardfolioResources.string.editor_type_section,
+                                CardfolioResources.string.editor_image_title.takeIf { model != null },
+                                CardfolioResources.string.editor_overlay_title,
+                                CardfolioResources.string.editor_layout_title,
+                            )
+                            sections.forEach { section ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(section)) },
+                                    onClick = {
+                                        sectionsOpen = false
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                        editorScope.launch { editorScroll.scrollTo(sectionOffsets[section] ?: 0) }
+                                    },
+                                )
+                            }
+                        }
+                    }
                     FilledTonalButton(
                         enabled = canSave && name.isNotBlank() && displayCurrency.isNotBlank() && !isSaving,
                         onClick = {
@@ -610,13 +625,12 @@ private val NetworkTiersSaver = mapSaver(
                 },
             )
         }) { padding ->
-            val editorScroll = rememberScrollState()
             val numberLocale = AppLocale.currentLocale()
             fun percent(value: Double) = Platform.formatNumber((value * 100).toString(), numberLocale, 0, 0, false) + "%"
             Column(
                 Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).padding(bottom = LocalHomeIndicatorInset.current)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(30.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 if (draftOnly) {
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
@@ -631,7 +645,6 @@ private val NetworkTiersSaver = mapSaver(
                         }
                     }
                 }
-                val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }
                 val previewOnPreset = model == null
                 val previewName = name.ifBlank { stringResource(CardfolioResources.string.state_unnamed_card) }
                 val previewDescription = stringResource(CardfolioResources.string.editor_card_preview)
@@ -738,7 +751,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_identity_title),
+                    title = CardfolioResources.string.editor_identity_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_identity_caption),
                 ) {
                 OutlinedTextField(
@@ -805,7 +819,8 @@ private val NetworkTiersSaver = mapSaver(
                 }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_type_section),
+                    title = CardfolioResources.string.editor_type_section,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_type_caption),
                 ) {
                 CardMetadataFields(
@@ -842,20 +857,15 @@ private val NetworkTiersSaver = mapSaver(
                         )
                     }
                 }
-                Text(
+                HelpCard(
                     stringResource(CardfolioResources.string.editor_card_currency_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(CardfolioResources.string.editor_spend_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    detail = stringResource(CardfolioResources.string.editor_spend_hint),
                 )
                 }
                 if (model != null) {
                     EditorSection(
-                        title = stringResource(CardfolioResources.string.editor_image_title),
+                        title = CardfolioResources.string.editor_image_title,
+                        offsets = sectionOffsets,
                         caption = stringResource(CardfolioResources.string.editor_zoom_drag),
                     ) {
                         Text(stringResource(CardfolioResources.string.editor_image_fit), style = MaterialTheme.typography.titleSmall)
@@ -879,7 +889,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_overlay_title),
+                    title = CardfolioResources.string.editor_overlay_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_overlay_drag_hint),
                 ) {
                     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -1004,7 +1015,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_layout_title),
+                    title = CardfolioResources.string.editor_layout_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_layout_caption),
                 ) {
                     EditorSlider(
@@ -1062,22 +1074,19 @@ private val NetworkTiersSaver = mapSaver(
  */
 @Composable
 private fun EditorSection(
-    title: String,
+    title: ResourceId,
+    offsets: MutableMap<ResourceId, Int>,
     caption: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.width(3.dp).height(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(
+        Modifier.fillMaxWidth().onPlaced { offsets[title] = it.positionInParent().y.toInt() },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(caption, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         content()
     }
@@ -1144,7 +1153,7 @@ private fun EditorSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onReset) {
                 Icon(
                     Icons.Default.RestartAlt,
                     contentDescription = resetDescription,

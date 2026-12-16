@@ -48,7 +48,7 @@ class CardDetailNavigationTest {
         })[WalletViewModel::class.java]
         try {
             val restoration = StateRestorationTester(compose)
-            restoration.setContent { MaterialTheme { WalletScreen(vm, {}) } }
+            restoration.setContent { MaterialTheme { WalletScreen(vm, {}, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("Synthetic detail card", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Synthetic detail card", substring = true).performTouchInput { click() }
             compose.onNodeWithText("卡片详情").assertIsDisplayed()
@@ -151,7 +151,7 @@ private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.cardReturnsTh
         override fun <T : ViewModel> create(modelClass: Class<T>): T = WalletViewModel(appScope, "detail-$tag", false, db, settings) as T
     })[WalletViewModel::class.java]
     try {
-        setContent { MaterialTheme { WalletScreen(vm, {}) } }
+        setContent { MaterialTheme { WalletScreen(vm, {}, {}) } }
         val card = onNodeWithContentDescription("Navigation card 0", substring = true)
         waitUntil(15000) { onAllNodesWithContentDescription("Navigation card 0", substring = true).fetchSemanticsNodes().isNotEmpty() }
         val wheel = onNode(hasContentDescription("卡片以右边界中点为轴", substring = true))

@@ -183,11 +183,7 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
     val cardHistory: StateFlow<CardHistoryUiState> by lazy {
         combine(rawCardHistory, fxUi, cardCurrencies) { state, fx, currencies ->
             if (state is CardHistoryUiState.Ready) {
-                CardHistoryUiState.Ready(
-                    state.entryId,
-                    withTotalSeries(state.history, currencies[state.entryId], fx.rates),
-                    state.fromCache,
-                )
+                state.copy(history = withTotalSeries(state.history, currencies[state.entryId], fx.rates))
             } else {
                 state
             }
@@ -222,22 +218,8 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
      * Reads the series behind one request: upstream valuations for remote accounts, the local
      * ledger for manual ones, then merges same-currency totals over their common dates.
      */
-    private suspend fun loadCardHistory(request: HistoryRequest): HistoryLoad {
-        var cachedAt: Long? = null
+    private suspend fun HistoryRefresh.loadCardHistory(request: HistoryRequest): HistoryLoad {
         val series = ArrayList<HistorySeries>()
-        if (request.remoteAccountIds.isNotEmpty()) {
-            val connectionId = requireNotNull(request.connectionId) { "Remote accounts require a connection" }
-            val remote = remoteRepo.history(
-                profileId = profileId,
-                entryId = request.entryId,
-                connectionId = connectionId,
-                accountIds = request.remoteAccountIds,
-                startDate = request.startDate,
-                endDate = request.endDate,
-            )
-            cachedAt = remote.cachedAt
-            series += remoteHistorySeries(remote.accounts, request)
-        }
         if (request.localAccountIds.isNotEmpty()) {
             val dao = db.financeDao()
             val accounts = dao.accounts(profileId)
@@ -247,7 +229,19 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
             val transactions = accounts.associate { it.id to dao.transactions(it.id).map { row -> row.toModel() } }
             series += localHistorySeries(accounts, snapshots, transactions, request)
         }
-        return HistoryLoad(mergeHistorySeries(series), cachedAt)
+        if (request.remoteAccountIds.isEmpty()) return HistoryLoad(mergeHistorySeries(series))
+        val remote = remoteRepo.history(
+            profileId = profileId,
+            entryId = request.entryId,
+            connectionId = requireNotNull(request.connectionId),
+            accountIds = request.remoteAccountIds,
+            startDate = request.startDate,
+            endDate = request.endDate,
+            force = force,
+        ) { accounts, at ->
+            preview(mergeHistorySeries(remoteHistorySeries(accounts, request) + series), at)
+        }
+        return HistoryLoad(mergeHistorySeries(remoteHistorySeries(remote.accounts, request) + series), remote.cachedAt)
     }
 
     /**

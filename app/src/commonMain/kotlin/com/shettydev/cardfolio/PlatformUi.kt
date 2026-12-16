@@ -28,6 +28,7 @@ expect fun rememberPlatformSavedStateHandle(): SavedStateHandle
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
+/** Magnitude is completion (0..1). Negative progress starts at the layout's trailing edge. */
 @Composable
 expect fun PlatformPredictiveBackHandler(enabled: Boolean, onBack: suspend (Flow<Float>) -> Unit)
 

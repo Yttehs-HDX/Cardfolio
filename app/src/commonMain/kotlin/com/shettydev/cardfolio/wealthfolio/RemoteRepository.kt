@@ -151,8 +151,11 @@ class RemoteRepository(
     /** Lightweight probe used before an automatic refresh on app open. */
     suspend fun reachable(profileId: String): Boolean = withContext(Dispatchers.Default) {
         val selected = dao.selected(profileId) ?: return@withContext false
-        runCatching { WealthfolioClient.create(selected.connection.url, selected.connection.skipTls).reachable() }
-            .getOrDefault(false)
+        // Restored connections retain balances but require a new login before syncing.
+        runCatching {
+            secrets.load(selected.connection.id) != null &&
+                WealthfolioClient.create(selected.connection.url, selected.connection.skipTls).reachable()
+        }.getOrDefault(false)
     }
 
     suspend fun refresh(profileId: String): McpAccounts = withContext(Dispatchers.Default) {
@@ -185,6 +188,8 @@ class RemoteRepository(
         accountIds: List<String>,
         startDate: LocalDate,
         endDate: LocalDate,
+        force: Boolean,
+        onCached: suspend (List<RemoteAccountHistory>, Long) -> Unit,
     ): RemoteHistoryRead = withContext(Dispatchers.Default) {
         val requested = accountIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
         require(requested.isNotEmpty()) { AppLocale.text(CardfolioResources.string.remote_error_unbound) }
@@ -211,33 +216,44 @@ class RemoteRepository(
         val password = secret.optionalString("password")
             ?: throw WealthfolioException(WealthfolioException.Reason.AUTH)
         val proof = secret.optionalString("proof")
-        val result = try {
-            RemoteHistoryRead(readRestHistory(
-                connectionId, connection.url, connection.remoteProfileId, password, proof,
-                connection.skipTls, currencies, startDate, endDate,
-            ))
-        } catch (failure: WealthfolioException) {
-            if (failure.reason != WealthfolioException.Reason.NETWORK &&
-                failure.reason != WealthfolioException.Reason.TIMEOUT) throw failure
-            RemoteHistoryCache.lock.withLock {
-                RemoteHistoryCache.shared.load(connection, currencies, startDate, endDate)
-            } ?: throw failure
-        }
-        RemoteHistoryCache.lock.withLock {
+        suspend fun checkSelection() {
             val now = dao.selected(profileId)
             if (now?.connection?.id != connectionId || now.generation != selected.generation) {
                 throw CancellationException("Connection changed")
             }
             val after = dao.bindingsForEntry(profileId, entryId).map { it.accountId }.distinct().sorted()
             if (after != requested) throw CancellationException("Bindings changed")
+        }
+        val disk = RemoteHistoryCache.lock.withLock {
+            RemoteHistoryCache.shared.load(connection, currencies, startDate, endDate)
+        }
+        if (disk != null) {
+            checkSelection()
+            onCached(disk.accounts, requireNotNull(disk.cachedAt))
+        }
+        val refreshStart = if (force || disk == null) startDate else disk.refreshStart(startDate, endDate)
+        val result = try {
+            RemoteHistoryRead(readRestHistory(
+                connectionId, connection.url, connection.remoteProfileId, password, proof,
+                connection.skipTls, currencies, refreshStart, endDate,
+            ))
+        } catch (failure: WealthfolioException) {
+            if (failure.reason != WealthfolioException.Reason.NETWORK &&
+                failure.reason != WealthfolioException.Reason.TIMEOUT) throw failure
+            disk ?: throw failure
+        }
+        RemoteHistoryCache.lock.withLock {
+            checkSelection()
             val sorted = result.accounts.sortedBy { it.accountId }
-            require(sorted.map { it.accountId } == requested) {
+            require(sorted.map { it.accountId } == requested && sorted.all { it.currency == currencies[it.accountId] }) {
                 AppLocale.text(CardfolioResources.string.remote_error_history_mismatch)
             }
             if (result.cachedAt == null) {
-                RemoteHistoryCache.shared.save(connection, sorted, startDate, endDate, clock())
+                RemoteHistoryCache.shared.save(connection, sorted, refreshStart, endDate, clock())
             }
-            result.copy(accounts = sorted)
+            if (result.cachedAt == null && refreshStart > startDate) {
+                RemoteHistoryRead(requireNotNull(disk).mergeTail(sorted, refreshStart))
+            } else result.copy(accounts = sorted)
         }
     }
 

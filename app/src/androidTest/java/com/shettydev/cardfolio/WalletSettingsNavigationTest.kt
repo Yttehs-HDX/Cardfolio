@@ -41,7 +41,7 @@ class WalletSettingsNavigationTest {
         try {
             compose.setContent {
                 CompositionLocalProvider(LocalAppScope provides appScope) {
-                    MaterialTheme { WalletScreen(vm, {}) }
+                    MaterialTheme { WalletScreen(vm, {}, {}) }
                 }
             }
             compose.waitUntil(10000) { !vm.hideBalances.value }

@@ -24,6 +24,21 @@ class CardEditorBackTest {
         compose.runOnIdle { assertTrue(closed) }
     }
 
+    @Test fun jumpsBetweenSectionsKeepTheDraft() {
+        compose.setContent { MaterialTheme { CardEditor(null, {}) { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }
+        compose.onNodeWithText("名称").performTextInput("旅行卡")
+        fun jump(title: String) {
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNode(hasText(title) and hasClickAction()).performClick()
+        }
+        jump("卡面账户信息")
+        compose.onNodeWithText("显示金额").assertIsDisplayed()
+        jump("卡面预览")
+        compose.onNodeWithText("选择图片").assertIsDisplayed()
+        jump("基本信息")
+        compose.onNode(hasSetTextAction() and hasText("旅行卡")).assertIsDisplayed()
+    }
+
     @Test fun unchangedDraftClosesWithoutPrompt() {
         var closed = false
         compose.setContent { MaterialTheme { CardEditor(null, { closed = true }) { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, done -> done(false) } } }

@@ -253,7 +253,7 @@ private fun LedgerDraftPage(
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val locale = AppLocale.currentLocale()
         Text(stringResource(ledgerRecordLabelRes(draft.kind)), style = MaterialTheme.typography.titleLarge)
-        if (draft.kind == LedgerKind.SNAPSHOT) Text(stringResource(CardfolioResources.string.ledger_snapshot_help))
+        if (draft.kind == LedgerKind.SNAPSHOT) HelpCard(stringResource(CardfolioResources.string.ledger_snapshot_help))
         OutlinedTextField(draft.amount, { onChange(draft.copy(amount = it)) }, Modifier.fillMaxWidth(), visualTransformation = if (hideBalances) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, enabled = !state.saving, label = { Text(stringResource(CardfolioResources.string.ledger_amount_label, account.currencyCode)) }, supportingText = { Text(stringResource(CardfolioResources.string.amount_locale_hint)) }, singleLine = true)
         DateTimeField(
             value = draft.time,

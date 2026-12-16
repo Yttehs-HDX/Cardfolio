@@ -2,6 +2,7 @@ package com.shettydev.cardfolio
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -147,16 +149,18 @@ internal fun CardHistoryBack(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                // The source line only appears once real data is on screen; an unloaded back
-                // must not claim the numbers came from anywhere.
-                val source = if (state is CardHistoryUiState.Ready) historySourceLabel(state.history.sources) else null
-                if (!compact && source != null) {
+                val ready = state as? CardHistoryUiState.Ready
+                val source = ready?.let { historySourceLabel(it.history.sources) }
+                val remote = ready != null && ready.history.request.remoteAccountIds.isNotEmpty()
+                if (ready != null && (remote || (!compact && source != null))) {
+                    val time = formatHistoryReadTime(ready.history.fetchedAt, locale)
+                    val label = when {
+                        ready.offline || ready.refreshing -> stringResource(CardfolioResources.string.remote_cache_badge)
+                        compact -> null
+                        else -> source
+                    }
                     Text(
-                        stringResource(
-                            CardfolioResources.string.history_read_at,
-                            source,
-                            formatHistoryReadTime((state as CardHistoryUiState.Ready).history.fetchedAt, locale),
-                        ),
+                        if (label == null) time else stringResource(CardfolioResources.string.history_read_at, label, time),
                         style = MaterialTheme.typography.labelSmall,
                         color = muted,
                         maxLines = 1,
@@ -166,12 +170,29 @@ internal fun CardHistoryBack(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    stringResource(CardfolioResources.string.history_flip_back),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tertiary,
-                    maxLines = 1,
-                )
+                if (remote && ready != null) {
+                    if (ready.refreshing) {
+                        val description = stringResource(CardfolioResources.string.topbar_refreshing)
+                        CircularProgressIndicator(
+                            Modifier.padding(6.dp).size(14.dp).semantics { contentDescription = description },
+                            color = primary, strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Outlined.Refresh, stringResource(CardfolioResources.string.remote_refresh),
+                            Modifier.clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 10.dp, vertical = 4.dp).size(18.dp),
+                            tint = primary,
+                        )
+                    }
+                }
+                if (!remote || (!compact && !narrow && ready?.fromCache != true)) {
+                    Text(
+                        stringResource(CardfolioResources.string.history_flip_back),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tertiary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

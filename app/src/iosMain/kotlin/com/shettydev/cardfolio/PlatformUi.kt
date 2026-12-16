@@ -166,7 +166,7 @@ actual fun PlatformPredictiveBackHandler(enabled: Boolean, onBack: suspend (Flow
         true,
         onStart = { channel -> job = scope.launch { latest(channel.receiveAsFlow()) } },
         onEnd = { channel, accepted ->
-            if (accepted) channel?.close() else job?.cancel()
+            if (!accepted) job?.cancel()
             channel?.close()
             job = null
         },
@@ -200,9 +200,7 @@ private class IosEdgeBackRecognizer(
     private val onEnd: (Channel<Float>?, Boolean) -> Unit,
 ) : UIPanGestureRecognizer(target = null, action = null), UIGestureRecognizerDelegateProtocol {
     private var channel: Channel<Float>? = null
-    private var startX = 0.0
-    private var progress = 0f
-    private var active = false
+    private var direction = 0.0
 
     init {
         maximumNumberOfTouches = 1uL
@@ -213,48 +211,45 @@ private class IosEdgeBackRecognizer(
     @ObjCAction
     fun handlePan(recognizer: UIPanGestureRecognizer) {
         val parent = recognizer.view ?: return
-        val location = recognizer.locationInView(parent)
+        if (direction == 0.0) return
         when (recognizer.state) {
             UIGestureRecognizerStateBegan -> {
-                startX = location.useContents { x }
-                if ((!rtl && startX > 32.0) || (rtl && startX < parent.bounds.useContents { size.width } - 32.0)) {
-                    active = false
-                    return
-                }
-                active = true
-                progress = 0f
                 if (predictive) channel = Channel<Float>(Channel.CONFLATED).also { onStart(it) }
             }
-            UIGestureRecognizerStateChanged -> {
-                if (!active) return
-                val distance = if (rtl) startX - location.useContents { x } else location.useContents { x } - startX
-                progress = (distance / parent.bounds.useContents { size.width }).toFloat().coerceIn(0f, 1f)
-                channel?.trySend(progress)
+            UIGestureRecognizerStateChanged, UIGestureRecognizerStateEnded -> {
+                val width = parent.bounds.useContents { size.width }
+                val distance = recognizer.translationInView(parent).useContents { x } * direction
+                val progress = (distance / width).toFloat().coerceIn(0f, 1f)
+                val forward = if (rtl) direction < 0 else direction > 0
+                channel?.trySend(if (forward) progress else -progress)
+                if (recognizer.state == UIGestureRecognizerStateEnded) {
+                    val velocity = recognizer.velocityInView(parent).useContents { x } * direction
+                    finish(progress > 0.3f || (distance > 0 && velocity > 300.0))
+                }
             }
-            UIGestureRecognizerStateEnded -> {
-                if (!active) return
-                val velocity = recognizer.velocityInView(parent).useContents { x }
-                val accepted = progress > 0.3f || (!rtl && velocity > 300.0) || (rtl && velocity < -300.0)
-                channel?.trySend(progress)
-                channel?.close()
-                onEnd(channel, accepted)
-                channel = null
-                active = false
-            }
-            UIGestureRecognizerStateCancelled, UIGestureRecognizerStateFailed -> {
-                channel?.close()
-                onEnd(channel, false)
-                channel = null
-                active = false
-            }
+            UIGestureRecognizerStateCancelled, UIGestureRecognizerStateFailed -> finish(false)
             else -> Unit
         }
     }
 
+    private fun finish(accepted: Boolean) {
+        onEnd(channel, accepted)
+        channel = null
+        direction = 0.0
+    }
+
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         val parent = gestureRecognizer.view ?: return false
-        val x = gestureRecognizer.locationInView(parent).useContents { x }
-        return (!rtl && x <= 32.0) || (rtl && x >= parent.bounds.useContents { size.width } - 32.0)
+        val dx = translationInView(parent).useContents { x }
+        val dy = translationInView(parent).useContents { y }
+        if (kotlin.math.abs(dx) <= kotlin.math.abs(dy)) return false
+        val origin = gestureRecognizer.locationInView(parent).useContents { x } - dx
+        direction = when {
+            origin <= 32.0 && dx > 0 -> 1.0
+            origin >= parent.bounds.useContents { size.width } - 32.0 && dx < 0 -> -1.0
+            else -> 0.0
+        }
+        return direction != 0.0
     }
 }
 

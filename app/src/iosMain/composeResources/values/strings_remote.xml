@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="remote_add_wealthfolio_title">Add Wealthfolio</string>
-    <string name="remote_rest_help">A REST password session has the normal permissions of the server account; Cardfolio only reads data. The password is encrypted with the device keystore.</string>
+    <string name="remote_rest_help">The REST session has the usual permissions of your server account. Cardfolio only reads data and stores your sign-in credentials securely on this device.</string>
     <string name="remote_mcp_help">Uses the official MCP read-only token. MCP does not echo the profile identity; verify the ID you enter.</string>
     <string name="remote_server_url">HTTPS server URL</string>
     <string name="remote_server_password">Server password</string>

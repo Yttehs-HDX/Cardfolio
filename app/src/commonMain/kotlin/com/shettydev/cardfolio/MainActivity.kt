@@ -33,6 +33,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -582,6 +585,11 @@ private val NetworkTiersSaver = mapSaver(
     val picker = rememberImagePicker { picked ->
         if (picked != null) { image = picked; clearImage = false; updateCrop(CropTransform()) }
     }
+    val editorScroll = rememberScrollState()
+    val editorScope = rememberCoroutineScope()
+    val sectionOffsets = remember { mutableMapOf<ResourceId, Int>() }
+    val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }
+    var sectionsOpen by remember { mutableStateOf(false) }
     PredictiveBackLayer(onBack = { requestCancel() }, predictive = !isSaving) {
         Scaffold(topBar = {
             TopAppBar(
@@ -592,6 +600,32 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 },
                 actions = {
+                    Box {
+                        IconButton(onClick = { sectionsOpen = true }, enabled = !isSaving) {
+                            Icon(Icons.Default.List, stringResource(CardfolioResources.string.topbar_more))
+                        }
+                        DropdownMenu(expanded = sectionsOpen, onDismissRequest = { sectionsOpen = false }) {
+                            val sections = listOfNotNull(
+                                CardfolioResources.string.editor_card_preview,
+                                CardfolioResources.string.editor_identity_title,
+                                CardfolioResources.string.editor_type_section,
+                                CardfolioResources.string.editor_image_title.takeIf { model != null },
+                                CardfolioResources.string.editor_overlay_title,
+                                CardfolioResources.string.editor_layout_title,
+                            )
+                            sections.forEach { section ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(section)) },
+                                    onClick = {
+                                        sectionsOpen = false
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                        editorScope.launch { editorScroll.scrollTo(sectionOffsets[section] ?: 0) }
+                                    },
+                                )
+                            }
+                        }
+                    }
                     FilledTonalButton(
                         enabled = canSave && name.isNotBlank() && displayCurrency.isNotBlank() && !isSaving,
                         onClick = {
@@ -610,13 +644,12 @@ private val NetworkTiersSaver = mapSaver(
                 },
             )
         }) { padding ->
-            val editorScroll = rememberScrollState()
             val numberLocale = AppLocale.currentLocale()
             fun percent(value: Double) = Platform.formatNumber((value * 100).toString(), numberLocale, 0, 0, false) + "%"
             Column(
                 Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(editorScroll).padding(bottom = LocalHomeIndicatorInset.current)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(30.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 if (draftOnly) {
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
@@ -631,7 +664,6 @@ private val NetworkTiersSaver = mapSaver(
                         }
                     }
                 }
-                val model = if (clearImage) null else image ?: existing?.face?.imagePath?.takeIf { it.isNotEmpty() }
                 val previewOnPreset = model == null
                 val previewName = name.ifBlank { stringResource(CardfolioResources.string.state_unnamed_card) }
                 val previewDescription = stringResource(CardfolioResources.string.editor_card_preview)
@@ -738,7 +770,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_identity_title),
+                    title = CardfolioResources.string.editor_identity_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_identity_caption),
                 ) {
                 OutlinedTextField(
@@ -805,7 +838,8 @@ private val NetworkTiersSaver = mapSaver(
                 }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_type_section),
+                    title = CardfolioResources.string.editor_type_section,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_type_caption),
                 ) {
                 CardMetadataFields(
@@ -855,7 +889,8 @@ private val NetworkTiersSaver = mapSaver(
                 }
                 if (model != null) {
                     EditorSection(
-                        title = stringResource(CardfolioResources.string.editor_image_title),
+                        title = CardfolioResources.string.editor_image_title,
+                        offsets = sectionOffsets,
                         caption = stringResource(CardfolioResources.string.editor_zoom_drag),
                     ) {
                         Text(stringResource(CardfolioResources.string.editor_image_fit), style = MaterialTheme.typography.titleSmall)
@@ -879,7 +914,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_overlay_title),
+                    title = CardfolioResources.string.editor_overlay_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_overlay_drag_hint),
                 ) {
                     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -1004,7 +1040,8 @@ private val NetworkTiersSaver = mapSaver(
                     }
                 }
                 EditorSection(
-                    title = stringResource(CardfolioResources.string.editor_layout_title),
+                    title = CardfolioResources.string.editor_layout_title,
+                    offsets = sectionOffsets,
                     caption = stringResource(CardfolioResources.string.editor_layout_caption),
                 ) {
                     EditorSlider(
@@ -1062,22 +1099,19 @@ private val NetworkTiersSaver = mapSaver(
  */
 @Composable
 private fun EditorSection(
-    title: String,
+    title: ResourceId,
+    offsets: MutableMap<ResourceId, Int>,
     caption: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.width(3.dp).height(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(
+        Modifier.fillMaxWidth().onPlaced { offsets[title] = it.positionInParent().y.toInt() },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(caption, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         content()
     }
@@ -1144,7 +1178,7 @@ private fun EditorSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onReset) {
                 Icon(
                     Icons.Default.RestartAlt,
                     contentDescription = resetDescription,

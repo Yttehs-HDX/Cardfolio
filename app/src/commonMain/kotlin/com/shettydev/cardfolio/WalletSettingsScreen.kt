@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,48 +60,41 @@ fun WalletSettingsScreen(
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalHomeIndicatorInset.current)) {
-            SectionHeader(stringResource(CardfolioResources.string.settings_section_accounts))
-            SettingRow(
-                stringResource(CardfolioResources.string.settings_primary_currency),
-                stringResource(
-                    CardfolioResources.string.settings_primary_currency_subtitle,
-                    primaryCurrency,
-                    currencyName(primaryCurrency),
-                ),
-                Icons.Default.Payments,
-            ) { currencyDialog = true }
-            SettingRow(stringResource(CardfolioResources.string.settings_accounts), stringResource(CardfolioResources.string.settings_accounts_subtitle), Icons.Default.AccountBalanceWallet, openAccounts)
-            SettingRow(stringResource(CardfolioResources.string.settings_library), stringResource(CardfolioResources.string.settings_library_subtitle), Icons.Default.PhotoLibrary, openLibrary)
-            SettingRow(stringResource(CardfolioResources.string.settings_card_order), stringResource(CardfolioResources.string.settings_card_order_subtitle), Icons.Default.DragHandle, openOrder)
-            HorizontalDivider()
-            SectionHeader(stringResource(CardfolioResources.string.settings_section_appearance))
-            SettingRow(stringResource(CardfolioResources.string.settings_theme), stringResource(display.mode.labelRes), Icons.Default.DarkMode) { themeDialog = true }
-            SettingRow(
-                stringResource(CardfolioResources.string.settings_color_scheme),
-                if (display.dynamicColor && LocalAppScope.current.platform.dynamicColorSupported) stringResource(CardfolioResources.string.settings_color_scheme_subtitle_dynamic)
-                else stringResource(display.colorPreset.labelRes),
-                Icons.Default.Palette,
-            ) { colorDialog = true }
-            HorizontalDivider()
-            SectionHeader(stringResource(CardfolioResources.string.settings_section_language))
-            SettingRow(
-                stringResource(CardfolioResources.string.settings_language),
-                stringResource(CardfolioResources.string.settings_language_subtitle),
-                Icons.Default.Language,
-            ) { languageDialog = true }
-            HorizontalDivider()
-            SectionHeader(stringResource(CardfolioResources.string.settings_section_data))
-            SettingRow(stringResource(CardfolioResources.string.settings_backup), stringResource(CardfolioResources.string.settings_backup_subtitle), Icons.Default.Backup, openBackup)
-            if (canRetry) SettingRow(stringResource(CardfolioResources.string.settings_retry_balance), stringResource(CardfolioResources.string.settings_retry_balance_subtitle), Icons.Default.Refresh, retry)
+            SettingsGroup(stringResource(CardfolioResources.string.settings_section_accounts)) {
+                SettingRow(stringResource(CardfolioResources.string.settings_accounts), stringResource(CardfolioResources.string.settings_accounts_subtitle), Icons.Default.AccountBalanceWallet, openAccounts)
+                SettingRow(
+                    stringResource(CardfolioResources.string.settings_primary_currency),
+                    stringResource(CardfolioResources.string.settings_primary_currency_subtitle, primaryCurrency, currencyName(primaryCurrency)),
+                    Icons.Default.Payments,
+                ) { currencyDialog = true }
+                if (canRetry) SettingRow(stringResource(CardfolioResources.string.settings_retry_balance), stringResource(CardfolioResources.string.settings_retry_balance_subtitle), Icons.Default.Refresh, retry)
+            }
+            SettingsGroup(stringResource(CardfolioResources.string.settings_section_appearance)) {
+                SettingRow(stringResource(CardfolioResources.string.settings_theme), stringResource(display.mode.labelRes), Icons.Default.DarkMode) { themeDialog = true }
+                SettingRow(
+                    stringResource(CardfolioResources.string.settings_color_scheme),
+                    if (display.dynamicColor && LocalAppScope.current.platform.dynamicColorSupported) stringResource(CardfolioResources.string.settings_color_scheme_subtitle_dynamic)
+                    else stringResource(display.colorPreset.labelRes),
+                    Icons.Default.Palette,
+                ) { colorDialog = true }
+                SettingRow(stringResource(CardfolioResources.string.settings_library), stringResource(CardfolioResources.string.settings_library_subtitle), Icons.Default.PhotoLibrary, openLibrary)
+                SettingRow(stringResource(CardfolioResources.string.settings_card_order), stringResource(CardfolioResources.string.settings_card_order_subtitle), Icons.Default.DragHandle, openOrder)
+            }
+            SettingsGroup(stringResource(CardfolioResources.string.settings_section_language)) {
+                SettingRow(stringResource(CardfolioResources.string.settings_language), stringResource(language.labelRes), Icons.Default.Language) { languageDialog = true }
+            }
+            SettingsGroup(stringResource(CardfolioResources.string.settings_section_data)) {
+                SettingRow(stringResource(CardfolioResources.string.settings_backup), stringResource(CardfolioResources.string.settings_backup_subtitle), Icons.Default.Backup, openBackup)
+            }
             Text(
                 stringResource(CardfolioResources.string.settings_uninstall_warning),
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HorizontalDivider()
-            SectionHeader(stringResource(CardfolioResources.string.settings_section_about))
-            SettingRow(stringResource(CardfolioResources.string.settings_about), version, Icons.Default.Info, openAbout)
+            SettingsGroup(stringResource(CardfolioResources.string.settings_section_about)) {
+                SettingRow(stringResource(CardfolioResources.string.settings_about), version, Icons.Default.Info, openAbout)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -138,12 +132,17 @@ fun WalletSettingsScreen(
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+private fun SettingsGroup(text: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
         text,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelLarge,
+        Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
+    )
+    Column(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        content = content,
     )
 }
 
@@ -155,13 +154,21 @@ private fun SettingRow(
     onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
+
+@Composable
+private fun Modifier.choiceRow(selected: Boolean, onClick: () -> Unit): Modifier =
+    fillMaxWidth().clip(MaterialTheme.shapes.large)
+        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+        .selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (ThemeMode) -> Unit) {
@@ -169,12 +176,10 @@ private fun ThemeDialog(current: ThemeMode, onDismiss: () -> Unit, onSelect: (Th
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.settings_theme)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 ThemeMode.entries.forEach { mode ->
                     Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(mode == current, role = Role.RadioButton, onClick = { onSelect(mode) })
-                            .padding(vertical = 8.dp),
+                        Modifier.choiceRow(mode == current) { onSelect(mode) },
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = mode == current, onClick = null)
@@ -194,12 +199,10 @@ private fun LanguageDialog(current: AppLanguage, onDismiss: () -> Unit, onSelect
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CardfolioResources.string.settings_language)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 AppLanguage.entries.forEach { language ->
                     Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(language == current, role = Role.RadioButton, onClick = { onSelect(language) })
-                            .padding(vertical = 8.dp),
+                        Modifier.choiceRow(language == current) { onSelect(language) },
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = language == current, onClick = null)

@@ -13,6 +13,7 @@ import com.shettydev.cardfolio.fx.FxRates
 import com.shettydev.cardfolio.wealthfolio.RemoteAccountHistory
 import com.shettydev.cardfolio.wealthfolio.RemoteValuationPoint
 import com.shettydev.cardfolio.wealthfolio.RemoteValueStatus
+import com.shettydev.cardfolio.wealthfolio.WealthfolioException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -721,6 +722,67 @@ class CardHistoryTest {
         // SUPPORTED draws history; it never has a message. ResourceId is no longer Int, so
         // the old 0 sentinel is null.
         assertNull(historySupportMessageRes(HistorySupport.SUPPORTED))
+    }
+
+    @Test fun diskCurveStaysVisibleThroughOfflineAndManualRefresh() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            val request = HistoryRequest.create("card", "connection", listOf("a"), emptyList(), HistoryRange.MONTH, today)
+            val cached = remoteHistorySeries(listOf(history("a", "USD", point("2026-01-31", "10"))), request)
+            val updated = remoteHistorySeries(listOf(history("a", "USD", point("2026-01-31", "20"))), request)
+            val network = CompletableDeferred<Unit>()
+            val manual = CompletableDeferred<Unit>()
+            val controller = CardHistoryController(scope, loader = {
+                preview(cached, 42L)
+                if (force) {
+                    manual.await()
+                    HistoryLoad(updated)
+                } else {
+                    network.await()
+                    HistoryLoad(cached, 42L)
+                }
+            }, clock = { 80L }, today = { today })
+            fun ready() = controller.state.value as CardHistoryUiState.Ready
+            controller.show(request)
+            assertEquals(cached, ready().history.series)
+            assertTrue(ready().refreshing)
+            network.complete(Unit)
+            assertFalse(ready().refreshing)
+            assertTrue(ready().offline)
+            assertEquals(42L, ready().history.fetchedAt)
+            controller.retry()
+            assertEquals(cached, ready().history.series)
+            manual.complete(Unit)
+            assertEquals(updated, ready().history.series)
+            assertFalse(ready().fromCache)
+            assertEquals(80L, ready().history.fetchedAt)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun staleMemorySurvivesTimeoutButNotAuthenticationFailure() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        try {
+            var now = 1L
+            val controller = CardHistoryController(scope, loader = {
+                when {
+                    force -> throw WealthfolioException(WealthfolioException.Reason.AUTH)
+                    now > 1 -> throw WealthfolioException(WealthfolioException.Reason.TIMEOUT)
+                    else -> HistoryLoad(emptyList())
+                }
+            }, clock = { now }, today = { today })
+            controller.show(year)
+            now += 300_000L
+            controller.show(year)
+            val offline = controller.state.value as CardHistoryUiState.Ready
+            assertTrue(offline.offline)
+            assertEquals(1L, offline.history.fetchedAt)
+            controller.retry()
+            assertTrue(controller.state.value is CardHistoryUiState.Error)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun controllerCachesSuccessfulFlipAndDoesNotReload() = runBlocking {

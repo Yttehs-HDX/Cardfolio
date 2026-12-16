@@ -11,7 +11,28 @@ import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 
-internal data class RemoteHistoryRead(val accounts: List<RemoteAccountHistory>, val cachedAt: Long? = null)
+internal data class RemoteHistoryRead(val accounts: List<RemoteAccountHistory>, val cachedAt: Long? = null) {
+    fun refreshStart(start: LocalDate, end: LocalDate): LocalDate {
+        var refresh = maxOf(start, end.plus(-6, DateTimeUnit.DAY))
+        for (account in accounts) {
+            var expected = start
+            for (point in account.points) {
+                if (expected >= refresh || point.date != expected || point.status != RemoteValueStatus.COMPLETE) break
+                expected = expected.plus(1, DateTimeUnit.DAY)
+            }
+            refresh = expected
+        }
+        return refresh
+    }
+
+    fun mergeTail(fresh: List<RemoteAccountHistory>, start: LocalDate): List<RemoteAccountHistory> {
+        val previous = accounts.associateBy { it.accountId }
+        return fresh.map { account ->
+            val prefix = previous.getValue(account.accountId).points.takeWhile { it.date < start }
+            account.copy(points = prefix + account.points.filter { it.date >= start })
+        }
+    }
+}
 
 internal class RemoteHistoryCache(private val root: Path) {
     private val fs = FileSystem.SYSTEM
@@ -69,13 +90,15 @@ internal class RemoteHistoryCache(private val root: Path) {
     fun load(connection: RemoteConnectionEntity, currencies: Map<String, String>, start: LocalDate, end: LocalDate): RemoteHistoryRead? {
         var oldest = Long.MAX_VALUE
         val accounts = currencies.map { (id, currency) ->
+            var latest = Long.MIN_VALUE
             val points = read(file(connection, id, currency)).mapNotNull { day ->
                 if (day.point.date !in start..end) return@mapNotNull null
-                oldest = minOf(oldest, day.fetchedAt)
+                latest = maxOf(latest, day.fetchedAt)
                 day.point
             }
             if (points.isEmpty()) return null
-            RemoteAccountHistory(id, currency, points)
+            oldest = minOf(oldest, latest)
+            RemoteAccountHistory(id, currency, points.sortedBy { it.date })
         }
         return RemoteHistoryRead(accounts, oldest)
     }

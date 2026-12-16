@@ -55,9 +55,9 @@ fun CardDetailScreen(
 ) {
     var flipped by remember(card?.entry?.id) { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(flipped, card?.entry?.id, history, historyHidden) {
+    LaunchedEffect(flipped, card?.entry?.id, history is CardHistoryUiState.Idle) {
         val entryId = card?.entry?.id ?: return@LaunchedEffect
-        if (flipped && (history is CardHistoryUiState.Idle || history.entryId != entryId)) {
+        if (flipped && (history is CardHistoryUiState.Idle || history.entryId != entryId || history is CardHistoryUiState.Ready)) {
             onHistoryVisible(entryId)
         }
     }

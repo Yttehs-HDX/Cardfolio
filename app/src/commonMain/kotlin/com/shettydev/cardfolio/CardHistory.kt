@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.ionspin.kotlin.bignum.decimal.BigDecimal
 import com.ionspin.kotlin.bignum.decimal.DecimalMode
 import com.ionspin.kotlin.bignum.decimal.RoundingMode
@@ -458,9 +459,12 @@ sealed interface CardHistoryUiState {
     data class Ready(
         override val entryId: String,
         val history: CardHistory,
-        val fromCache: Boolean,
+        val status: HistoryReadStatus,
     ) : CardHistoryUiState {
         override val range: HistoryRange get() = history.request.range
+        val fromCache get() = status != HistoryReadStatus.FRESH
+        val refreshing get() = status == HistoryReadStatus.REFRESHING
+        val offline get() = status == HistoryReadStatus.OFFLINE
     }
 
     data class Error(
@@ -483,17 +487,20 @@ data class HistoryBindings(
     val url: String? = null,
 )
 
+enum class HistoryReadStatus { FRESH, MEMORY, REFRESHING, OFFLINE }
+
+internal class HistoryRefresh(val force: Boolean, val preview: suspend (List<HistorySeries>, Long) -> Unit)
+
 internal data class HistoryLoad(val series: List<HistorySeries>, val cachedAt: Long? = null)
 
 /**
  * Owns one card's history request. Every new request increments a generation, so a late response
  * from a previous card, connection, binding set or range can never replace the current state.
- * Successful responses are cached for this ViewModel's lifetime; flipping the card again does not
- * touch the network and the UI can show the original read time.
+ * A recent memory hit avoids a second network request on a quick flip.
  */
 internal class CardHistoryController(
     private val scope: CoroutineScope,
-    private val loader: suspend (HistoryRequest) -> HistoryLoad,
+    private val loader: suspend HistoryRefresh.(HistoryRequest) -> HistoryLoad,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val today: () -> LocalDate = { Clock.System.now().toLocalDateTime(currentTimeZone()).date },
 ) {
@@ -512,17 +519,7 @@ internal class CardHistoryController(
         _state.value = CardHistoryUiState.Unsupported(entryId, support, message)
     }
 
-    fun show(request: HistoryRequest) {
-        val cached = cache[request.cacheKey]
-        if (cached != null) {
-            active = request
-            generation++
-            job?.cancel()
-            _state.value = CardHistoryUiState.Ready(request.entryId, cached, fromCache = true)
-            return
-        }
-        load(request, force = false)
-    }
+    fun show(request: HistoryRequest) = load(request, force = false)
 
     fun retry() {
         active?.let { load(it, force = true) }
@@ -566,21 +563,38 @@ internal class CardHistoryController(
     }
 
     private fun load(request: HistoryRequest, force: Boolean) {
-        if (force) cache.remove(request.cacheKey)
-        else if (active?.cacheKey == request.cacheKey &&
-            (_state.value is CardHistoryUiState.Loading || _state.value is CardHistoryUiState.Ready)
-        ) return
+        if (!force && active?.cacheKey == request.cacheKey && job?.isActive == true) return
         job?.cancel()
         val current = ++generation
         active = request
-        _state.value = CardHistoryUiState.Loading(request.entryId, request.range)
+        val memory = cache[request.cacheKey]
+        if (!force && memory != null && (request.remoteAccountIds.isEmpty() || clock() - memory.fetchedAt in 0L until 300_000L)) {
+            _state.value = CardHistoryUiState.Ready(request.entryId, memory, HistoryReadStatus.MEMORY)
+            return
+        }
+        val previous = (_state.value as? CardHistoryUiState.Ready)?.history?.takeIf { it.request == request } ?: memory
+        _state.value = if (previous != null) CardHistoryUiState.Ready(request.entryId, previous, HistoryReadStatus.REFRESHING)
+            else CardHistoryUiState.Loading(request.entryId, request.range)
         job = scope.launch {
             try {
-                val loaded = loader(request)
+                val refresh = HistoryRefresh(force) { series, at ->
+                    withContext(scope.coroutineContext.minusKey(Job)) {
+                        if (current == generation && previous == null) {
+                            _state.value = CardHistoryUiState.Ready(request.entryId, CardHistory(request, series, at), HistoryReadStatus.REFRESHING)
+                        }
+                    }
+                }
+                val loaded = loader(refresh, request)
                 if (current != generation || active?.cacheKey != request.cacheKey) return@launch
                 val history = CardHistory(request, loaded.series, loaded.cachedAt ?: clock())
-                if (loaded.cachedAt == null) cache[request.cacheKey] = history
-                _state.value = CardHistoryUiState.Ready(request.entryId, history, fromCache = loaded.cachedAt != null)
+                val status = if (loaded.cachedAt == null) {
+                    cache[request.cacheKey] = history
+                    HistoryReadStatus.FRESH
+                } else {
+                    cache.remove(request.cacheKey)
+                    HistoryReadStatus.OFFLINE
+                }
+                _state.value = CardHistoryUiState.Ready(request.entryId, history, status)
             } catch (e: CancellationException) {
                 // The repository cancels when the connection or bindings changed. The context
                 // observer normally clears state first; if it has not emitted yet, reset here so
@@ -592,6 +606,12 @@ internal class CardHistoryController(
                 throw e
             } catch (e: Exception) {
                 if (current != generation || active?.cacheKey != request.cacheKey) return@launch
+                cache.remove(request.cacheKey)
+                if (previous != null && e is WealthfolioException &&
+                    (e.reason == WealthfolioException.Reason.NETWORK || e.reason == WealthfolioException.Reason.TIMEOUT)) {
+                    _state.value = CardHistoryUiState.Ready(request.entryId, previous, HistoryReadStatus.OFFLINE)
+                    return@launch
+                }
                 _state.value = CardHistoryUiState.Error(request.entryId, historyErrorMessage(e), request.range)
             }
         }

@@ -18,6 +18,9 @@ internal class DialogFrame(val modifier: Modifier, val properties: DialogPropert
 internal val LocalDialogFrame = compositionLocalOf<DialogFrame?> { null }
 
 @Composable
+internal expect fun Modifier.formBackGesture(onDismiss: () -> Unit): Modifier
+
+@Composable
 internal expect fun <T : Any> DialogItem(
     item: T?,
     usePlatformDefaultWidth: Boolean = true,
@@ -46,8 +49,7 @@ internal fun AccountFormDialog(
         onDismissRequest = onDismissRequest,
         properties = frame?.properties ?: DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        PlatformBackHandler(enabled = true, onBack = onDismissRequest)
-        Surface(modifier = (frame?.modifier ?: Modifier).fillMaxSize()) {
+        Surface(modifier = (frame?.modifier ?: Modifier).fillMaxSize().formBackGesture(onDismissRequest)) {
             Column(
                 Modifier.safeDrawingPadding().imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,

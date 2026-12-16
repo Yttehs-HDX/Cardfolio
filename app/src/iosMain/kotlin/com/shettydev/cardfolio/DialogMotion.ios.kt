@@ -5,6 +5,12 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlin.math.abs
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -58,6 +64,45 @@ internal actual fun <T : Any> DialogItem(
     )
     CompositionLocalProvider(LocalDialogFrame provides DialogFrame(modifier, properties)) {
         content(displayed)
+    }
+}
+
+// Compose dialogs have a separate input layer from the presenting UIKit controller.
+@Composable
+internal actual fun Modifier.formBackGesture(onDismiss: () -> Unit): Modifier {
+    val dismiss by rememberUpdatedState(onDismiss)
+    return pointerInput(Unit) {
+        val edge = 32.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val direction = when {
+                down.position.x <= edge -> 1f
+                down.position.x >= size.width - edge -> -1f
+                else -> return@awaitEachGesture
+            }
+            val tracker = VelocityTracker()
+            tracker.addPosition(down.uptimeMillis, down.position)
+            var dragging = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                val delta = change.position - down.position
+                val distance = delta.x * direction
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!dragging) {
+                    if (delta.getDistance() < viewConfiguration.touchSlop) {
+                        if (!change.pressed) break
+                        continue
+                    }
+                    if (distance <= abs(delta.y)) break
+                    dragging = true
+                }
+                change.consume()
+                if (!change.pressed) {
+                    if (distance > size.width * 0.3f || (distance > 0 && tracker.calculateVelocity().x * direction > 300.dp.toPx())) dismiss()
+                    break
+                }
+            }
+        }
     }
 }
 

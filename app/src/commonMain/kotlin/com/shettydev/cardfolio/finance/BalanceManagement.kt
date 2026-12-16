@@ -15,7 +15,7 @@ enum class BalanceManagementMode { SNAPSHOT, TRANSACTION }
  */
 data class BalanceManagedAccount(
     val key: String,
-    val accountId: String,
+    val identity: AccountIdentity,
     val name: String,
     val currencyCode: String,
     val archived: Boolean,
@@ -28,7 +28,9 @@ data class BalanceManagedAccount(
     val dataTime: String? = null,
     val cachedAt: Long? = null,
     val stale: Boolean = false,
-)
+) {
+    val accountId get() = identity.accountId
+}
 
 /** Connection metadata shown above read-only remote accounts. */
 data class BalanceRemoteSource(

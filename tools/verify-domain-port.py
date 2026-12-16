@@ -97,14 +97,14 @@ def verify() -> list[str]:
 
     baseline = json.loads(Path(__file__).with_name("wallet-schema-22-baseline.json").read_text())
     new_database = source_path("commonMain", "WalletData.kt").read_text()
-    if "internal const val WALLET_SCHEMA_VERSION = 22" not in new_database:
+    if "internal const val WALLET_SCHEMA_VERSION = 23" not in new_database:
         raise AssertionError("wallet schema version changed")
     if "@ConstructedBy(WalletDatabaseConstructor::class)" not in new_database:
         raise AssertionError("Room KMP constructor annotation missing")
     if "expect object WalletDatabaseConstructor : RoomDatabaseConstructor<WalletDatabase>" not in new_database:
         raise AssertionError("Room KMP constructor expectation missing")
     old_sql = baseline["sql"]
-    new_sql = exec_sql(new_database)
+    new_sql = exec_sql(new_database.split("val MIGRATION_22_23", 1)[0])
     if old_sql != new_sql:
         for index, (old, new) in enumerate(zip(old_sql, new_sql), start=1):
             if old != new:
@@ -112,16 +112,25 @@ def verify() -> list[str]:
         raise AssertionError(f"migration SQL count changed: {len(old_sql)} -> {len(new_sql)}")
     old_tables = baseline["tables"]
     new_tables = re.findall(r'@Entity\(tableName = "([^"]+)"', new_database)
-    if old_tables != new_tables:
+    exclusions = {"account_total_exclusions", "remote_total_exclusions"}
+    if old_tables != [table for table in new_tables if table not in exclusions]:
         raise AssertionError(f"wallet entity tables changed: {old_tables} -> {new_tables}")
-    schema = json.loads((ROOT / "app/schemas/com.shettydev.cardfolio.WalletDatabase/22.json").read_text())
-    if schema["database"]["version"] != 22:
-        raise AssertionError("checked-in schema is not version 22")
+    schemas = ROOT / "app/schemas/com.shettydev.cardfolio.WalletDatabase"
+    previous = json.loads((schemas / "22.json").read_text())["database"]
+    current = json.loads((schemas / "23.json").read_text())["database"]
+    if current["version"] != 23:
+        raise AssertionError("checked-in schema is not version 23")
+    tables = {entity["tableName"]: entity for entity in current["entities"]}
+    for entity in previous["entities"]:
+        if tables.pop(entity["tableName"]) != entity:
+            raise AssertionError(f"existing table changed: {entity['tableName']}")
+    if set(tables) != exclusions:
+        raise AssertionError(f"unexpected new tables: {set(tables)}")
     checks.extend(
         [
             f"migration SQL unchanged: {len(new_sql)} statements",
             "wallet entity tables unchanged",
-            "Room schema remains 22",
+            "Room schema 23 adds only account exclusions",
         ]
     )
     return checks

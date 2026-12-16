@@ -35,6 +35,11 @@ class AccountUiTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText(name).assertCountEquals(1)
+        val includeLabel = "$name · 计入余额统计"
+        compose.onNodeWithText(includeLabel).assertIsOn().performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasText(includeLabel) and isOff()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(includeLabel).performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasText(includeLabel) and isOn()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(name).performClick()
         compose.onNodeWithText("编辑").performClick()
         compose.onNodeWithText(name).performTextReplacement("${name} updated")

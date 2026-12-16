@@ -51,7 +51,10 @@ internal object PortableSnapshotExporter {
             Table("profiles", "profiles", listOf(s("id"), s("name"), s("layout"), s("sourceType"))),
             Table("profile_entries", "memberships", listOf(s("profileId"), s("entryId"), n("position"), b("visible"), b("showBalance"), b("includeInTotal"), s("displayCurrency", true), s("supportedCurrencies", true), b("spendCurrencyAuto")))
         )),
-        Section("accounts", listOf(Table("financial_accounts", "accounts", listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))))),
+        Section("accounts", listOf(
+            Table("financial_accounts", "accounts", listOf(s("id"), s("profileId"), s("name"), s("category"), s("kind"), s("currencyCode"), s("sourceType"), b("archived"), n("createdAt"), n("updatedAt"), s("note"))),
+            Table("account_total_exclusions", "exclusions", listOf(s("profileId"), s("accountId")))
+        )),
         Section("ledger", listOf(
             Table("balance_snapshots", "snapshots", listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("description"), s("note"), n("createdAt"), n("updatedAt"), n("deletedAt", true))),
             Table("transactions", "transactions", listOf(s("id"), s("accountId"), n("occurredAt"), n("recordedAt"), n("signedAmountMinor"), s("currencyCode"), s("kind"), s("category"), s("description"), s("externalId", true), s("transferGroupId", true), n("createdAt"), n("updatedAt"), n("deletedAt", true)))
@@ -61,7 +64,8 @@ internal object PortableSnapshotExporter {
             Table("remote_connections", "connections", listOf(s("id"), s("profileId"), Field("url", "url", Kind.URL), s("remoteProfileId"), b("skipTls"), n("syncedAt", true), b("truncated"), Field("lastFailure", "lastFailure", Kind.FAILURE, true), n("originalCount", true), s("authMode"), s("displayName", true))),
             Table("remote_accounts", "accounts", listOf(s("connectionId"), s("accountId"), s("name"), s("currency"), s("type"), s("value", true), s("valueType", true), s("updatedAt", true), n("cachedAt", true), b("stale"))),
             Table("remote_bindings", "bindings", listOf(s("profileId"), s("entryId"), s("connectionId"), s("accountId"))),
-            Table("remote_selection", "selection", listOf(s("profileId"), s("connectionId"), n("generation")))
+            Table("remote_selection", "selection", listOf(s("profileId"), s("connectionId"), n("generation"))),
+            Table("remote_total_exclusions", "exclusions", listOf(s("profileId"), s("connectionId"), s("accountId")))
         ))
     )
 

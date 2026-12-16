@@ -115,7 +115,7 @@ class RoomAccountBindingRepository(
 
     override suspend fun summary(profileId: String, at: Instant): Map<String, Money> = db.withTransaction {
         dao.requireLedgerProfile(profileId)
-        val accounts = dao.boundAccounts(profileId).map { it.toModel() }
+        val accounts = dao.boundAccounts(profileId, includedOnly = true).map { it.toModel() }
         val active = accounts.distinctBy { it.id }.filterNot { it.archived }
         val balances = active.associate { account ->
             account.id to balanceEvents.balance(profileId, account.id, at)

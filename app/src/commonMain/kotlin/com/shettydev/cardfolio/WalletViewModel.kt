@@ -154,8 +154,14 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
             }
         }
     }
-    fun setCardIncludedInTotal(entryId: String, included: Boolean) = launch {
-        db.walletDao().setIncludeInTotal(profileId, entryId, included)
+    private val exclusions = db.walletDao().observeExcludedAccounts(profileId)
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    val excludedAccounts = exclusions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun setAccountIncluded(identity: AccountIdentity, included: Boolean) = launch {
+        require(identity.profileId == profileId)
+        DataSafetyCoordinator.locked { db.walletDao().setAccountIncluded(identity, included) }
     }
     private val remoteRepo = com.shettydev.cardfolio.wealthfolio.RemoteRepository(db, secrets = appScope.credentials)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -468,8 +474,9 @@ class WalletViewModel(private val appScope: AppScope, val profileId: String, val
     }.onStart { emit(WalletBalanceState.Loading) }.catch { emit(WalletBalanceState.Error) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WalletBalanceState.Loading)
     /** Top-bar total computed from raw accounts, so duplicate card bindings never double-count. */
-    val totalBalance = combine(rawBalances, repo.cards, primaryCurrency, fxUi, hideBalances) { raw, cards, primary, fx, hidden ->
-        totalAccountBalance(cards, raw, hidden, primary ?: defaultCurrencyCode(), fx.rates, fx.pending)
+    private val totalCards = combine(repo.cards, exclusions) { cards, excluded -> cards to excluded }
+    val totalBalance = combine(rawBalances, totalCards, primaryCurrency, fxUi, hideBalances) { raw, (cards, excluded), primary, fx, hidden ->
+        totalAccountBalance(cards, raw, hidden, primary ?: defaultCurrencyCode(), fx.rates, fx.pending, excluded)
     }.catch {
         emit(if (hideBalances.value) TextRef.Resource(CardfolioResources.string.state_balance_hidden) else TextRef.Resource(CardfolioResources.string.state_balance_unavailable))
     }

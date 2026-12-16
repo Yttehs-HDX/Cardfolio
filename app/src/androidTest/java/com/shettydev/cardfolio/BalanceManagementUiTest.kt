@@ -5,8 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +31,9 @@ import com.shettydev.cardfolio.finance.TransactionKind
 import com.shettydev.cardfolio.finance.data.RoomAccountBindingRepository
 import com.shettydev.cardfolio.finance.data.RoomBalanceEventRepository
 import com.shettydev.cardfolio.finance.data.RoomFinancialAccountRepository
+import com.shettydev.cardfolio.wealthfolio.RemoteAccountEntity
+import com.shettydev.cardfolio.wealthfolio.RemoteBindingEntity
+import com.shettydev.cardfolio.wealthfolio.RemoteConnectionEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,6 +88,9 @@ class BalanceManagementUiTest {
         db.close()
     }
 
+    private fun walletVm(profileId: String, isRemote: Boolean = false) =
+        WalletViewModel(appScope, profileId, isRemote, db)
+
     @Test fun menuOpensPageAndBackReturnsToDetail() {
         val accounts = RoomFinancialAccountRepository(db, db.financeDao())
         val events = RoomBalanceEventRepository(db, db.financeDao())
@@ -104,6 +114,7 @@ class BalanceManagementUiTest {
                         hideBalances = false,
                         onBack = { page = false },
                         onRequestBind = {},
+                        walletVm = walletVm(profileId),
                         vm = vm,
                     )
                 } else {
@@ -162,6 +173,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
+                    walletVm = walletVm(profileId),
                     vm = vm,
                 )
             }
@@ -222,6 +234,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
+                    walletVm = walletVm(remoteProfile),
                     vm = vm,
                 )
             }
@@ -295,6 +308,7 @@ class BalanceManagementUiTest {
                     hideBalances = false,
                     onBack = {},
                     onRequestBind = {},
+                    walletVm = walletVm(remoteProfile),
                     vm = vm,
                 )
             }
@@ -308,5 +322,147 @@ class BalanceManagementUiTest {
         assertTrue(runBlocking { accounts.account(remoteProfile, account.id) == null })
         assertTrue(runBlocking { db.financeDao().bindingsForAccount(remoteProfile, account.id).isEmpty() })
         assertTrue(runBlocking { db.financeDao().snapshots(account.id).isEmpty() })
+    }
+
+    @Test fun perAccountSwitchesToggleIndependentlyAndShareAcrossCards() {
+        val accounts = RoomFinancialAccountRepository(db, db.financeDao())
+        val events = RoomBalanceEventRepository(db, db.financeDao())
+        val bindings = RoomAccountBindingRepository(db, db.financeDao(), events)
+        val secondEntry = "card2-$profileId"
+        val secondFace = "face2-$profileId"
+        val (first, second) = runBlocking {
+            db.walletDao().save(
+                FaceEntity(secondFace, "", "Crop", 1.586f, 20),
+                EntryEntity(id = secondEntry, faceId = secondFace, name = "Second card", description = "", category = ""),
+                isNew = true,
+                profileId = profileId,
+            )
+            val first = accounts.createAccount(profileId, "Checking", AccountCategory.BANK, AccountKind.ASSET, "USD").also {
+                events.addSnapshot(profileId, it.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("100.00", "USD"))
+            }
+            val second = accounts.createAccount(profileId, "Savings", AccountCategory.BANK, AccountKind.ASSET, "USD").also {
+                events.addSnapshot(profileId, it.id, now.minus(60, DateTimeUnit.SECOND), Money.parse("25.00", "USD"))
+            }
+            bindings.setBindings(profileId, card.entry.id, setOf(first.id, second.id), null)
+            bindings.bind(profileId, secondEntry, first.id, setOf(manualAccountIdentity(profileId, first.id)))
+            first to second
+        }
+        val secondCard = DisplayCard(
+            WalletEntry(secondEntry, secondFace, "Second card", "", ""),
+            CardFace(secondFace, ""),
+        )
+        val walletVm = walletVm(profileId)
+        val firstVm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
+        val secondVm = BalanceManagementViewModel(appScope, profileId, SavedStateHandle(), db)
+        var shownCard by mutableStateOf(card)
+        compose.setContent {
+            MaterialTheme {
+                BalanceManagementScreen(
+                    card = shownCard,
+                    profileId = profileId,
+                    hideBalances = false,
+                    onBack = {},
+                    onRequestBind = {},
+                    walletVm = walletVm,
+                    vm = if (shownCard === card) firstVm else secondVm,
+                )
+            }
+        }
+        val firstIdentity = manualAccountIdentity(profileId, first.id)
+        val secondIdentity = manualAccountIdentity(profileId, second.id)
+        val firstSwitch = accountTotalSwitchTag(firstIdentity)
+        val secondSwitch = accountTotalSwitchTag(secondIdentity)
+        compose.waitUntil(15000) {
+            firstVm.state.value.accounts.size == 2 &&
+                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(firstSwitch))
+        compose.onNodeWithTag(firstSwitch).assertIsOn().performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(firstSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() &&
+                firstIdentity in walletVm.excludedAccounts.value
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(secondSwitch))
+        compose.onNodeWithTag(secondSwitch).assertIsOn()
+        shownCard = secondCard
+        compose.waitUntil(15000) {
+            secondVm.state.value.accounts.size == 1 &&
+                compose.onAllNodes(hasTestTag(firstSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(firstSwitch))
+        compose.onNodeWithTag(firstSwitch).performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(firstSwitch) and isOn()).fetchSemanticsNodes().isNotEmpty() &&
+                firstIdentity !in walletVm.excludedAccounts.value
+        }
+        assertEquals(setOf(first.id, second.id), firstVm.state.value.accounts.map { it.accountId }.toSet())
+    }
+
+    @Test fun wealthfolioRemoteAccountsCanBeExcludedPerAccount() {
+        val remoteProfile = "remote-toggle-$profileId"
+        val remoteFace = "face-$remoteProfile"
+        val remoteEntry = "card-$remoteProfile"
+        val connectionId = "connection-$remoteProfile"
+        runBlocking {
+            db.walletDao().insertProfile(Profile(remoteProfile, "Remote switch test", sourceType = ProfileSource.WEALTHFOLIO).toEntity())
+            db.walletDao().save(
+                FaceEntity(remoteFace, "", "Crop", 1.586f, 20),
+                EntryEntity(id = remoteEntry, faceId = remoteFace, name = "Remote card", description = "", category = ""),
+                isNew = true,
+                profileId = remoteProfile,
+            )
+            val connection = RemoteConnectionEntity(connectionId, remoteProfile, "", "remote", false, null, false)
+            db.remoteDao().insertConnection(connection)
+            db.remoteDao().replaceCache(connection, listOf(
+                RemoteAccountEntity(connectionId, "cash", "Remote cash", "USD", "CASH", "42.50", "现金余额", null),
+                RemoteAccountEntity(connectionId, "broker", "Remote broker", "EUR", "CASH", "7.00", "现金余额", null),
+            ), 1000, false)
+            db.remoteDao().putBindings(listOf(
+                RemoteBindingEntity(remoteProfile, remoteEntry, connectionId, "cash"),
+                RemoteBindingEntity(remoteProfile, remoteEntry, connectionId, "broker"),
+            ))
+        }
+        val remoteCard = DisplayCard(
+            WalletEntry(remoteEntry, remoteFace, "Remote card", "", ""),
+            CardFace(remoteFace, ""),
+        )
+        val walletVm = walletVm(remoteProfile, isRemote = true)
+        val balanceVm = BalanceManagementViewModel(appScope, remoteProfile, SavedStateHandle(), db)
+        compose.setContent {
+            MaterialTheme {
+                BalanceManagementScreen(
+                    card = remoteCard,
+                    profileId = remoteProfile,
+                    hideBalances = false,
+                    onBack = {},
+                    onRequestBind = {},
+                    walletVm = walletVm,
+                    vm = balanceVm,
+                )
+            }
+        }
+        val cashIdentity = remoteAccountIdentity(remoteProfile, connectionId, "cash")
+        val brokerIdentity = remoteAccountIdentity(remoteProfile, connectionId, "broker")
+        val cashSwitch = accountTotalSwitchTag(cashIdentity)
+        val brokerSwitch = accountTotalSwitchTag(brokerIdentity)
+        compose.waitUntil(15000) {
+            balanceVm.state.value.accounts.size == 2 &&
+                compose.onAllNodes(hasTestTag(cashSwitch)).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(hasTestTag(brokerSwitch)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashSwitch))
+        compose.onNodeWithTag(cashSwitch).assertIsOn().performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(cashSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() &&
+                cashIdentity in walletVm.excludedAccounts.value
+        }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(brokerSwitch))
+        compose.onNodeWithTag(brokerSwitch).assertIsOn().performClick()
+        compose.waitUntil(15000) { brokerIdentity in walletVm.excludedAccounts.value }
+        compose.onNodeWithTag(brokerSwitch).assertIsOff()
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashSwitch))
+        compose.onNodeWithTag(cashSwitch).performClick()
+        compose.waitUntil(15000) { cashIdentity !in walletVm.excludedAccounts.value }
     }
 }

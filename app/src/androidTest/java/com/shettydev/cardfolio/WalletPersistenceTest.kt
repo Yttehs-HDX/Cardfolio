@@ -3,6 +3,9 @@ package com.shettydev.cardfolio
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.shettydev.cardfolio.finance.AccountIdentity
+import com.shettydev.cardfolio.finance.AccountSource
+import com.shettydev.cardfolio.finance.data.FinancialAccountEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -214,21 +217,37 @@ class WalletPersistenceTest {
         assertEquals("CNY", cleared.supportedCurrencies)
     }
 
-    @Test fun totalInclusionDefaultsToIncludedAndPersistsPerProfile() = runBlocking {
+    @Test fun accountTotalExclusionsPersistPerProfile() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dao = db.walletDao()
         dao.insertProfile(Profile("p", "Personal").toEntity())
-        val repository = WalletRepository(Platform, dao, "p")
-        repository.save(null, "Everyday", "", "", "", null, "Crop", 1.586f, 20)
-        val card = dao.cards("p").first().single()
-        assertTrue(card.includeInTotal)
-        dao.setIncludeInTotal("p", card.entry.id, false)
-        assertFalse(dao.cards("p").first().single().includeInTotal)
+        dao.insertProfile(Profile("q", "Other").toEntity())
+        val account = FinancialAccountEntity(
+            id = "account",
+            profileId = "p",
+            name = "Everyday",
+            category = "CASH",
+            kind = "ASSET",
+            currencyCode = "USD",
+            sourceType = "MANUAL",
+            archived = false,
+            createdAt = 0,
+            updatedAt = 0,
+        )
+        db.financeDao().insertAccount(account)
+        db.financeDao().insertAccount(account.copy(id = "other", profileId = "q"))
+        val identity = AccountIdentity(AccountSource.MANUAL, "p", null, account.id)
+        assertTrue(dao.observeExcludedAccounts("p").first().isEmpty())
+        dao.setAccountIncluded(identity, false)
+        assertEquals(setOf(identity), dao.observeExcludedAccounts("p").first())
+        assertTrue(dao.observeExcludedAccounts("q").first().isEmpty())
         db.close()
         db = Room.databaseBuilder(context, WalletDatabase::class.java, "test-wallet.db")
             .addMigrations(*WalletDatabase.MIGRATIONS)
             .build()
-        assertFalse(db.walletDao().cards("p").first().single().includeInTotal)
+        assertEquals(setOf(identity), db.walletDao().observeExcludedAccounts("p").first())
+        db.walletDao().setAccountIncluded(identity, true)
+        assertTrue(db.walletDao().observeExcludedAccounts("p").first().isEmpty())
     }
 
     @Test fun cardMetadataSurvivesArtEdit() = runBlocking {

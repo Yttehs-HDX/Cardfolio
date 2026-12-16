@@ -61,12 +61,22 @@ class AccountBindingUiTest {
             val faceAmount = hasAnyAncestor(hasTestTag("card-info-amount")) and hasText(amount)
             compose.waitUntil(30000) { compose.onAllNodes(faceAmount, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             openBindingDialog()
-            compose.onNodeWithText("计入余额统计").assertIsOn().performClick()
-            compose.waitUntil(10000) { compose.onAllNodes(hasText("计入余额统计") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("计入余额统计").assertDoesNotExist()
             compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithTag("detail-menu-balance").performClick()
+            val switchTag = accountTotalSwitchTag(manualAccountIdentity("default", account.id))
+            compose.waitUntil(30000) { compose.onAllNodes(hasTestTag(switchTag)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(switchTag))
+            compose.onNodeWithTag(switchTag).assertIsOn().performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(switchTag) and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-back").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithTag("balance-management-page").fetchSemanticsNodes().isEmpty() }
             compose.onNode(faceAmount, useUnmergedTree = true).assertIsDisplayed()
             compose.setWalletBalancesHidden(false)
-            compose.onNodeWithTag("wallet-balance-subtitle").assertTextEquals("暂无余额")
+            compose.waitUntil(10000) {
+                compose.onAllNodes(hasTestTag("wallet-balance-subtitle") and hasText("暂无余额")).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
             compose.setWalletBalancesHidden(true)
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isEmpty() }
@@ -122,6 +132,27 @@ class AccountBindingUiTest {
             assertEquals("TWD", runBlocking { db.walletDao().displayCurrency("default", id) })
             val amount = Money.parse("123.45", "TWD").format()
             compose.waitUntil(30000) { compose.onAllNodesWithText(amount).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("更多操作").performClick()
+            compose.onNodeWithTag("detail-menu-balance").performClick()
+            val firstSwitch = accountTotalSwitchTag(manualAccountIdentity("default", created.first.id))
+            val secondSwitch = accountTotalSwitchTag(manualAccountIdentity("default", created.second.id))
+            compose.waitUntil(30000) {
+                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(firstSwitch))
+            compose.onNodeWithTag(firstSwitch).assertIsOn().performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(firstSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(secondSwitch))
+            compose.onNodeWithTag(secondSwitch).assertIsOn()
+            compose.onNodeWithTag("balance-management-back").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithTag("balance-management-page").fetchSemanticsNodes().isEmpty() }
+            compose.setWalletBalancesHidden(false)
+            compose.waitUntil(10000) {
+                compose.onAllNodes(
+                    hasTestTag("wallet-balance-subtitle") and hasText(Money.parse("23.45", "TWD").format())
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
         } finally {
             runCatching { compose.setWalletBalancesHidden(wasHidden) }
             runBlocking {

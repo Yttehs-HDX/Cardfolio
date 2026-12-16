@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shettydev.cardfolio.finance.AccountCategory
+import com.shettydev.cardfolio.finance.AccountIdentity
 import com.shettydev.cardfolio.finance.AccountKind
 import com.shettydev.cardfolio.finance.FinancialAccount
 
@@ -49,10 +50,12 @@ fun AccountScreen(
     onBack: () -> Unit,
     hideBalances: Boolean = false,
     profileId: String,
+    walletVm: WalletViewModel,
     active: Boolean = true,
     vm: AccountViewModel = rememberCardfolioViewModel("account:$profileId") { scope, savedState -> AccountViewModel(scope, profileId, savedState) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val excludedAccounts by walletVm.excludedAccounts.collectAsStateWithLifecycle()
     var ledgerId by rememberSaveable { mutableStateOf<String?>(null) }
     val ledgerAccount = state.items.firstOrNull { it.account.id == ledgerId }?.account
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,7 +96,7 @@ fun AccountScreen(
             predictive = !state.saving,
         ) {
             AccountPageScaffold(stringResource(CardfolioResources.string.account_title), state.saving, { back() }, onCreate = vm::create) {
-                AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances)
+                AccountList(state, vm::toggleArchived, vm::detail, vm::create, hideBalances, profileId, excludedAccounts, walletVm::setAccountIncluded)
             }
         }
         AnimatedVisibility(visible = detailId != null, enter = pageEnter, exit = pageExit) {
@@ -202,7 +205,16 @@ private fun AccountPageScaffold(
 }
 
 @Composable
-private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit, open: (String) -> Unit, create: () -> Unit, hideBalances: Boolean) {
+private fun AccountList(
+    state: AccountUiState,
+    toggleArchived: (Boolean) -> Unit,
+    open: (String) -> Unit,
+    create: () -> Unit,
+    hideBalances: Boolean,
+    profileId: String,
+    excludedAccounts: Set<AccountIdentity>,
+    onAccountIncludedChange: (AccountIdentity, Boolean) -> Unit,
+) {
     val shown = state.items.filter { state.showArchived || !it.account.archived }
     Column(Modifier.fillMaxSize()) {
         if (state.items.isNotEmpty()) {
@@ -230,13 +242,13 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
             ) {
                 items(shown, key = { it.account.id }) { item ->
                     Card(
-                        onClick = { open(item.account.id) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
                         ListItem(
+                            modifier = Modifier.clickable { open(item.account.id) },
                             headlineContent = { Text(item.account.name, style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text(stringResource(CardfolioResources.string.account_row_meta, categoryName(item.account.category), kindName(item.account.kind), item.account.currencyCode)) },
                             leadingContent = {
@@ -257,6 +269,15 @@ private fun AccountList(state: AccountUiState, toggleArchived: (Boolean) -> Unit
                                 }
                             },
                             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        )
+                        val identity = manualAccountIdentity(profileId, item.account.id)
+                        HorizontalDivider()
+                        AccountTotalSwitch(
+                            accountName = item.account.name,
+                            identity = identity,
+                            excluded = identity in excludedAccounts,
+                            onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }

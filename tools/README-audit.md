@@ -125,10 +125,11 @@ python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
 ```
 
 Exit codes: 0 verified, 1 mismatch, 2 unverifiable (missing rate or amount — never an
-approximation), 3 usage/input error. It reproduces the app's filters exactly (visible +
-showBalance + includeInTotal, selected connection only, remote-over-local, dedupe by
-source+connection+account, archived excluded, sum per currency then convert once) and prints
-two wrong orderings alongside the correct one so the cost of converting early is visible.
+approximation), 3 usage/input error. The verifier reads visible cards and applies account
+exclusions. Older databases use card flags. Bindings from the selected remote connection
+take precedence over local bindings. The verifier skips archived accounts, deduplicates by
+source, connection and account, then sums each currency before conversion. It also prints
+two alternative orderings to show the effect of rounding.
 
 Worked example and rate provenance: `docs/audit/total-oracle.md`. Raw device dumps
 (`wallet.db*`, `settings.preferences_pb`) are gitignored under `docs/audit/sample/`.
@@ -145,8 +146,7 @@ python3 tools/verify-total.py --db docs/audit/sample/sample-anonymized.db \
 `displayCurrency`, else the dominant bound currency; each source currency is summed and
 converted once. A null account is named, not zeroed, and the run exits **2** even when the
 shown amount matches — the visible number is right for the valued accounts but is not the
-true balance. Card mode deliberately ignores `showBalance`/`includeInTotal`: a hidden card
-still has a face to check.
+true balance. Card mode includes accounts excluded from the top-bar total.
 
 # Merge-gate diff
 

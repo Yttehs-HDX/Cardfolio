@@ -175,7 +175,7 @@ internal fun editFingerprint(card: DisplayCard): String {
             return@PlatformPredictiveBackHandler
         }
         try {
-            events.collect { detailTransition.seekTo(it, targetState = null) }
+            events.collect { detailTransition.seekTo(kotlin.math.abs(it), targetState = null) }
             selected = null
             detailTransition.snapTo(null)
         } catch (cancellation: CancellationException) {

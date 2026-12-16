@@ -57,8 +57,8 @@ internal fun PredictiveBackLayer(
     }
     Box(
         (if (active) modifier else modifier.inactiveLayer()).fillMaxSize().graphicsLayer {
-            val value = progress.value
-            translationX = size.width * 0.16f * value * direction
+            val value = kotlin.math.abs(progress.value)
+            translationX = size.width * 0.16f * progress.value * direction
             scaleX = 1f - 0.04f * value
             scaleY = 1f - 0.04f * value
             alpha = 1f - 0.4f * value

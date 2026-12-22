@@ -383,14 +383,14 @@ private fun BalancePage(
                     }
                 }
             } else {
-                item { AccountSummary(selected, hideBalances) }
-            }
-            item {
-                AccountTotalsSection(
-                    accounts = state.accounts,
-                    excludedAccounts = excludedAccounts,
-                    onAccountIncludedChange = onAccountIncludedChange,
-                )
+                item {
+                    AccountSummary(
+                        account = selected,
+                        hideBalances = hideBalances,
+                        excluded = selected.identity in excludedAccounts,
+                        onIncludedChange = { included -> onAccountIncludedChange(selected.identity, included) },
+                    )
+                }
             }
             if (selected != null) {
                 if (selected.source == ProfileSource.MANUAL) {
@@ -625,33 +625,12 @@ private fun SelectChip(
 }
 
 @Composable
-private fun AccountTotalsSection(
-    accounts: List<BalanceManagedAccount>,
-    excludedAccounts: Set<AccountIdentity>,
-    onAccountIncludedChange: (AccountIdentity, Boolean) -> Unit,
+private fun AccountSummary(
+    account: BalanceManagedAccount,
+    hideBalances: Boolean,
+    excluded: Boolean,
+    onIncludedChange: (Boolean) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            accounts.forEach { account ->
-                val identity = account.identity
-                AccountTotalSwitch(
-                    accountName = account.name,
-                    identity = identity,
-                    excluded = identity in excludedAccounts,
-                    onIncludedChange = { included -> onAccountIncludedChange(identity, included) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountSummary(account: BalanceManagedAccount, hideBalances: Boolean) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -691,6 +670,16 @@ private fun AccountSummary(account: BalanceManagedAccount, hideBalances: Boolean
                     Text(stringResource(CardfolioResources.string.bm_cache_incomplete), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
+            HorizontalDivider(
+                Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            )
+            LabeledSwitch(
+                label = stringResource(CardfolioResources.string.detail_include_in_total),
+                checked = !excluded,
+                onCheckedChange = onIncludedChange,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(accountTotalSwitchTag(account.identity)),
+            )
         }
     }
 }
@@ -1094,6 +1083,15 @@ private fun Notice(
 }
 
 @Composable
+private fun RemoteSectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
 private fun RemoteSection(source: BalanceRemoteSource?) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1101,34 +1099,24 @@ private fun RemoteSection(source: BalanceRemoteSource?) {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(CardfolioResources.string.bm_remote_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        stringResource(CardfolioResources.string.bm_remote_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                RemoteSectionHeader(
+                    Icons.Default.Lock,
+                    stringResource(CardfolioResources.string.bm_remote_title),
+                )
+                Text(
+                    stringResource(CardfolioResources.string.bm_remote_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (source != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(CardfolioResources.string.bm_remote_connection),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    RemoteSectionHeader(
+                        Icons.Default.Cloud,
+                        stringResource(CardfolioResources.string.bm_remote_connection),
+                    )
                     Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val synced = source.syncedAt?.let(::formatTimestamp)
                     val syncLabel = if (synced != null) stringResource(CardfolioResources.string.bm_last_sync, synced) else stringResource(CardfolioResources.string.bm_not_synced)
@@ -1153,7 +1141,7 @@ private fun RemoteSection(source: BalanceRemoteSource?) {
                     }
                     Text(
                         stringResource(CardfolioResources.string.bm_remote_switch_hint),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

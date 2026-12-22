@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -218,19 +219,33 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                                         tint = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
                                     )
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(profile.name, style = MaterialTheme.typography.titleMedium, color = contentColor)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                profile.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = contentColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (current) Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = stringResource(CardfolioResources.string.state_current_profile),
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                         Text(
                                             if (current) stringResource(CardfolioResources.string.profile_current_subtitle, profileSourceLabel(profile.sourceType)) else profileSourceLabel(profile.sourceType),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    if (current) Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = stringResource(CardfolioResources.string.state_current_profile),
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp),
-                                    )
                                 }
                                 val renameDescription = stringResource(CardfolioResources.string.profile_rename_description, profile.name)
                                 IconButton(
@@ -260,10 +275,7 @@ private fun ProfileDialog(selection: ProfileSelection, busy: Boolean, canChange:
                                 }
                             }
                             if (index < selection.profiles.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }

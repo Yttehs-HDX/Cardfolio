@@ -376,10 +376,11 @@ class BalanceManagementUiTest {
         val secondIdentity = manualAccountIdentity(profileId, second.id)
         val firstSwitch = accountTotalSwitchTag(firstIdentity)
         val secondSwitch = accountTotalSwitchTag(secondIdentity)
+        val firstChip = "balance-account-manual:${first.id}"
+        val secondChip = "balance-account-manual:${second.id}"
         compose.waitUntil(15000) {
             firstVm.state.value.accounts.size == 2 &&
-                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(firstSwitch))
         compose.onNodeWithTag(firstSwitch).assertIsOn().performClick()
@@ -387,6 +388,13 @@ class BalanceManagementUiTest {
             compose.onAllNodes(hasTestTag(firstSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() &&
                 firstIdentity in walletVm.excludedAccounts.value
         }
+        assertTrue(compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(secondChip))
+        compose.onNodeWithTag(secondChip).performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(secondSwitch))
         compose.onNodeWithTag(secondSwitch).assertIsOn()
         shownCard = secondCard
@@ -450,21 +458,36 @@ class BalanceManagementUiTest {
         val brokerIdentity = remoteAccountIdentity(remoteProfile, connectionId, "broker")
         val cashSwitch = accountTotalSwitchTag(cashIdentity)
         val brokerSwitch = accountTotalSwitchTag(brokerIdentity)
+        val cashChip = "balance-account-remote:$connectionId:cash"
+        val brokerChip = "balance-account-remote:$connectionId:broker"
         compose.waitUntil(15000) {
             balanceVm.state.value.accounts.size == 2 &&
-                compose.onAllNodes(hasTestTag(cashSwitch)).fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodes(hasTestTag(brokerSwitch)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag(cashChip)).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashChip))
+        compose.onNodeWithTag(cashChip).performClick()
+        compose.waitUntil(15000) { compose.onAllNodes(hasTestTag(cashSwitch)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashSwitch))
         compose.onNodeWithTag(cashSwitch).assertIsOn().performClick()
         compose.waitUntil(15000) {
             compose.onAllNodes(hasTestTag(cashSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() &&
                 cashIdentity in walletVm.excludedAccounts.value
         }
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(brokerChip))
+        compose.onNodeWithTag(brokerChip).performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(brokerSwitch)).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(hasTestTag(cashSwitch)).fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(brokerSwitch))
         compose.onNodeWithTag(brokerSwitch).assertIsOn().performClick()
         compose.waitUntil(15000) { brokerIdentity in walletVm.excludedAccounts.value }
         compose.onNodeWithTag(brokerSwitch).assertIsOff()
+        compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashChip))
+        compose.onNodeWithTag(cashChip).performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag(cashSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(cashSwitch))
         compose.onNodeWithTag(cashSwitch).performClick()
         compose.waitUntil(15000) { cashIdentity !in walletVm.excludedAccounts.value }

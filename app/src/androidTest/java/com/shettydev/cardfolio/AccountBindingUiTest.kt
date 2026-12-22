@@ -141,12 +141,14 @@ class AccountBindingUiTest {
             val firstSwitch = accountTotalSwitchTag(manualAccountIdentity("default", created.first.id))
             val secondSwitch = accountTotalSwitchTag(manualAccountIdentity("default", created.second.id))
             compose.waitUntil(30000) {
-                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty() &&
-                    compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag(firstSwitch)).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(firstSwitch))
             compose.onNodeWithTag(firstSwitch).assertIsOn().performClick()
             compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(firstSwitch) and isOff()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag("balance-account-manual:${created.second.id}"))
+            compose.onNodeWithTag("balance-account-manual:${created.second.id}").performClick()
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag(secondSwitch)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("balance-management-page").performScrollToNode(hasTestTag(secondSwitch))
             compose.onNodeWithTag(secondSwitch).assertIsOn()
             compose.onNodeWithTag("balance-management-back").performClick()

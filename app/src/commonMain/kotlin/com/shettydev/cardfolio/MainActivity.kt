@@ -223,7 +223,11 @@ internal fun editFingerprint(card: DisplayCard): String {
                         )
                     } else {
                         walletState.SaveableStateProvider("wallet") {
-                            Scaffold(topBar = {
+                            val layout = WalletLayout.from(profile?.layout ?: WalletLayout.Stack.value)
+                            val insets = if (layout == WalletLayout.Stack && cards.isNotEmpty()) {
+                                ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                            } else ScaffoldDefaults.contentWindowInsets
+                            Scaffold(contentWindowInsets = insets, topBar = {
                                 WalletTopBar(
                                     title = profile?.name ?: stringResource(CardfolioResources.string.wallet_default_name),
                                     subtitle = totalBalance.text(),
@@ -236,7 +240,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                     layoutAction = {
                                         if (cards.isNotEmpty()) {
                                             WalletLayoutSwitcher(
-                                                layout = profile?.layout ?: "Stack",
+                                                layout = layout.value,
                                                 onChange = vm::setLayout,
                                                 compact = true,
                                             )
@@ -266,8 +270,8 @@ internal fun editFingerprint(card: DisplayCard): String {
                                             }
                                         }
                                     } else {
-                                        val face: @Composable (DisplayCard, Boolean) -> Unit = { card, pointerClickable ->
-                                            val open = { selected = card.entry.id }
+                                        val openCard: (DisplayCard) -> Unit = { selected = it.entry.id }
+                                        val face: @Composable (DisplayCard, Boolean, () -> Unit) -> Unit = { card, pointerClickable, open ->
                                             val cardBalance = when (val state = balanceUiState(card.entry.id, hideBalances, balanceState, bindingCounts?.let { counts -> (counts[card.entry.id] ?: 0) > 0 })) {
                                                 BalanceUiState.Hidden, BalanceUiState.Unbound -> null
                                                 BalanceUiState.Loading -> CardBalance("", null, false, loading = true)
@@ -287,13 +291,16 @@ internal fun editFingerprint(card: DisplayCard): String {
                                                 hideBalances, open, cardBalance
                                             ), balance = cardBalance, decorativeFace = true)
                                         }
-                                        val content: @Composable (DisplayCard) -> Unit = { card -> face(card, true) }
-                                        val wheelContent: @Composable (DisplayCard) -> Unit = { card -> face(card, false) }
-                                        when (profile?.layout ?: "Stack") {
-                                            "Grid" -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
-                                            "Carousel" -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
-                                            "Wheel" -> WalletWheel(cards, Modifier.fillMaxWidth().weight(1f), onOpen = { selected = it.entry.id }, content = wheelContent)
-                                            else -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletStack(cards, content = content) }
+                                        val content: @Composable (DisplayCard) -> Unit = { card -> face(card, true) { openCard(card) } }
+                                        when (layout) {
+                                            WalletLayout.Grid -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
+                                            WalletLayout.Carousel -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
+                                            WalletLayout.Wheel -> WalletWheel(cards, Modifier.fillMaxWidth().weight(1f), onOpen = openCard) { card ->
+                                                face(card, false) { openCard(card) }
+                                            }
+                                            WalletLayout.Stack -> key(profile?.id) {
+                                                WalletStack(cards, onOpen = openCard) { card, activate -> face(card, true, activate) }
+                                            }
                                         }
                                     }
                                 }

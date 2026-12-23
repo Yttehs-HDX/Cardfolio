@@ -1,19 +1,21 @@
 package com.shettydev.cardfolio
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -22,102 +24,67 @@ import org.junit.Test
 class WalletStackOverflowTest {
     @get:Rule val compose = createComposeRule()
 
-    private val colors = listOf(
-        Color.Red,
-        Color.Green,
-        Color.Blue,
-        Color.Yellow,
-        Color.Magenta,
-        Color.Cyan,
-        Color.DarkGray,
-        Color.LightGray,
-        Color(0xFF800000),
-        Color(0xFF008000),
-    )
-
-    private fun cards(count: Int) = (0 until count).map {
-        val id = "card-$it"
-        DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing", ratio = 1.586f))
-    }
-
-    private fun content(): @androidx.compose.runtime.Composable (DisplayCard) -> Unit = { card ->
-        val index = card.entry.id.substringAfter("card-").toInt()
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1.586f).background(colors[index % colors.size])
-                .testTag(card.entry.id)
-        )
-    }
-
-    private fun px(value: Float): Float = with(compose.density) { value.dp.toPx() }
-
-    @Test fun scrollingBandsRevealsCardsAboveTheForegroundWhileOverflowing() {
-        val count = 24
-        val cards = cards(count)
+    private fun show(count: Int, open: (String) -> Unit = {}) {
+        val cards = List(count) {
+            val id = "card-$it"
+            DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
+        }
         compose.setContent {
             WalletStack(
                 cards,
                 Modifier.fillMaxWidth().height(500.dp).testTag("stack"),
-                content = content(),
-            )
+                onOpen = { open(it.entry.id) },
+            ) { card, activate ->
+                Box(Modifier.fillMaxWidth().height(200.dp).testTag(card.entry.id).clickable(onClick = activate))
+            }
         }
-        compose.waitForIdle()
-        val stack = compose.onNodeWithTag("stack").fetchSemanticsNode()
-        val width = stack.boundsInRoot.width
-        val height = stack.boundsInRoot.height
-
-        // Overflow keeps card 0 fully visible at the bottom initially.
-        val topEdge = px(22f)
-        val bottom = (height - px(20f)).toInt()
-        val initial = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Red, initial[width.toInt() / 2, bottom])
-
-        // Dragging down on the exposed bands scrolls the pile to its top.
-        compose.onNodeWithTag("stack").performTouchInput {
-            down(Offset(center.x, px(30f)))
-            moveBy(Offset(0f, px(430f)))
-            up()
-        }
-        compose.waitForIdle()
-        val scrolledToTop = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(colors[(count - 1) % colors.size], scrolledToTop[width.toInt() / 2, topEdge.toInt()])
-
-        // Dragging up on the bands scrolls back so the foreground card is visible again.
-        compose.onNodeWithTag("stack").performTouchInput {
-            down(Offset(center.x, px(460f)))
-            moveBy(Offset(0f, -px(430f)))
-            up()
-        }
-        compose.waitForIdle()
-        val scrolledBack = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Red, scrolledBack[width.toInt() / 2, bottom])
     }
 
-    @Test fun draggingTheForegroundCardStillPagesWhenThePileOverflows() {
-        val count = 24
-        val cards = cards(count)
-        compose.setContent {
-            WalletStack(
-                cards,
-                Modifier.fillMaxWidth().height(500.dp).testTag("stack"),
-                content = content(),
-            )
-        }
-        compose.waitForIdle()
-        val stack = compose.onNodeWithTag("stack").fetchSemanticsNode()
-        val width = stack.boundsInRoot.width
-        val height = stack.boundsInRoot.height
-        val page = compose.onNodeWithTag("card-0").fetchSemanticsNode().boundsInRoot.height
+    @Test fun firstTapMakesRoomAndOnlyTheSecondTapOpensDetails() {
+        val opened = mutableListOf<String>()
+        show(3) { opened.add(it) }
+        val stack = compose.onNodeWithTag("stack")
+        fun top(id: Int) = compose.onNodeWithTag("card-$id").fetchSemanticsNode().boundsInRoot.top
+        val first = top(2)
+        val stackTop = stack.fetchSemanticsNode().boundsInRoot.top
+        assertEquals(with(compose.density) { 8.dp.toPx() }, first - stackTop, 1f)
+        val middle = top(1)
+        stack.performTouchInput { click(percentOffset(.5f, .18f)) }
+        assertEquals(middle, top(1), 1f)
+        assertEquals(with(compose.density) { 212.dp.toPx() }, top(0) - middle, 1f)
+        stack.performTouchInput { click(percentOffset(.5f, .07f)) }
+        assertEquals(with(compose.density) { 212.dp.toPx() }, top(1) - first, 1f)
+        assertEquals(with(compose.density) { 56.dp.toPx() }, top(0) - top(1), 1f)
+        compose.runOnIdle { assertEquals(emptyList<String>(), opened) }
+        stack.performTouchInput { click(percentOffset(.5f, .3f)) }
+        compose.runOnIdle { assertEquals(listOf("card-2"), opened) }
+    }
 
-        compose.onNodeWithTag("stack").performTouchInput {
-            down(Offset(center.x, px(300f)))
-            moveBy(Offset(0f, page * StackMath.DRAG_SCALE))
-            up()
-        }
-        compose.waitForIdle()
-        val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(
-            Color.Green,
-            image[width.toInt() / 2, (height - px(20f)).toInt()],
-        )
+    @Test fun expandingNearTheBottomScrollsTheFullFaceIntoView() {
+        show(30)
+        compose.onNodeWithTag("stack").performScrollToIndex(0).performTouchInput { click(percentOffset(.5f, .94f)) }
+        compose.onNodeWithTag("card-21").assertIsDisplayed().assertHeightIsEqualTo(200.dp)
+        val face = compose.onNodeWithTag("card-21").fetchSemanticsNode().boundsInRoot
+        assertEquals(with(compose.density) { 200.dp.toPx() }, face.height, 1f)
+    }
+
+    @Test fun longStackStartsWithTheFirstCardFullyVisibleAndReadyToOpen() {
+        val opened = mutableListOf<String>()
+        show(30) { opened.add(it) }
+        val stack = compose.onNodeWithTag("stack")
+        val front = compose.onNodeWithTag("card-0").fetchSemanticsNode().boundsInRoot
+        assertEquals(with(compose.density) { 200.dp.toPx() }, front.height, 1f)
+        compose.onNodeWithTag("card-29").assertIsNotDisplayed()
+        compose.onNodeWithTag("card-0").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("card-0"), opened) }
+        stack.performTouchInput { swipeDown(startY = height * .62f, endY = height * .98f, durationMillis = 120) }
+        compose.onNodeWithTag("card-0").assertIsNotDisplayed()
+        stack.performScrollToIndex(0)
+        val first = compose.onNodeWithTag("card-29").fetchSemanticsNode().boundsInRoot.top
+        val next = compose.onNodeWithTag("card-28").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(with(compose.density) { 56.dp.toPx() }, next - first, 1f)
+        compose.onNodeWithTag("card-0").assertIsNotDisplayed()
+        stack.performTouchInput { swipeUp() }
+        compose.onNodeWithTag("card-29").assertIsNotDisplayed()
     }
 }

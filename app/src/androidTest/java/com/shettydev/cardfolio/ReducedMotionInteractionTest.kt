@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,7 +24,7 @@ class ReducedMotionInteractionTest {
     private val noMotion = object : MotionDurationScale { override val scaleFactor = 0f }
     @get:Rule val compose = createComposeRule(effectContext = noMotion)
 
-    @Test fun stackPagingAndPagerSwipesWorkWithZeroDurationScale() {
+    @Test fun stackScrollingAndPagerSwipesWorkWithZeroDurationScale() {
         val cards = (0 until 4).map {
             val id = "motion-$it"
             DisplayCard(WalletEntry(id, id, id, "", ""), CardFace(id, "/missing"))
@@ -35,14 +34,13 @@ class ReducedMotionInteractionTest {
             val card: @androidx.compose.runtime.Composable (DisplayCard) -> Unit = {
                 Box(Modifier.fillMaxWidth().height(160.dp).testTag(it.entry.id)) { Text(it.entry.name) }
             }
-            if (showStack) WalletStack(cards, Modifier.testTag("wallet"), content = card)
+            if (showStack) WalletStack(cards, Modifier.height(160.dp).testTag("wallet"), onOpen = {}) { item, _ -> card(item) }
             else WalletCarousel(cards, Modifier.testTag("pager"), card)
         }
-        val page = with(compose.density) { 160.dp.toPx() }
         compose.onNodeWithTag("wallet").performTouchInput {
-            swipe(center, center + Offset(0f, page * 0.65f), durationMillis = 250)
+            swipe(percentOffset(.5f, .1f), percentOffset(.5f, .9f), durationMillis = 250)
         }
-        compose.onNodeWithTag("motion-1").assertIsDisplayed()
+        compose.onNodeWithTag("motion-2").assertIsDisplayed()
         compose.runOnIdle { showStack = false }
         compose.onNodeWithTag("pager").performTouchInput {
             swipe(percentOffset(.75f, .5f), percentOffset(.25f, .5f), durationMillis = 180)

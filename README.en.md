@@ -55,7 +55,7 @@ Cardfolio is an **offline-first, private card wallet for Android and iOS**. It b
 Import a card face from the system photo picker, then crop, zoom and adjust its corner radius. You can also start from a built-in preset face. Edit text size, color, alignment and position, and set the card's name, description, provider, debit/credit/prepaid type, network and tier. One card can be linked to multiple local or Wealthfolio accounts, with the card name and balance shown on the face.
 
 ### Four ways to browse
-Tap the layout button at the top of the wallet to switch between Stack, Grid, Carousel, and Wheel. Each profile keeps its own layout, card order, and balance visibility. Grid uses one column on phones and adds columns when there is room on tablets and unfolded foldables. Carousel marks your position with dots and moves at most one card per swipe.
+Tap the layout button at the top of the wallet to switch between Stack, Grid, Carousel, and Wheel. Each profile keeps its own layout, card order, and balance visibility. Stack opens with the first card fully visible at the bottom of the stack. Tap it to open its details. Scroll to browse other cards. Tap a card header to reveal the full card, then tap again for details. Grid uses one column on phones and adds columns when there is room on tablets and unfolded foldables. Carousel marks your position with dots and moves at most one card per swipe.
 
 **Wheel** fans the cards out along the right side of the wallet. Swipe up or down to cycle through them without changing the saved order. Tap the current card to open its details. If the wallet has fewer than seven cards, selecting Wheel shows Carousel instead.
 

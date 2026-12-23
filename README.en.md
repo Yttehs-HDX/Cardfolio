@@ -29,7 +29,7 @@
   <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="One wallet in four layouts: overlapping cards in Stack, one column in Grid, a centered card in Carousel, and a fan of cards in Wheel">
 </p>
 
-<p align="center"><sub>Left to right: Stack, Grid, Carousel, and <a href="#four-ways-to-browse">Wheel</a>.</sub></p>
+<p align="center"><sub>Left to right: Stack, Grid, Carousel, and Wheel.</sub></p>
 
 <p align="center">
   <img src="docs/assets/screenshots/detail.webp" width="250" alt="Card details showing the NOVA card face and its properties">

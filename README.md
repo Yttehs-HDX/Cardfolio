@@ -29,7 +29,7 @@
   <img src="docs/assets/screenshots/layouts.webp" width="100%" alt="同一卡包的四种布局：Stack 重叠卡片、Grid 单列排列、Carousel 居中显示当前卡片、Wheel 呈扇形展开">
 </p>
 
-<p align="center"><sub>从左到右：Stack、Grid、Carousel、<a href="#四种浏览方式">Wheel</a>。</sub></p>
+<p align="center"><sub>从左到右：Stack、Grid、Carousel、Wheel。</sub></p>
 
 <p align="center">
   <img src="docs/assets/screenshots/detail.webp" width="250" alt="卡片详情页，显示 NOVA 卡面和卡片属性">

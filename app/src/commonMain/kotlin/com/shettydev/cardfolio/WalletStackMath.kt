@@ -7,7 +7,6 @@ import kotlin.math.roundToInt
 
 internal data class StackVisual(
     val translationY: Float,
-    val scale: Float,
     val alpha: Float,
     val elevationDp: Float,
 )
@@ -19,31 +18,28 @@ internal object StackMath {
     const val MAX_SETTLE_VELOCITY = 6f
     const val FLICK_CARDS_PER_SECOND = 1.5f
 
-    private const val BEHIND_SCALE_STEP = 0.05f
-    private const val BEHIND_SCALE_FLOOR = 0.88f
-    private const val PASSED_SCALE_STEP = 0.04f
-    private const val PASSED_ALPHA_STEP = 0.5f
-    private const val FRONT_ELEVATION_DP = 8f
-    private const val BEHIND_ELEVATION_STEP_DP = 3f
-    private const val PASSED_ELEVATION_STEP_DP = 2f
+    private const val PASSED_ALPHA_STEP = 1f
+    private const val FRONT_ELEVATION_DP = 2f
+    private const val BEHIND_ELEVATION_STEP_DP = 0.5f
+    private const val PASSED_ELEVATION_STEP_DP = 1f
 
     /**
-     * Visual state for a card at [distance] = index - position. 0 is the foreground slot,
-     * positive sits behind it in the stack, negative has already been swiped past.
+     * Visual state for a card at [distance] = index - position, relative to the foreground
+     * card's top edge. 0 is the foreground slot, positive sits behind it above, negative has
+     * already been passed and exits below. Cards keep their full width: depth comes only from
+     * vertical stacking, opacity and a light shadow, like Apple Wallet.
      */
     fun visual(distance: Float, pagePx: Float, peekPx: Float): StackVisual =
         if (distance >= 0f) {
             StackVisual(
-                translationY = distance * peekPx,
-                scale = max(BEHIND_SCALE_FLOOR, 1f - BEHIND_SCALE_STEP * distance),
+                translationY = if (distance == 0f) 0f else -distance * peekPx,
                 alpha = 1f,
                 elevationDp = max(0f, FRONT_ELEVATION_DP - BEHIND_ELEVATION_STEP_DP * distance),
             )
         } else {
             val passed = -distance
             StackVisual(
-                translationY = -passed * pagePx,
-                scale = max(BEHIND_SCALE_FLOOR, 1f - PASSED_SCALE_STEP * passed),
+                translationY = passed * pagePx,
                 alpha = max(0f, 1f - PASSED_ALPHA_STEP * passed),
                 elevationDp = max(0f, FRONT_ELEVATION_DP - PASSED_ELEVATION_STEP_DP * passed),
             )

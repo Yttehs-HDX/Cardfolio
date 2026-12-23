@@ -5,19 +5,20 @@ import org.junit.Test
 
 class WalletStackMathTest {
     @Test fun frontCardSitsAtRest() {
-        assertEquals(StackVisual(0f, 1f, 1f, 8f), StackMath.visual(0f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(0f, 1f, 2f), StackMath.visual(0f, pagePx = 200f, peekPx = 50f))
     }
 
-    @Test fun cardsBehindShrinkAndPeekBelowTheFront() {
-        assertEquals(StackVisual(50f, .95f, 1f, 5f), StackMath.visual(1f, pagePx = 200f, peekPx = 50f))
-        assertEquals(StackVisual(100f, .9f, 1f, 2f), StackMath.visual(2f, pagePx = 200f, peekPx = 50f))
-        assertEquals(StackVisual(150f, .88f, 1f, 0f), StackMath.visual(3f, pagePx = 200f, peekPx = 50f))
+    @Test fun cardsBehindPeekAboveTheFrontAtFullWidth() {
+        assertEquals(StackVisual(-50f, 1f, 1.5f), StackMath.visual(1f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(-100f, 1f, 1f), StackMath.visual(2f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(-150f, 1f, .5f), StackMath.visual(3f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(-200f, 1f, 0f), StackMath.visual(4f, pagePx = 200f, peekPx = 50f))
     }
 
-    @Test fun passedCardsSlideUpAndFadeOut() {
-        assertEquals(StackVisual(-200f, .96f, .5f, 6f), StackMath.visual(-1f, pagePx = 200f, peekPx = 50f))
-        assertEquals(StackVisual(-400f, .92f, 0f, 4f), StackMath.visual(-2f, pagePx = 200f, peekPx = 50f))
-        assertEquals(StackVisual(-600f, .88f, 0f, 2f), StackMath.visual(-3f, pagePx = 200f, peekPx = 50f))
+    @Test fun passedCardsSlideDownAndFadeOut() {
+        assertEquals(StackVisual(200f, 0f, 1f), StackMath.visual(-1f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(400f, 0f, 0f), StackMath.visual(-2f, pagePx = 200f, peekPx = 50f))
+        assertEquals(StackVisual(600f, 0f, 0f), StackMath.visual(-3f, pagePx = 200f, peekPx = 50f))
     }
 
     @Test fun peekShrinksOnlyWhenTheWholeStackWouldNotFit() {

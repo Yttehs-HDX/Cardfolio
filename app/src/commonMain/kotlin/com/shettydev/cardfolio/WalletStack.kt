@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -52,14 +51,17 @@ import kotlin.math.roundToInt
 
 /**
  * A vertical wallet stack that browses cards continuously. One card is in the
- * foreground and fully visible; the remaining cards stay stacked behind it and
- * expose one narrow band each. A drag moves the stack by any number of cards,
- * handing the foreground slot to whichever card settles at the top. Tapping an
- * exposed band springs that card to the foreground.
+ * foreground at the bottom of the stack and fully visible; the remaining cards
+ * stay stacked above it and expose one narrow top band each. Dragging down pulls
+ * the foreground card out by any number of cards, handing the slot to whichever
+ * card settles at the bottom. Tapping an exposed top band springs that card to
+ * the foreground.
  *
- * Every card's translation, scale, opacity and elevation are a pure function of
- * its distance from [position], so drags, flicks, taps and reversals all bend the
- * same shape and are rendered in the draw phase via [graphicsLayer].
+ * Every card's translation, opacity and elevation are a pure function of its
+ * distance from [position], so drags, flicks, taps and reversals all bend the
+ * same shape and are rendered in the draw phase via [graphicsLayer]. Cards keep
+ * their full width at every depth, so only the exposed top header identifies
+ * the cards behind the foreground.
  */
 @Composable
 fun WalletStack(
@@ -155,12 +157,12 @@ fun WalletStack(
                         }
                         if (dragging) {
                             change.consume()
-                            position = (startPosition - total / (page * StackMath.DRAG_SCALE))
+                            position = (startPosition + total / (page * StackMath.DRAG_SCALE))
                                 .coerceIn(0f, cards.lastIndex.toFloat())
                         }
                     }
                     if (dragging) {
-                        val velocityCards = -tracker.calculateVelocity().y / (page * StackMath.DRAG_SCALE)
+                        val velocityCards = tracker.calculateVelocity().y / (page * StackMath.DRAG_SCALE)
                         val target = StackMath.snapTarget(
                             position = position,
                             anchor = startPosition.roundToInt(),
@@ -195,12 +197,12 @@ fun WalletStack(
                                 pagePx = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f),
                                 peekPx = fittedPeekPx,
                             )
-                            translationY = topInsetPx + visual.translationY
-                            scaleX = visual.scale
-                            scaleY = visual.scale
+                            // The pile is top-anchored: each card's expanded slot moves up one
+                            // band per card passed, while the bands above stay fixed in place.
+                            val frontTopPx = topInsetPx + (cards.lastIndex - position) * fittedPeekPx
+                            translationY = frontTopPx + visual.translationY
                             this.alpha = visual.alpha
                             shadowElevation = visual.elevationDp.dp.toPx()
-                            transformOrigin = TransformOrigin(0.5f, 1f)
                             this.shape = shape
                             clip = true
                         }
@@ -212,7 +214,7 @@ fun WalletStack(
                     if (index != front) {
                         Box(
                             Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .height(with(density) { fittedPeekPx.toDp() })
                                 .clickable(

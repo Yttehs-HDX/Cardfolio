@@ -50,33 +50,36 @@ class WalletPagerInteractionTest {
     private fun stackTop(): Float =
         compose.onNodeWithTag("stack").fetchSemanticsNode().boundsInRoot.top
 
-    private fun cardBottomFromStackTop(id: String): Float =
-        compose.onNodeWithTag(id).fetchSemanticsNode().boundsInRoot.bottom - stackTop()
+    private fun cardTopFromStackTop(id: String): Float =
+        compose.onNodeWithTag(id).fetchSemanticsNode().boundsInRoot.top - stackTop()
 
-    @Test fun firstCardIsForegroundAndLaterCardsOnlyShowTheirEdges() {
-        val cards = cards(5)
+    @Test fun firstCardIsForegroundAtTheBottomAndLaterCardsShowTheirTopsAbove() {
+        val count = 5
+        val cards = cards(count)
         compose.setContent {
-            WalletStack(cards, Modifier.fillMaxSize().testTag("stack"), content = content(5))
+            WalletStack(cards, Modifier.fillMaxSize().testTag("stack"), content = content(count))
         }
         compose.waitForIdle()
         val pageHeight = pageHeightPx()
         val peek = peekPx()
         val inset = insetPx()
-        assertEquals(inset.toFloat(), compose.onNodeWithTag("card-0").fetchSemanticsNode().boundsInRoot.top - stackTop(), 1f)
-        assertEquals((inset + peek + pageHeight).toFloat(), cardBottomFromStackTop("card-1"), 1f)
-        assertEquals((inset + 2 * peek + pageHeight).toFloat(), cardBottomFromStackTop("card-2"), 1f)
+        val frontTop = inset + (count - 1) * peek
+        assertEquals(frontTop.toFloat(), cardTopFromStackTop("card-0"), 1f)
+        assertEquals((frontTop - peek).toFloat(), cardTopFromStackTop("card-1"), 1f)
+        assertEquals((frontTop - 2 * peek).toFloat(), cardTopFromStackTop("card-2"), 1f)
 
         val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
         val x = image.width / 2
-        assertEquals(Color.Red, image[x, inset + pageHeight / 2])
-        assertEquals(Color.Green, image[x, inset + pageHeight + peek / 2])
-        assertEquals(Color.Blue, image[x, inset + pageHeight + peek + peek / 2])
+        assertEquals(Color.Blue, image[x, inset + 2 * peek + peek / 2])
+        assertEquals(Color.Green, image[x, inset + 3 * peek + peek / 2])
+        assertEquals(Color.Red, image[x, frontTop + pageHeight / 2])
     }
 
-    @Test fun swipeUpAdvancesExactlyOneCardAndSwipeDownReturns() {
-        val cards = cards(5)
+    @Test fun swipeDownAdvancesExactlyOneCardAndSwipeUpReturns() {
+        val count = 5
+        val cards = cards(count)
         compose.setContent {
-            WalletStack(cards, Modifier.fillMaxSize().testTag("stack"), content = content(5))
+            WalletStack(cards, Modifier.fillMaxSize().testTag("stack"), content = content(count))
         }
         compose.waitForIdle()
         val page = pageHeightPx()
@@ -84,19 +87,20 @@ class WalletPagerInteractionTest {
         val peek = peekPx()
         val inset = insetPx()
         compose.onNodeWithTag("stack").performTouchInput {
-            swipe(center, center + Offset(0f, -swipeDistance), durationMillis = 250)
-        }
-        compose.waitForIdle()
-        val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Green, image[image.width / 2, inset + page / 2])
-        assertEquals((inset + peek + page).toFloat(), cardBottomFromStackTop("card-2"), 1f)
-
-        compose.onNodeWithTag("stack").performTouchInput {
             swipe(center, center + Offset(0f, swipeDistance), durationMillis = 250)
         }
         compose.waitForIdle()
+        val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
+        val frontTop = inset + (count - 2) * peek
+        assertEquals(Color.Green, image[image.width / 2, frontTop + page / 2])
+        assertEquals(Color.Blue, image[image.width / 2, inset + 2 * peek + peek / 2])
+
+        compose.onNodeWithTag("stack").performTouchInput {
+            swipe(center, center + Offset(0f, -swipeDistance), durationMillis = 250)
+        }
+        compose.waitForIdle()
         val returned = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Red, returned[returned.width / 2, inset + page / 2])
+        assertEquals(Color.Red, returned[returned.width / 2, inset + (count - 1) * peek + page / 2])
     }
 
     @Test fun oneContinuousDragCanPassSeveralCards() {
@@ -111,15 +115,16 @@ class WalletPagerInteractionTest {
         val dragDistance = compose.onNodeWithTag("stack").fetchSemanticsNode().size.height.toFloat() - 80f
         val target = (dragDistance / (page * StackMath.DRAG_SCALE)).roundToInt().coerceIn(0, cards.lastIndex)
         compose.onNodeWithTag("stack").performTouchInput {
-            down(Offset(center.x, height - 40f))
-            moveBy(Offset(0f, -(height - 80f)))
+            down(Offset(center.x, 40f))
+            moveBy(Offset(0f, height - 80f))
             up()
         }
         compose.waitForIdle()
         val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(colors[target % colors.size], image[image.width / 2, inset + page / 2])
+        val frontTop = inset + (cards.lastIndex - target) * peek
+        assertEquals(colors[target % colors.size], image[image.width / 2, frontTop + page / 2])
         if (target < cards.lastIndex) {
-            assertEquals((inset + peek + page).toFloat(), cardBottomFromStackTop("card-${target + 1}"), 1f)
+            assertEquals(colors[(target + 1) % colors.size], image[image.width / 2, frontTop - peek / 2])
         }
     }
 
@@ -133,11 +138,11 @@ class WalletPagerInteractionTest {
         val peek = peekPx()
         val inset = insetPx()
         compose.onNodeWithTag("stack").performTouchInput {
-            click(Offset(center.x, inset + pageHeight + peek / 2f))
+            click(Offset(center.x, inset + 2.5f * peek))
         }
         compose.waitForIdle()
         val image = compose.onNodeWithTag("stack").captureToImage().toPixelMap()
-        assertEquals(Color.Green, image[image.width / 2, inset + pageHeight / 2])
+        assertEquals(Color.Green, image[image.width / 2, inset + 2 * peek + pageHeight / 2])
     }
 
     @Test fun activeCardCanStillBeClicked() {

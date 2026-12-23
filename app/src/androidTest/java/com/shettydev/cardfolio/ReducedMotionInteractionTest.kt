@@ -40,7 +40,7 @@ class ReducedMotionInteractionTest {
         }
         val page = with(compose.density) { 160.dp.toPx() }
         compose.onNodeWithTag("wallet").performTouchInput {
-            swipe(center, center + Offset(0f, -page * 0.65f), durationMillis = 250)
+            swipe(center, center + Offset(0f, page * 0.65f), durationMillis = 250)
         }
         compose.onNodeWithTag("motion-1").assertIsDisplayed()
         compose.runOnIdle { showStack = false }

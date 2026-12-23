@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -86,6 +87,9 @@ fun WalletStack(
     // button does not lay the stack out with a placeholder page height for one frame.
     var pageHeightPx by rememberSaveable { mutableFloatStateOf(0f) }
     var viewportHeightPx by rememberSaveable { mutableFloatStateOf(0f) }
+    // How far the pile is scrolled away from the position that keeps the foreground card
+    // fully visible at the bottom. 0 shows the foreground card; larger values reveal cards above.
+    var scrollAwayPx by rememberSaveable { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
     val measuredPage = cardHeights.values.maxOrNull() ?: 0f
@@ -105,6 +109,7 @@ fun WalletStack(
     LaunchedEffect(cards.size) {
         settleJob?.cancel()
         position = position.coerceIn(0f, cards.lastIndex.toFloat()).roundToInt().toFloat()
+        scrollAwayPx = 0f
     }
 
     fun settleTo(target: Float, initialVelocity: Float = 0f) {
@@ -113,19 +118,49 @@ fun WalletStack(
             val motionScale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
             if (motionScale == 0f) {
                 position = target
+                scrollAwayPx = 0f
                 return@launch
             }
-            Animatable(position).animateTo(
-                targetValue = target,
-                animationSpec = spring(
-                    dampingRatio = StackMath.SNAP_DAMPING,
-                    stiffness = StackMath.SNAP_STIFFNESS,
-                ),
-                initialVelocity = initialVelocity.coerceIn(
-                    -StackMath.MAX_SETTLE_VELOCITY,
-                    StackMath.MAX_SETTLE_VELOCITY,
-                ),
-            ) { position = value }
+            coroutineScope {
+                launch {
+                    Animatable(position).animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = StackMath.SNAP_DAMPING,
+                            stiffness = StackMath.SNAP_STIFFNESS,
+                        ),
+                        initialVelocity = initialVelocity.coerceIn(
+                            -StackMath.MAX_SETTLE_VELOCITY,
+                            StackMath.MAX_SETTLE_VELOCITY,
+                        ),
+                    ) { position = value }
+                }
+                if (scrollAwayPx != 0f) {
+                    launch {
+                        Animatable(scrollAwayPx).animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 1f, stiffness = StackMath.SNAP_STIFFNESS),
+                        ) { scrollAwayPx = value.coerceAtLeast(0f) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun settleScroll(target: Float, velocity: Float, limit: Float) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            val destination = target.coerceIn(0f, limit)
+            val motionScale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+            if (motionScale == 0f) {
+                scrollAwayPx = destination
+                return@launch
+            }
+            Animatable(scrollAwayPx).animateTo(
+                targetValue = destination,
+                animationSpec = spring(dampingRatio = 1f, stiffness = StackMath.SNAP_STIFFNESS),
+                initialVelocity = velocity,
+            ) { scrollAwayPx = value.coerceIn(0f, limit) }
         }
     }
 
@@ -133,14 +168,17 @@ fun WalletStack(
         modifier.fillMaxSize().clipToBounds()
             .onSizeChanged { viewportHeightPx = it.height.toFloat() }
             .walletTopFade(blurEnabled = false)
-            .pointerInput(cards.size, peekPx) {
+            .pointerInput(cards.size, peekPx, fittedPeekPx, pageHeightPx, viewportHeightPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val downY = down.position.y
                     val tracker = VelocityTracker()
                     tracker.addPointerInputChange(down)
                     var total = 0f
                     var startPosition = position
-                    var dragging = false
+                    var startScrollAway = scrollAwayPx
+                    var scrollLimit = 0f
+                    var mode = 0 // 0 undecided, 1 paging, 2 scrolling
                     var page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
                     while (true) {
                         val event = awaitPointerEvent()
@@ -149,27 +187,52 @@ fun WalletStack(
                         if (change.isConsumed) break
                         if (!change.pressed) { change.consume(); break }
                         total += change.positionChange().y
-                        if (!dragging && abs(total) > viewConfiguration.touchSlop) {
-                            dragging = true
+                        if (mode == 0 && abs(total) > viewConfiguration.touchSlop) {
                             settleJob?.cancel()
                             startPosition = position
                             page = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
+                            val follow = StackMath.followScroll(
+                                position = position,
+                                lastIndex = cards.lastIndex,
+                                topInsetPx = topInsetPx,
+                                peekPx = fittedPeekPx,
+                                pagePx = page,
+                                viewportHeightPx = viewportHeightPx,
+                            )
+                            val scroll = (follow - scrollAwayPx).coerceIn(0f, follow)
+                            val frontTop = topInsetPx + (cards.lastIndex - position) * fittedPeekPx - scroll
+                            // When the pile overflows, dragging a visible band scrolls the pile;
+                            // dragging the foreground card itself keeps paging through cards.
+                            val onForeground = scrollAwayPx <= 0.5f && downY >= frontTop
+                            mode = if (follow > 0.5f && !onForeground) 2 else 1
+                            startScrollAway = scrollAwayPx
+                            scrollLimit = follow
                         }
-                        if (dragging) {
+                        if (mode == 1) {
                             change.consume()
                             position = (startPosition + total / (page * StackMath.DRAG_SCALE))
                                 .coerceIn(0f, cards.lastIndex.toFloat())
+                        } else if (mode == 2) {
+                            change.consume()
+                            scrollAwayPx = (startScrollAway + total).coerceIn(0f, scrollLimit)
                         }
                     }
-                    if (dragging) {
-                        val velocityCards = tracker.calculateVelocity().y / (page * StackMath.DRAG_SCALE)
-                        val target = StackMath.snapTarget(
-                            position = position,
-                            anchor = startPosition.roundToInt(),
-                            velocityCards = velocityCards,
-                            lastIndex = cards.lastIndex,
-                        )
-                        settleTo(target.toFloat(), velocityCards)
+                    when (mode) {
+                        1 -> {
+                            val velocityCards = tracker.calculateVelocity().y / (page * StackMath.DRAG_SCALE)
+                            val target = StackMath.snapTarget(
+                                position = position,
+                                anchor = startPosition.roundToInt(),
+                                velocityCards = velocityCards,
+                                lastIndex = cards.lastIndex,
+                            )
+                            settleTo(target.toFloat(), velocityCards)
+                        }
+                        2 -> {
+                            val velocity = tracker.calculateVelocity().y
+                            val target = (scrollAwayPx + velocity * 0.18f).coerceIn(0f, scrollLimit)
+                            settleScroll(target, velocity, scrollLimit)
+                        }
                     }
                 }
             }
@@ -192,15 +255,25 @@ fun WalletStack(
                         .align(Alignment.TopCenter)
                         .zIndex(z)
                         .graphicsLayer {
+                            val pagePx = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f)
                             val visual = StackMath.visual(
                                 distance = index - position,
-                                pagePx = pageHeightPx.takeIf { it > 0f } ?: (peekPx * 6f),
+                                pagePx = pagePx,
                                 peekPx = fittedPeekPx,
                             )
                             // The pile is top-anchored: each card's expanded slot moves up one
                             // band per card passed, while the bands above stay fixed in place.
                             val frontTopPx = topInsetPx + (cards.lastIndex - position) * fittedPeekPx
-                            translationY = frontTopPx + visual.translationY
+                            val follow = StackMath.followScroll(
+                                position = position,
+                                lastIndex = cards.lastIndex,
+                                topInsetPx = topInsetPx,
+                                peekPx = fittedPeekPx,
+                                pagePx = pagePx,
+                                viewportHeightPx = viewportHeightPx,
+                            )
+                            val scroll = (follow - scrollAwayPx).coerceIn(0f, follow)
+                            translationY = frontTopPx + visual.translationY - scroll
                             this.alpha = visual.alpha
                             shadowElevation = visual.elevationDp.dp.toPx()
                             this.shape = shape

@@ -21,6 +21,19 @@ class WalletStackMathTest {
         assertEquals(StackVisual(600f, 0f, 0f), StackMath.visual(-3f, pagePx = 200f, peekPx = 50f))
     }
 
+    @Test fun followScrollIsZeroWhenThePileFits() {
+        assertEquals(0f, StackMath.followScroll(0f, 19, 8f, 29.4f, 239f, 900f), .001f)
+        assertEquals(0f, StackMath.followScroll(5f, 19, 8f, 29.4f, 239f, 900f), .001f)
+    }
+
+    @Test fun followScrollKeepsTheForegroundCardVisible() {
+        assertEquals(420f, StackMath.followScroll(0f, 29, 8f, 28f, 200f, 600f), .001f)
+        assertEquals(140f, StackMath.followScroll(10f, 29, 8f, 28f, 200f, 600f), .001f)
+        assertEquals(0f, StackMath.followScroll(15f, 29, 8f, 28f, 200f, 600f), .001f)
+        assertEquals(0f, StackMath.followScroll(0f, 0, 8f, 28f, 200f, 600f), .001f)
+        assertEquals(0f, StackMath.followScroll(0f, 29, 8f, 28f, 200f, 0f), .001f)
+    }
+
     @Test fun peekShrinksOnlyWhenTheWholeStackWouldNotFit() {
         assertEquals(50f, StackMath.fittedPeekPx(900f, 8f, 200f, 5, 50f, 28f), .001f)
         assertEquals(173f, StackMath.fittedPeekPx(900f, 8f, 200f, 5, 200f, 28f), .001f)

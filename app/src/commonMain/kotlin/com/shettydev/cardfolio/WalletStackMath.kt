@@ -58,6 +58,23 @@ internal object StackMath {
     }
 
     /**
+     * Maximum scroll offset needed to keep the foreground card fully visible at the bottom of
+     * the viewport. Positive only when the pile is taller than [viewportHeightPx] at [position].
+     */
+    fun followScroll(
+        position: Float,
+        lastIndex: Int,
+        topInsetPx: Float,
+        peekPx: Float,
+        pagePx: Float,
+        viewportHeightPx: Float,
+    ): Float {
+        if (lastIndex <= 0 || viewportHeightPx <= 0f || pagePx <= 0f) return 0f
+        val pileBottom = topInsetPx + (lastIndex - position) * peekPx + pagePx
+        return max(0f, pileBottom - viewportHeightPx)
+    }
+
+    /**
      * Card to settle on after a drag. A flick carries at least one card past the card the
      * gesture started on, but never skips past the direction the finger already travelled.
      */

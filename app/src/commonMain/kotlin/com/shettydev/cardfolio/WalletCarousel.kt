@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -111,6 +112,9 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         val spacingPx = with(LocalDensity.current) {
             (maxWidth * CarouselMath.CARD_SPACING_FRACTION).toPx()
+        }
+        val indicatorStepPx = with(LocalDensity.current) {
+            CarouselMath.INDICATOR_STEP_DP.dp.toPx()
         }
         val lastIndex = cards.lastIndex
         val activeIndex by remember(cards) {
@@ -246,36 +250,96 @@ fun WalletCarousel(cards: List<DisplayCard>, modifier: Modifier = Modifier, cont
                 }
             }
             }
-            Spacer(Modifier.height(14.dp))
-            CarouselIndicator(cards.size, activeIndex)
+            Spacer(Modifier.height(6.dp))
+            CarouselIndicator(
+                count = cards.size,
+                active = activeIndex,
+                modifier = Modifier.pointerInput(indicatorStepPx) {
+                    if (indicatorStepPx <= 0f) return@pointerInput
+                    val slopPx = 8.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val tracker = VelocityTracker()
+                        tracker.addPointerInputChange(down)
+                        var dragged = false
+                        var dragStartOffset = offset
+                        var totalDx = 0f
+                        var currentOffset = offset
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
+                            tracker.addPointerInputChange(change)
+                            if (!change.pressed) break
+                            val dx = change.positionChange().x
+                            if (!dragged) {
+                                totalDx += dx
+                                if (abs(totalDx) > slopPx) {
+                                    dragged = true
+                                    dragStartOffset = offset
+                                    currentOffset = dragStartOffset
+                                    totalDx = 0f
+                                    snapJob?.cancel()
+                                    snapJob = null
+                                    pendingTarget.value = null
+                                    phase = CarouselPhase.Dragging
+                                    change.consume()
+                                }
+                            } else {
+                                totalDx += dx
+                                val last = latestCards.lastIndex
+                                currentOffset = CarouselMath.indicatorScrubOffset(
+                                    dragStartOffset, totalDx, indicatorStepPx, last
+                                )
+                                offset = currentOffset
+                                latestCards.getOrNull(currentOffset.roundToInt().coerceIn(0, last))?.let {
+                                    centeredId = it.entry.id
+                                }
+                                change.consume()
+                            }
+                        }
+                        if (!dragged) return@awaitEachGesture
+                        val last = latestCards.lastIndex
+                        if (last <= 0) return@awaitEachGesture
+                        val velocityCards = -tracker.calculateVelocity().x / indicatorStepPx
+                        val target = CarouselMath.indicatorSnapTarget(currentOffset, velocityCards, last)
+                        val boundary = currentOffset <= 0f || currentOffset >= last.toFloat()
+                        settle(target, velocityCards, boundary)
+                    }
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun CarouselIndicator(count: Int, active: Int) {
+private fun CarouselIndicator(count: Int, active: Int, modifier: Modifier = Modifier) {
     if (count <= 1) return
     // Keep the dot row bounded: phone-style home screens show a sliding window of dots
     // rather than a growing strip or a page counter.
     val window = CarouselMath.indicatorWindow(count, active)
     val description = stringResource(CardfolioResources.string.carousel_page_status, active + 1, count)
-    Row(
-        Modifier.clearAndSetSemantics { contentDescription = description },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        window.forEach { index ->
-            val width by animateDpAsState(if (index == active) 18.dp else 6.dp, label = "dot-$index")
-            Box(
-                Modifier
-                    .height(6.dp)
-                    .width(width)
-                    .clip(CircleShape)
-                    .background(
-                        if (index == active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                    )
-            )
+    Box(modifier = modifier.testTag("carousel-indicator"), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .clearAndSetSemantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            window.forEach { index ->
+                val width by animateDpAsState(if (index == active) 18.dp else 6.dp, label = "dot-$index")
+                Box(
+                    Modifier
+                        .height(6.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(
+                            if (index == active) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        )
+                )
+            }
         }
     }
 }

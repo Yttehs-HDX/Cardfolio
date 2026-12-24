@@ -112,4 +112,22 @@ class WalletCarouselMathTest {
         assertEquals(0, snap(2.4f, dragged = false, resumeTarget = -4))
         assertEquals(5, snap(2.4f, dragged = false, lastIndex = 5, resumeTarget = 9))
     }
+
+    @Test fun indicatorScrubMapsHorizontalDragToCardsAndClamps() {
+        assertEquals(0f, CarouselMath.indicatorScrubOffset(0f, 0f, 24f, 9))
+        assertEquals(1f, CarouselMath.indicatorScrubOffset(0f, -24f, 24f, 9))
+        assertEquals(2.5f, CarouselMath.indicatorScrubOffset(2f, -12f, 24f, 9), .0001f)
+        assertEquals(9f, CarouselMath.indicatorScrubOffset(0f, -2400f, 24f, 9))
+        assertEquals(0f, CarouselMath.indicatorScrubOffset(5f, 2400f, 24f, 9))
+        assertEquals(5f, CarouselMath.indicatorScrubOffset(5f, 10f, 0f, 9))
+        assertEquals(0f, CarouselMath.indicatorScrubOffset(0f, -10f, 24f, -1))
+    }
+
+    @Test fun indicatorReleaseSnapsAndCarriesFlingVelocity() {
+        assertEquals(2, CarouselMath.indicatorSnapTarget(2.4f, 0f, 9))
+        assertEquals(4, CarouselMath.indicatorSnapTarget(2.4f, 20f, 9))
+        assertEquals(0, CarouselMath.indicatorSnapTarget(.2f, -20f, 9))
+        assertEquals(9, CarouselMath.indicatorSnapTarget(9.4f, 20f, 9))
+        assertEquals(0, CarouselMath.indicatorSnapTarget(2.4f, 20f, 0))
+    }
 }

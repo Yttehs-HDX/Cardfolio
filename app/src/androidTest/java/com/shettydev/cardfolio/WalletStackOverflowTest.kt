@@ -12,12 +12,14 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -47,7 +49,7 @@ class WalletStackOverflowTest {
         fun top(id: Int) = compose.onNodeWithTag("card-$id").fetchSemanticsNode().boundsInRoot.top
         val first = top(2)
         val stackTop = stack.fetchSemanticsNode().boundsInRoot.top
-        assertEquals(with(compose.density) { 8.dp.toPx() }, first - stackTop, 1f)
+        assertEquals(with(compose.density) { WalletTopFadeHeight.toPx() }, first - stackTop, 1f)
         val middle = top(1)
         stack.performTouchInput { click(percentOffset(.5f, .18f)) }
         assertEquals(middle, top(1), 1f)
@@ -62,10 +64,22 @@ class WalletStackOverflowTest {
 
     @Test fun expandingNearTheBottomScrollsTheFullFaceIntoView() {
         show(30)
-        compose.onNodeWithTag("stack").performScrollToIndex(0).performTouchInput { click(percentOffset(.5f, .94f)) }
+        compose.onNodeWithTag("stack").performScrollToIndex(0)
+        compose.onNodeWithTag("card-21").performClick()
         compose.onNodeWithTag("card-21").assertIsDisplayed().assertHeightIsEqualTo(200.dp)
         val face = compose.onNodeWithTag("card-21").fetchSemanticsNode().boundsInRoot
         assertEquals(with(compose.density) { 200.dp.toPx() }, face.height, 1f)
+    }
+
+    @Test fun bottomCardSelectsBeforeOpeningWhileAnotherCardIsSelected() {
+        val opened = mutableListOf<String>()
+        show(3) { opened.add(it) }
+        compose.onNodeWithTag("card-1").performClick()
+        compose.runOnIdle { assertTrue(opened.isEmpty()) }
+        compose.onNodeWithTag("card-0").performClick()
+        compose.runOnIdle { assertTrue(opened.isEmpty()) }
+        compose.onNodeWithTag("card-0").performClick()
+        compose.runOnIdle { assertEquals(listOf("card-0"), opened) }
     }
 
     @Test fun longStackStartsWithTheFirstCardFullyVisibleAndReadyToOpen() {

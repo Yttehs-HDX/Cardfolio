@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -84,6 +85,27 @@ class WalletCarouselInteractionTest {
         compose.runOnIdle { displayed = displayed.filterNot { it.entry.id == selected } }
         compose.waitForIdle()
         assertTrue(centeredId(displayed) in displayed.map { it.entry.id })
+    }
+
+    @Test fun draggingPageIndicatorScrubsBetweenCards() {
+        val cards = cards(5)
+        compose.setContent {
+            WalletCarousel(cards, Modifier.testTag("pager")) { card ->
+                Box(Modifier.fillMaxWidth().height(140.dp).testTag(card.entry.id)) { Text(card.entry.name) }
+            }
+        }
+        val indicator = compose.onNodeWithTag("carousel-indicator")
+        val dragPx = with(compose.density) { 36.dp.toPx() }
+        indicator.performTouchInput {
+            swipe(center, Offset(center.x - dragPx, center.y), durationMillis = 600)
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals("page-1", centeredId(cards))
+        indicator.performTouchInput {
+            swipe(center, Offset(center.x + dragPx, center.y), durationMillis = 600)
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals("page-0", centeredId(cards))
     }
 
     @Test fun refreshWhileFingerIsDownSettlesOnExistingCard() {

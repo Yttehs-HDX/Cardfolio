@@ -39,9 +39,10 @@ fun WalletStack(
 ) {
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = cards.lastIndex.coerceAtLeast(0))
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        state = rememberLazyListState(initialFirstVisibleItemIndex = cards.lastIndex.coerceAtLeast(0)),
+        modifier = modifier.fillMaxSize().walletTopFade(blurEnabled = listState.isScrollInProgress),
+        state = listState,
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(
             top = WalletTopFadeHeight,
@@ -75,7 +76,7 @@ fun WalletStack(
             ) {
                 CompositionLocalProvider(LocalCardElevation provides 2.dp) {
                     content(card) {
-                        if (last || expanded) onOpen(card) else expandedId = card.entry.id
+                        if (expanded || (last && expandedId == null)) onOpen(card) else expandedId = card.entry.id
                     }
                 }
             }

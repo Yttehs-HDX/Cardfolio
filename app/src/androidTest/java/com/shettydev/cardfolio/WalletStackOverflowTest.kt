@@ -74,11 +74,12 @@ class WalletStackOverflowTest {
     @Test fun bottomCardSelectsBeforeOpeningWhileAnotherCardIsSelected() {
         val opened = mutableListOf<String>()
         show(3) { opened.add(it) }
-        compose.onNodeWithTag("card-1").performClick()
+        val stack = compose.onNodeWithTag("stack")
+        stack.performTouchInput { click(percentOffset(.5f, .22f)) }
         compose.runOnIdle { assertTrue(opened.isEmpty()) }
-        compose.onNodeWithTag("card-0").performClick()
+        stack.performTouchInput { click(percentOffset(.5f, .8f)) }
         compose.runOnIdle { assertTrue(opened.isEmpty()) }
-        compose.onNodeWithTag("card-0").performClick()
+        stack.performTouchInput { click(percentOffset(.5f, .5f)) }
         compose.runOnIdle { assertEquals(listOf("card-0"), opened) }
     }
 

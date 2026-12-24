@@ -17,6 +17,8 @@ internal object CarouselMath {
     const val SWITCH_FRACTION = 0.28f
     const val BOUNDARY_FACTOR = 0.25f
     const val MAX_BOUNDARY_DP = 18f
+    const val INDICATOR_STEP_DP = 24f
+    const val INDICATOR_FLING_PROJECTION_SECONDS = 0.10f
 
     private const val SLOW_DP_PER_SECOND = 550f
     private const val SNAP_WINDOW = 0.72f
@@ -42,6 +44,18 @@ internal object CarouselMath {
         val safeActive = active.coerceIn(0, count - 1)
         val start = if (count <= maxDots) 0 else (safeActive - visible / 2).coerceIn(0, count - visible)
         return start until start + visible
+    }
+
+    fun indicatorScrubOffset(startOffset: Float, dragDxPx: Float, stepPx: Float, lastIndex: Int): Float {
+        if (lastIndex < 0) return 0f
+        if (stepPx <= 0f) return startOffset.coerceIn(0f, lastIndex.toFloat())
+        return (startOffset - dragDxPx / stepPx).coerceIn(0f, lastIndex.toFloat())
+    }
+
+    fun indicatorSnapTarget(offset: Float, velocityCards: Float, lastIndex: Int): Int {
+        if (lastIndex <= 0) return 0
+        val projected = offset + velocityCards * INDICATOR_FLING_PROJECTION_SECONDS
+        return projected.roundToInt().coerceIn(0, lastIndex)
     }
 
     fun snapTarget(

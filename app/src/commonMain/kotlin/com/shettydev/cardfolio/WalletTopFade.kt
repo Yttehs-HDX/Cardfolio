@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
-/** Height of the top shadow band; lists reserve the same amount as top space. */
-val WalletTopFadeHeight = 8.dp
+/** Height of the top blur and fade band; lists reserve the same amount as top space. */
+val WalletTopFadeHeight = 32.dp
 
 /**
  * Fades the top edge of a scrolling surface into the page background so cards

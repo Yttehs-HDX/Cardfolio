@@ -120,7 +120,7 @@ private fun GridScrollbar(state: LazyGridState, modifier: Modifier = Modifier) {
     val current = info ?: return
     val active = draggingProgress != null || state.isScrollInProgress
     val thumbColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.55f else 0.32f),
+        targetValue = MaterialTheme.colorScheme.primary.copy(alpha = if (active) 0.85f else 0.55f),
         label = "grid scrollbar thumb color",
     )
     val thumbWidth by animateDpAsState(

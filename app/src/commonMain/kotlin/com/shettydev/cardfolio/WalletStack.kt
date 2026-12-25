@@ -39,7 +39,7 @@ fun WalletStack(
 ) {
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = cards.lastIndex.coerceAtLeast(0))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
     LazyColumn(
         modifier = modifier.fillMaxSize().walletTopFade(blurEnabled = listState.isScrollInProgress),
         state = listState,
@@ -49,10 +49,10 @@ fun WalletStack(
             bottom = maxOf(bottomInset, LocalHomeIndicatorInset.current) + 16.dp,
         ),
     ) {
-        items(cards.size, key = { cards[cards.lastIndex - it].entry.id }) { index ->
-            val card = cards[cards.lastIndex - index]
+        items(cards.size, key = { cards[it].entry.id }) { index ->
+            val card = cards[index]
             val expanded = expandedId == card.entry.id
-            val last = index == cards.lastIndex
+            val front = index == 0
             val progress = remember { Animatable(if (expanded) 1f else 0f) }
             val requester = remember { BringIntoViewRequester() }
             LaunchedEffect(expanded) {
@@ -69,14 +69,14 @@ fun WalletStack(
                     .bringIntoViewRequester(requester)
                     .layout { measurable, constraints ->
                         val face = measurable.measure(constraints)
-                        val band = if (last) face.height else minOf(face.height, 56.dp.roundToPx())
+                        val band = if (front) face.height else minOf(face.height, 56.dp.roundToPx())
                         val height = band + (face.height + 12.dp.roundToPx() - band) * progress.value
                         layout(face.width, height.roundToInt()) { face.place(0, 0) }
                     }
             ) {
                 CompositionLocalProvider(LocalCardElevation provides 2.dp) {
                     content(card) {
-                        if (expanded || (last && expandedId == null)) onOpen(card) else expandedId = card.entry.id
+                        if (expanded || (front && expandedId == null)) onOpen(card) else expandedId = card.entry.id
                     }
                 }
             }

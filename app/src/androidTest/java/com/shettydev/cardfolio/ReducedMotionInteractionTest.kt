@@ -38,7 +38,7 @@ class ReducedMotionInteractionTest {
             else WalletCarousel(cards, Modifier.testTag("pager"), card)
         }
         compose.onNodeWithTag("wallet").performTouchInput {
-            swipe(percentOffset(.5f, .1f), percentOffset(.5f, .9f), durationMillis = 250)
+            swipe(percentOffset(.5f, .9f), percentOffset(.5f, .1f), durationMillis = 250)
         }
         compose.onNodeWithTag("motion-2").assertIsDisplayed()
         compose.runOnIdle { showStack = false }

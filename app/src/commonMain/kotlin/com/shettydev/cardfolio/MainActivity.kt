@@ -293,7 +293,7 @@ internal fun editFingerprint(card: DisplayCard): String {
                                         }
                                         val content: @Composable (DisplayCard) -> Unit = { card -> face(card, true) { openCard(card) } }
                                         when (layout) {
-                                            WalletLayout.Grid -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { WalletGrid(cards, content = content) }
+                                            WalletLayout.Grid -> WalletGrid(cards, content = content)
                                             WalletLayout.Carousel -> WalletCarousel(cards, Modifier.fillMaxWidth().weight(1f), content = content)
                                             WalletLayout.Wheel -> WalletWheel(cards, Modifier.fillMaxWidth().weight(1f), onOpen = openCard) { card ->
                                                 face(card, false) { openCard(card) }

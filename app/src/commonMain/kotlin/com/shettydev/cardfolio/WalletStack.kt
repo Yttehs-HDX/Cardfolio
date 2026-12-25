@@ -39,7 +39,7 @@ fun WalletStack(
 ) {
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = cards.lastIndex.coerceAtLeast(0))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
     LazyColumn(
         modifier = modifier.fillMaxSize().walletTopFade(blurEnabled = listState.isScrollInProgress),
         state = listState,
@@ -49,8 +49,8 @@ fun WalletStack(
             bottom = maxOf(bottomInset, LocalHomeIndicatorInset.current) + 16.dp,
         ),
     ) {
-        items(cards.size, key = { cards[cards.lastIndex - it].entry.id }) { index ->
-            val card = cards[cards.lastIndex - index]
+        items(cards.size, key = { cards[it].entry.id }) { index ->
+            val card = cards[index]
             val expanded = expandedId == card.entry.id
             val last = index == cards.lastIndex
             val progress = remember { Animatable(if (expanded) 1f else 0f) }

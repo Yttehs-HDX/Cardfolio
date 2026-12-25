@@ -1,5 +1,7 @@
 package com.shettydev.cardfolio
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -30,16 +32,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val GridCellMinWidth = 160.dp
 private val LargeScreenMinWidth = 600.dp
+private val GridContentHorizontalPadding = 16.dp
 private val GridScrollbarWidth = 20.dp
-private val GridScrollbarThumbWidth = 4.dp
+private val GridScrollbarThumbWidth = 8.dp
+private val GridScrollbarActiveThumbWidth = 12.dp
 private val GridScrollbarVerticalInset = 6.dp
 private val GridScrollbarMinThumbHeight = 32.dp
 
@@ -64,7 +70,12 @@ fun WalletGrid(
             columns,
             modifier = modifier,
             state = state,
-            contentPadding = PaddingValues(top = WalletTopFadeHeight, bottom = maxOf(32.dp, LocalHomeIndicatorInset.current)),
+            contentPadding = PaddingValues(
+                start = GridContentHorizontalPadding,
+                end = GridContentHorizontalPadding,
+                top = WalletTopFadeHeight,
+                bottom = maxOf(32.dp, LocalHomeIndicatorInset.current),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -107,13 +118,19 @@ private fun GridScrollbar(state: LazyGridState, modifier: Modifier = Modifier) {
     var scrollJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val current = info ?: return
+    val active = draggingProgress != null || state.isScrollInProgress
+    val thumbColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.primary.copy(alpha = if (active) 0.85f else 0.55f),
+        label = "grid scrollbar thumb color",
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = if (active) GridScrollbarActiveThumbWidth else GridScrollbarThumbWidth,
+        label = "grid scrollbar thumb width",
+    )
+    val layoutDirection = LocalLayoutDirection.current
     val insetPx = with(density) { GridScrollbarVerticalInset.toPx() }
-    val thumbWidthPx = with(density) { GridScrollbarThumbWidth.toPx() }
     val minThumbPx = with(density) { GridScrollbarMinThumbHeight.toPx() }
     val latestInfo by rememberUpdatedState(current)
-    val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-        alpha = if (draggingProgress != null || state.isScrollInProgress) 0.55f else 0.32f
-    )
     Box(
         modifier
             .width(GridScrollbarWidth)
@@ -171,9 +188,11 @@ private fun GridScrollbar(state: LazyGridState, modifier: Modifier = Modifier) {
             val thumbHeight = GridScrollbarMath.thumbHeightPx(trackHeight, current.metrics.thumbFraction, minThumbPx)
             val progress = draggingProgress ?: current.metrics.progress
             val top = insetPx + GridScrollbarMath.thumbTopPx(trackHeight, thumbHeight, progress)
+            val thumbWidthPx = thumbWidth.toPx()
+            val left = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width - thumbWidthPx
             drawRoundRect(
                 color = thumbColor,
-                topLeft = Offset((size.width - thumbWidthPx) / 2f, top),
+                topLeft = Offset(left, top),
                 size = Size(thumbWidthPx, thumbHeight),
                 cornerRadius = CornerRadius(thumbWidthPx / 2f, thumbWidthPx / 2f),
             )

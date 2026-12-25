@@ -52,7 +52,7 @@ fun WalletStack(
         items(cards.size, key = { cards[it].entry.id }) { index ->
             val card = cards[index]
             val expanded = expandedId == card.entry.id
-            val front = index == 0
+            val last = index == cards.lastIndex
             val progress = remember { Animatable(if (expanded) 1f else 0f) }
             val requester = remember { BringIntoViewRequester() }
             LaunchedEffect(expanded) {
@@ -69,14 +69,14 @@ fun WalletStack(
                     .bringIntoViewRequester(requester)
                     .layout { measurable, constraints ->
                         val face = measurable.measure(constraints)
-                        val band = if (front) face.height else minOf(face.height, 56.dp.roundToPx())
+                        val band = if (last) face.height else minOf(face.height, 56.dp.roundToPx())
                         val height = band + (face.height + 12.dp.roundToPx() - band) * progress.value
                         layout(face.width, height.roundToInt()) { face.place(0, 0) }
                     }
             ) {
                 CompositionLocalProvider(LocalCardElevation provides 2.dp) {
                     content(card) {
-                        if (expanded || (front && expandedId == null)) onOpen(card) else expandedId = card.entry.id
+                        if (expanded || (last && expandedId == null)) onOpen(card) else expandedId = card.entry.id
                     }
                 }
             }

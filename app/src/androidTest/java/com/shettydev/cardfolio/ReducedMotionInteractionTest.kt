@@ -40,7 +40,7 @@ class ReducedMotionInteractionTest {
         compose.onNodeWithTag("wallet").performTouchInput {
             swipe(percentOffset(.5f, .9f), percentOffset(.5f, .1f), durationMillis = 250)
         }
-        compose.onNodeWithTag("motion-2").assertIsDisplayed()
+        compose.onNodeWithTag("motion-3").assertIsDisplayed()
         compose.runOnIdle { showStack = false }
         compose.onNodeWithTag("pager").performTouchInput {
             swipe(percentOffset(.75f, .5f), percentOffset(.25f, .5f), durationMillis = 180)
